@@ -1,0 +1,369 @@
+package com.mediaarchiver.ui.screens
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.mediaarchiver.R
+import com.mediaarchiver.ui.designsystem.VeloBentoCard
+import com.mediaarchiver.ui.designsystem.VeloCardTone
+import com.mediaarchiver.ui.designsystem.VeloDS
+import com.mediaarchiver.ui.designsystem.VeloIcons
+import com.mediaarchiver.ui.designsystem.VeloMotion
+import com.mediaarchiver.ui.designsystem.VeloRadii
+import com.mediaarchiver.ui.designsystem.VeloSpacing
+import com.mediaarchiver.ui.designsystem.VeloToggle
+import com.mediaarchiver.ui.theme.str
+
+@Composable
+internal fun SettingsBentoSection(
+    title: String,
+    subtitle: String,
+    icon: ImageVector,
+    expanded: Boolean,
+    onToggleExpand: () -> Unit,
+    sectionTag: String,
+    onReset: (() -> Unit)? = null,
+    resetTag: String? = null,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val colors = VeloDS.colors
+    val reduceMotion = VeloDS.reduceMotion
+
+    VeloBentoCard(
+        tone = VeloCardTone.Default,
+        contentPadding = PaddingValues(0.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 60.dp)
+                .clickable { onToggleExpand() }
+                .padding(horizontal = VeloSpacing.md, vertical = VeloSpacing.sm)
+                .testTag(sectionTag),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(VeloSpacing.sm)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(VeloRadii.md))
+                    .background(colors.accentSoft),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = colors.accent,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = VeloDS.type.title,
+                    color = colors.textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = subtitle,
+                    style = VeloDS.type.caption,
+                    color = colors.textSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            if (expanded && onReset != null) {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .clickable { onReset() }
+                        .then(if (resetTag != null) Modifier.testTag(resetTag) else Modifier),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = VeloIcons.Reset,
+                        contentDescription = str(R.string.settings_reset_section),
+                        tint = colors.textSecondary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+
+            Icon(
+                imageVector = if (expanded) VeloIcons.ExpandLess else VeloIcons.ExpandMore,
+                contentDescription = null,
+                tint = colors.textSecondary
+            )
+        }
+
+        AnimatedVisibility(
+            visible = expanded,
+            enter = fadeIn(VeloMotion.shortTween(reduceMotion)) +
+                expandVertically(VeloMotion.shortTween(reduceMotion)),
+            exit = fadeOut(VeloMotion.shortTween(reduceMotion)) +
+                shrinkVertically(VeloMotion.shortTween(reduceMotion))
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(
+                        start = VeloSpacing.md,
+                        end = VeloSpacing.md,
+                        bottom = VeloSpacing.md
+                    ),
+                verticalArrangement = Arrangement.spacedBy(VeloSpacing.sm)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(0.75.dp)
+                        .background(colors.hairline.copy(alpha = 0.65f))
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                content()
+            }
+        }
+    }
+}
+
+@Composable
+internal fun SettingsSwitchRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    testTag: String
+) {
+    val colors = VeloDS.colors
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 52.dp)
+            .clip(RoundedCornerShape(VeloRadii.md))
+            .clickable { onCheckedChange(!checked) }
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(
+                text = title,
+                style = VeloDS.type.body.copy(fontWeight = FontWeight.Medium),
+                color = colors.textPrimary
+            )
+            Text(
+                text = subtitle,
+                style = VeloDS.type.caption,
+                color = colors.textSecondary
+            )
+        }
+        VeloToggle(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            contentDesc = title,
+            modifier = Modifier.testTag(testTag)
+        )
+    }
+}
+
+/**
+ * Live miniature preview card showcasing the active Velo theme, Soft Teal accent,
+ * tabular numbers, and card depth directly inside Appearance settings.
+ */
+@Composable
+internal fun SettingsLiveThemePreview(
+    themeLabel: String,
+    languageLabel: String
+) {
+    val colors = VeloDS.colors
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(VeloRadii.md))
+            .background(colors.background)
+            .border(0.75.dp, colors.hairline.copy(alpha = 0.8f), RoundedCornerShape(VeloRadii.md))
+            .padding(VeloSpacing.sm),
+        verticalArrangement = Arrangement.spacedBy(VeloSpacing.xs)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = str(R.string.settings_live_preview),
+                style = VeloDS.type.caption.copy(fontWeight = FontWeight.SemiBold),
+                color = colors.textSecondary
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(VeloRadii.pill))
+                        .background(colors.surfaceHigh)
+                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                ) {
+                    Text(
+                        text = languageLabel,
+                        style = VeloDS.type.caption,
+                        color = colors.textSecondary
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(VeloRadii.pill))
+                        .background(colors.accentSoft)
+                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                ) {
+                    Text(
+                        text = themeLabel,
+                        style = VeloDS.type.caption.copy(fontWeight = FontWeight.SemiBold),
+                        color = colors.accent
+                    )
+                }
+            }
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(VeloRadii.sm))
+                .background(colors.surface)
+                .border(0.5.dp, colors.hairline.copy(alpha = 0.5f), RoundedCornerShape(VeloRadii.sm))
+                .padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(28.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(colors.accentSoft),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = VeloIcons.Video,
+                            contentDescription = null,
+                            tint = colors.accent,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                    Column {
+                        Text(
+                            text = str(R.string.settings_preview_sample_title),
+                            style = VeloDS.type.body.copy(fontWeight = FontWeight.SemiBold),
+                            color = colors.textPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "1080p • 42.6 MB",
+                            style = VeloDS.type.monoTabular,
+                            color = colors.textSecondary
+                        )
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(VeloRadii.pill))
+                        .background(colors.accent)
+                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                ) {
+                    Text(
+                        text = "72%",
+                        style = VeloDS.type.monoTabular.copy(fontWeight = FontWeight.Bold),
+                        color = colors.onAccent
+                    )
+                }
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(4.dp)
+                    .clip(RoundedCornerShape(VeloRadii.pill))
+                    .background(colors.surfaceHighest)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(0.72f)
+                        .height(4.dp)
+                        .clip(RoundedCornerShape(VeloRadii.pill))
+                        .background(colors.accent)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun SettingsKeyValueRow(
+    label: String,
+    value: String,
+    highlightValue: Boolean = false
+) {
+    val colors = VeloDS.colors
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 2.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = label,
+            style = VeloDS.type.body,
+            color = colors.textSecondary
+        )
+        Spacer(modifier = Modifier.width(VeloSpacing.sm))
+        Text(
+            text = value,
+            style = VeloDS.type.monoTabular.copy(fontWeight = FontWeight.SemiBold),
+            color = if (highlightValue) colors.accent else colors.textPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}

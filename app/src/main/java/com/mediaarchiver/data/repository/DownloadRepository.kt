@@ -7,6 +7,7 @@ import com.mediaarchiver.data.db.DownloadTaskDao
 import com.mediaarchiver.data.db.DownloadTaskEntity
 import com.mediaarchiver.data.db.TaskStatus
 import com.mediaarchiver.data.db.VeloDatabase
+import com.mediaarchiver.system.VeloGlanceWidget
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
@@ -28,6 +29,7 @@ class DownloadRepository(
         }
         val id = dao.insert(item)
         DownloadService.wakeQueue(context)
+        VeloGlanceWidget.requestUpdate(context)
         return id
     }
 
@@ -35,6 +37,7 @@ class DownloadRepository(
         if (tasks.isEmpty()) return
         dao.insertAll(tasks)
         DownloadService.wakeQueue(context)
+        VeloGlanceWidget.requestUpdate(context)
     }
 
     fun pauseTask(taskId: Long) {
@@ -66,8 +69,39 @@ class DownloadRepository(
         dao.updatePriority(taskId, currentMin)
     }
 
+    suspend fun reorderQueue(orderedIds: List<Long>) {
+        if (orderedIds.isEmpty()) return
+        dao.reorderPriorities(orderedIds)
+    }
+
     suspend fun retryTask(taskId: Long) {
         dao.resetForRetry(taskId)
+        DownloadService.wakeQueue(context)
+    }
+
+    suspend fun retryTaskWithLowerQuality(taskId: Long, fallbackMaxHeight: Int = 480) {
+        val current = dao.getById(taskId) ?: return
+        dao.insert(
+            current.copy(
+                maxHeight = minOf(current.maxHeight, fallbackMaxHeight),
+                status = TaskStatus.QUEUED,
+                progress = 0f,
+                downloadedBytes = 0L,
+                speedText = "",
+                etaText = "",
+                errorMessage = "",
+                statusMessage = ""
+            )
+        )
+        DownloadService.wakeQueue(context)
+    }
+
+    suspend fun updateTaskSpeedLimit(taskId: Long, limitKbps: Int) {
+        dao.updateSpeedLimit(taskId, limitKbps.coerceAtLeast(0))
+    }
+
+    suspend fun updateTaskSchedule(taskId: Long, scheduledAtMs: Long, requireCharging: Boolean) {
+        dao.updateSchedule(taskId, scheduledAtMs.coerceAtLeast(0L), requireCharging)
         DownloadService.wakeQueue(context)
     }
 

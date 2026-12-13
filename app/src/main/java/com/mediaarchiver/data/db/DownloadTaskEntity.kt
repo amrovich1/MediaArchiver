@@ -2,7 +2,9 @@ package com.mediaarchiver.data.db
 
 import androidx.room.Entity
 import androidx.room.PrimaryKey
+import kotlinx.serialization.Serializable
 
+@Serializable
 enum class TaskStatus {
     QUEUED,
     DOWNLOADING,
@@ -18,17 +20,28 @@ enum class TaskStatus {
         get() = this == COMPLETED || this == FAILED || this == CANCELLED
 }
 
+@Serializable
 enum class MediaType {
     VIDEO,
     AUDIO
 }
 
+@Serializable
 enum class AudioFormat(val ext: String, val label: String) {
     M4A("m4a", "M4A"),
     MP3("mp3", "MP3"),
-    OPUS("opus", "OPUS")
+    OPUS("opus", "OPUS"),
+    FLAC("flac", "FLAC")
 }
 
+@Serializable
+enum class VideoContainer(val ext: String, val label: String) {
+    MP4("mp4", "MP4"),
+    MKV("mkv", "MKV"),
+    WEBM("webm", "WebM")
+}
+
+@Serializable
 @Entity(tableName = "download_tasks")
 data class DownloadTaskEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0L,
@@ -62,14 +75,34 @@ data class DownloadTaskEntity(
     val fileSizeBytes: Long = 0L,
     val priorityOrder: Long = System.currentTimeMillis(),
     val createdAt: Long = System.currentTimeMillis(),
-    val completedAt: Long = 0L
+    val completedAt: Long = 0L,
+    // v3 organization & playback columns
+    val isFavorite: Boolean = false,
+    val notes: String = "",
+    val collectionId: Long? = null,
+    val watchPositionMs: Long = 0L,
+    // v4 Phase 5 smart engine, conversion, clips, scheduling & limits
+    val audioBitrateKbps: Int = 192,
+    val embedArtwork: Boolean = true,
+    val extraClipsSpec: String = "",
+    val filenameTemplate: String = "",
+    val speedLimitKbps: Int = 0,
+    val scheduledAtMs: Long = 0L,
+    val requireCharging: Boolean = false,
+    val retryCount: Int = 0,
+    // v5 Phase 6 hidden private vault & incognito download flags
+    val isPrivateVault: Boolean = false,
+    val skipCookies: Boolean = false
 ) {
     val hasClip: Boolean
-        get() = clipStartSec >= 0 && clipEndSec > clipStartSec
+        get() = (clipStartSec >= 0 && clipEndSec > clipStartSec) || extraClipsSpec.isNotBlank()
 
     val isAudioOnly: Boolean
         get() = mediaType == MediaType.AUDIO
 
     val isFromPlaylist: Boolean
         get() = playlistTitle.isNotBlank()
+
+    val isScheduledFuture: Boolean
+        get() = scheduledAtMs > System.currentTimeMillis()
 }

@@ -1,5 +1,7 @@
 package com.mediaarchiver.ui.components
 
+import android.content.Context
+import android.media.AudioManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -9,6 +11,9 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,32 +26,35 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AudioFile
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.KeyboardArrowUp
-import androidx.compose.material.icons.rounded.Pause
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.VideoFile
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -55,11 +63,17 @@ import androidx.media3.ui.PlayerView
 import coil.compose.AsyncImage
 import com.mediaarchiver.R
 import com.mediaarchiver.engine.formatTime
-import com.mediaarchiver.ui.theme.CalmNeonMint
-import com.mediaarchiver.ui.theme.CalmNeonViolet
-import com.mediaarchiver.ui.theme.VeloNumericStyle
+import com.mediaarchiver.ui.designsystem.VeloChip
+import com.mediaarchiver.ui.designsystem.VeloDS
+import com.mediaarchiver.ui.designsystem.VeloIcons
+import com.mediaarchiver.ui.designsystem.VeloLinearProgress
+import com.mediaarchiver.ui.designsystem.VeloMotion
+import com.mediaarchiver.ui.designsystem.VeloRadii
+import com.mediaarchiver.ui.designsystem.VeloSlider
 import com.mediaarchiver.ui.theme.str
 import com.mediaarchiver.ui.viewmodel.PlayerUiState
+import kotlinx.coroutines.delay
+import kotlin.math.roundToInt
 
 @Composable
 fun MiniPlayerBar(
@@ -70,6 +84,8 @@ fun MiniPlayerBar(
     modifier: Modifier = Modifier
 ) {
     val task = state.currentTask ?: return
+    val colors = VeloDS.colors
+    val accentColor = state.paletteAccent ?: colors.accent
     val fraction = if (state.durationMs > 0L) {
         (state.positionMs.toFloat() / state.durationMs.toFloat()).coerceIn(0f, 1f)
     } else 0f
@@ -79,15 +95,15 @@ fun MiniPlayerBar(
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 6.dp)
             .border(
-                width = 1.dp,
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f),
-                shape = RoundedCornerShape(16.dp)
+                width = 0.75.dp,
+                color = colors.hairline.copy(alpha = 0.7f),
+                shape = RoundedCornerShape(VeloRadii.lg)
             )
             .clickable { onExpand() }
             .testTag("mini_player_bar"),
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        tonalElevation = 6.dp
+        shape = RoundedCornerShape(VeloRadii.lg),
+        color = colors.surfaceHigh,
+        tonalElevation = 4.dp
     ) {
         Column {
             Row(
@@ -100,8 +116,9 @@ fun MiniPlayerBar(
                 Box(
                     modifier = Modifier
                         .size(44.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant),
+                        .clip(RoundedCornerShape(VeloRadii.sm))
+                        .background(colors.surfaceHighest)
+                        .border(1.dp, accentColor.copy(alpha = 0.4f), RoundedCornerShape(VeloRadii.sm)),
                     contentAlignment = Alignment.Center
                 ) {
                     if (task.thumbnailUrl.isNotBlank()) {
@@ -113,9 +130,9 @@ fun MiniPlayerBar(
                         )
                     } else {
                         Icon(
-                            imageVector = if (task.isAudioOnly) Icons.Rounded.AudioFile else Icons.Rounded.VideoFile,
+                            imageVector = if (state.audioOnlyPlayback) VeloIcons.Audio else VeloIcons.Video,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary
+                            tint = accentColor
                         )
                     }
                 }
@@ -123,13 +140,15 @@ fun MiniPlayerBar(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = task.title,
-                        style = MaterialTheme.typography.titleSmall,
+                        style = VeloDS.type.body,
+                        color = colors.textPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         text = "${formatTime((state.positionMs / 1000).toInt())} / ${formatTime((state.durationMs / 1000).toInt())}",
-                        style = VeloNumericStyle.copy(color = MaterialTheme.colorScheme.onSurfaceVariant),
+                        style = VeloDS.type.monoTabular,
+                        color = colors.textSecondary,
                         maxLines = 1
                     )
                 }
@@ -139,9 +158,9 @@ fun MiniPlayerBar(
                     modifier = Modifier.testTag("mini_player_play_pause")
                 ) {
                     Icon(
-                        imageVector = if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                        imageVector = if (state.isPlaying) VeloIcons.Pause else VeloIcons.Play,
                         contentDescription = str(R.string.action_play),
-                        tint = MaterialTheme.colorScheme.primary
+                        tint = colors.accent
                     )
                 }
 
@@ -150,8 +169,9 @@ fun MiniPlayerBar(
                     modifier = Modifier.testTag("mini_player_expand")
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.KeyboardArrowUp,
-                        contentDescription = str(R.string.player_expand)
+                        imageVector = VeloIcons.ExpandLess,
+                        contentDescription = str(R.string.player_expand),
+                        tint = colors.textSecondary
                     )
                 }
 
@@ -160,13 +180,14 @@ fun MiniPlayerBar(
                     modifier = Modifier.testTag("mini_player_close")
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.Close,
-                        contentDescription = str(R.string.player_close)
+                        imageVector = VeloIcons.Close,
+                        contentDescription = str(R.string.player_close),
+                        tint = colors.textSecondary
                     )
                 }
             }
 
-            VeloNeonProgressBar(
+            VeloLinearProgress(
                 progress = fraction,
                 height = 3.dp
             )
@@ -177,26 +198,110 @@ fun MiniPlayerBar(
 @Composable
 fun FullPlayerOverlay(
     state: PlayerUiState,
-    exoPlayer: ExoPlayer,
+    exoPlayer: ExoPlayer?,
+    isInPipMode: Boolean,
     onTogglePlay: () -> Unit,
     onSeek: (Long) -> Unit,
+    onSeekBy: (Long) -> Unit,
+    onSelectSpeed: (Float) -> Unit,
+    onCycleABLoop: () -> Unit,
+    onSelectSleepMinutes: (Int) -> Unit,
+    onToggleSubtitles: () -> Unit,
+    onToggleAudioMode: () -> Unit,
     onCollapse: () -> Unit,
     onClose: () -> Unit
 ) {
     val task = state.currentTask
+    val colors = VeloDS.colors
+    val reduceMotion = VeloDS.reduceMotion
+    val context = LocalContext.current
+
+    var showSpeedSheet by remember { mutableStateOf(false) }
+    var showSleepSheet by remember { mutableStateOf(false) }
+    var gestureHudLabel by remember { mutableStateOf<String?>(null) }
+    var hudSeq by remember { mutableStateOf(0) }
+
+    LaunchedEffect(hudSeq) {
+        if (gestureHudLabel != null) {
+            delay(1100L)
+            gestureHudLabel = null
+        }
+    }
+
+    val audioManager = remember(context) {
+        context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+    }
+    var brightnessFraction by remember {
+        mutableFloatStateOf(
+            context.findComponentActivity()?.window?.attributes?.screenBrightness
+                ?.takeIf { it in 0.05f..1f } ?: 0.5f
+        )
+    }
+
+    // Update PiP eligibility dynamically when video is expanded & active
+    val canAutoPip = task != null && state.isExpanded && !state.audioOnlyPlayback && !task.isAudioOnly
+    DisposableEffect(canAutoPip, exoPlayer) {
+        val activity = context.findComponentActivity()
+        if (activity != null && canAutoPip) {
+            runCatching {
+                activity.setPictureInPictureParams(buildSafePipParams(exoPlayer, autoEnter = true))
+            }
+        }
+        onDispose {
+            if (activity != null && !canAutoPip) {
+                runCatching {
+                    activity.setPictureInPictureParams(buildSafePipParams(exoPlayer, autoEnter = false))
+                }
+            }
+        }
+    }
+
     AnimatedVisibility(
         visible = task != null && state.isExpanded,
-        enter = slideInVertically { it / 3 } + fadeIn(),
-        exit = slideOutVertically { it / 3 } + fadeOut()
+        enter = slideInVertically(VeloMotion.screenTween(reduceMotion)) { it / 3 } +
+            fadeIn(VeloMotion.shortTween(reduceMotion)),
+        exit = slideOutVertically(VeloMotion.shortTween(reduceMotion)) { it / 3 } +
+            fadeOut(VeloMotion.shortTween(reduceMotion))
     ) {
         if (task != null) {
+            // PiP mode renders full-bleed clean video with zero overlay chrome
+            if (isInPipMode && !state.audioOnlyPlayback && !task.isAudioOnly) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color.Black)
+                ) {
+                    AndroidView(
+                        factory = { ctx ->
+                            PlayerView(ctx).apply {
+                                player = exoPlayer
+                                useController = false
+                            }
+                        },
+                        update = { view ->
+                            if (view.player !== exoPlayer) view.player = exoPlayer
+                        },
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+                return@AnimatedVisibility
+            }
+
             BackHandler(enabled = true) { onCollapse() }
 
-            Surface(
+            val ambientColor = (state.paletteBackdrop ?: state.paletteAccent ?: colors.accent)
+                .copy(alpha = if (colors.isDark) 0.24f else 0.14f)
+
+            Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .testTag("full_player_overlay"),
-                color = MaterialTheme.colorScheme.background
+                    .background(colors.background)
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(ambientColor, Color.Transparent, colors.background)
+                        )
+                    )
+                    .testTag("full_player_overlay")
             ) {
                 Column(
                     modifier = Modifier
@@ -205,7 +310,7 @@ fun FullPlayerOverlay(
                         .padding(16.dp),
                     verticalArrangement = Arrangement.SpaceBetween
                 ) {
-                    // Header
+                    // Top bar
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
@@ -216,47 +321,160 @@ fun FullPlayerOverlay(
                             modifier = Modifier.testTag("full_player_collapse")
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.KeyboardArrowDown,
-                                contentDescription = str(R.string.player_collapse)
+                                imageVector = VeloIcons.ExpandMore,
+                                contentDescription = str(R.string.player_collapse),
+                                tint = colors.textPrimary
                             )
                         }
-                        Text(
-                            text = str(R.string.player_now_playing),
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        IconButton(
-                            onClick = onClose,
-                            modifier = Modifier.testTag("full_player_close")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Close,
-                                contentDescription = str(R.string.player_close)
+
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(
+                                text = str(R.string.player_now_playing),
+                                style = VeloDS.type.caption,
+                                color = colors.textSecondary
                             )
+                            if (state.audioOnlyPlayback && !task.isAudioOnly) {
+                                Text(
+                                    text = str(R.string.player_audio_mode),
+                                    style = VeloDS.type.caption.copy(fontWeight = FontWeight.SemiBold),
+                                    color = colors.accent
+                                )
+                            }
+                        }
+
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (!task.isAudioOnly && !state.audioOnlyPlayback) {
+                                IconButton(
+                                    onClick = {
+                                        val act = context.findComponentActivity()
+                                        if (act != null) {
+                                            runCatching {
+                                                act.enterPictureInPictureMode(
+                                                    buildSafePipParams(exoPlayer, autoEnter = true)
+                                                )
+                                            }
+                                        }
+                                    },
+                                    modifier = Modifier.testTag("full_player_pip")
+                                ) {
+                                    Icon(
+                                        imageVector = VeloIcons.PiP,
+                                        contentDescription = str(R.string.player_pip),
+                                        tint = colors.textPrimary
+                                    )
+                                }
+                            }
+                            IconButton(
+                                onClick = onClose,
+                                modifier = Modifier.testTag("full_player_close")
+                            ) {
+                                Icon(
+                                    imageVector = VeloIcons.Close,
+                                    contentDescription = str(R.string.player_close),
+                                    tint = colors.textPrimary
+                                )
+                            }
                         }
                     }
 
-                    // Media Surface (ExoPlayer PlayerView for video, stylized art card for audio)
-                    if (!task.isAudioOnly) {
-                        Surface(
+                    // Center Media Viewport (Video with Gestures OR Audio Artwork)
+                    if (!task.isAudioOnly && !state.audioOnlyPlayback) {
+                        Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .aspectRatio(16f / 9f),
-                            shape = RoundedCornerShape(20.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerLowest
+                                .aspectRatio(16f / 9f)
+                                .clip(RoundedCornerShape(VeloRadii.lg))
+                                .background(Color.Black)
+                                .onGloballyPositioned {
+                                    context.findComponentActivity()?.let { act ->
+                                        runCatching {
+                                            act.setPictureInPictureParams(
+                                                buildSafePipParams(exoPlayer, autoEnter = true)
+                                            )
+                                        }
+                                    }
+                                }
+                                .pointerInput(task.id) {
+                                    detectTapGestures(
+                                        onDoubleTap = { offset ->
+                                            if (offset.x < size.width / 2f) {
+                                                onSeekBy(-10_000L)
+                                                gestureHudLabel = "-10s"
+                                                hudSeq++
+                                            } else {
+                                                onSeekBy(10_000L)
+                                                gestureHudLabel = "+10s"
+                                                hudSeq++
+                                            }
+                                        },
+                                        onTap = { onTogglePlay() }
+                                    )
+                                }
+                                .pointerInput(task.id) {
+                                    var totalDragY = 0f
+                                    detectVerticalDragGestures(
+                                        onDragStart = { totalDragY = 0f },
+                                        onVerticalDrag = { change, dragAmount ->
+                                            change.consume()
+                                            totalDragY += dragAmount
+                                            val delta = -dragAmount / (size.height.coerceAtLeast(200) * 0.9f)
+                                            val isLeftSide = change.position.x < size.width / 2f
+                                            if (isLeftSide) {
+                                                brightnessFraction = (brightnessFraction + delta).coerceIn(0.05f, 1.0f)
+                                                context.findComponentActivity()?.window?.let { win ->
+                                                    val lp = win.attributes
+                                                    lp.screenBrightness = brightnessFraction
+                                                    win.attributes = lp
+                                                }
+                                                gestureHudLabel = context.getString(
+                                                    R.string.player_brightness_hud,
+                                                    (brightnessFraction * 100).roundToInt()
+                                                )
+                                                hudSeq++
+                                            } else {
+                                                val maxVol = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+                                                val curVol = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
+                                                val step = if (delta > 0.03f) 1 else if (delta < -0.03f) -1 else 0
+                                                if (step != 0) {
+                                                    val targetVol = (curVol + step).coerceIn(0, maxVol)
+                                                    audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, targetVol, 0)
+                                                    val pct = ((targetVol.toFloat() / maxVol) * 100f).roundToInt()
+                                                    gestureHudLabel = context.getString(R.string.player_volume_hud, pct)
+                                                    hudSeq++
+                                                }
+                                            }
+                                        }
+                                    )
+                                }
                         ) {
                             AndroidView(
                                 factory = { ctx ->
                                     PlayerView(ctx).apply {
                                         player = exoPlayer
-                                        useController = true
+                                        useController = false
                                     }
                                 },
                                 update = { view ->
-                                    if (view.player != exoPlayer) view.player = exoPlayer
+                                    if (view.player !== exoPlayer) view.player = exoPlayer
                                 },
                                 modifier = Modifier.fillMaxSize()
                             )
+
+                            if (gestureHudLabel != null) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.Center)
+                                        .clip(RoundedCornerShape(VeloRadii.pill))
+                                        .background(Color.Black.copy(alpha = 0.68f))
+                                        .padding(horizontal = 16.dp, vertical = 8.dp)
+                                ) {
+                                    Text(
+                                        text = gestureHudLabel!!,
+                                        style = VeloDS.type.monoTabular.copy(fontWeight = FontWeight.Bold),
+                                        color = Color.White
+                                    )
+                                }
+                            }
                         }
                     } else {
                         Box(
@@ -264,15 +482,9 @@ fun FullPlayerOverlay(
                                 .fillMaxWidth()
                                 .padding(horizontal = 24.dp)
                                 .aspectRatio(1f)
-                                .clip(RoundedCornerShape(28.dp))
-                                .background(
-                                    Brush.linearGradient(
-                                        listOf(
-                                            CalmNeonMint.copy(alpha = 0.16f),
-                                            CalmNeonViolet.copy(alpha = 0.22f)
-                                        )
-                                    )
-                                ),
+                                .clip(RoundedCornerShape(VeloRadii.xl))
+                                .background(colors.surfaceHigh)
+                                .border(1.dp, (state.paletteAccent ?: colors.hairline).copy(alpha = 0.55f), RoundedCornerShape(VeloRadii.xl)),
                             contentAlignment = Alignment.Center
                         ) {
                             if (task.thumbnailUrl.isNotBlank()) {
@@ -288,29 +500,36 @@ fun FullPlayerOverlay(
                         }
                     }
 
-                    // Metadata + Scrubber + Play/Pause
+                    // Bottom Control Deck
                     Column(
                         modifier = Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Text(
-                            text = task.title,
-                            style = MaterialTheme.typography.titleLarge,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        if (task.channelName.isNotBlank()) {
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(
-                                text = task.channelName,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
+                                text = task.title,
+                                style = VeloDS.type.headline,
+                                color = colors.textPrimary,
+                                maxLines = 2,
                                 overflow = TextOverflow.Ellipsis
                             )
+                            val subMeta = listOfNotNull(
+                                task.channelName.takeIf { it.isNotBlank() },
+                                task.platform.takeIf { it.isNotBlank() }
+                            ).joinToString(" • ")
+                            if (subMeta.isNotBlank()) {
+                                Text(
+                                    text = subMeta,
+                                    style = VeloDS.type.body,
+                                    color = colors.textSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
 
                         val total = state.durationMs.coerceAtLeast(1L).toFloat()
-                        Slider(
+                        VeloSlider(
                             value = state.positionMs.toFloat().coerceIn(0f, total),
                             onValueChange = { onSeek(it.toLong()) },
                             valueRange = 0f..total
@@ -318,44 +537,164 @@ fun FullPlayerOverlay(
 
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
                                 text = formatTime((state.positionMs / 1000).toInt()),
-                                style = VeloNumericStyle.copy(color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                style = VeloDS.type.monoTabular,
+                                color = colors.textSecondary
                             )
+
+                            if (state.loopPointAMs != null) {
+                                val aText = formatTime((state.loopPointAMs / 1000).toInt())
+                                val bText = state.loopPointBMs?.let { formatTime((it / 1000).toInt()) } ?: "?"
+                                Text(
+                                    text = "A $aText ↔ B $bText",
+                                    style = VeloDS.type.monoTabular.copy(fontWeight = FontWeight.Bold),
+                                    color = colors.accent
+                                )
+                            }
+
                             Text(
                                 text = formatTime((state.durationMs / 1000).toInt()),
-                                style = VeloNumericStyle.copy(color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                style = VeloDS.type.monoTabular,
+                                color = colors.textSecondary
                             )
                         }
 
+                        // Transport Buttons (-10s, Play/Pause, +10s)
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.Center
+                            horizontalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterHorizontally),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
+                            IconButton(
+                                onClick = { onSeekBy(-10_000L) },
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .testTag("full_player_replay_10")
+                            ) {
+                                Icon(
+                                    imageVector = VeloIcons.Replay10,
+                                    contentDescription = "-10s",
+                                    tint = colors.textPrimary,
+                                    modifier = Modifier.size(30.dp)
+                                )
+                            }
+
                             FilledIconButton(
                                 onClick = onTogglePlay,
                                 shape = CircleShape,
                                 colors = IconButtonDefaults.filledIconButtonColors(
-                                    containerColor = MaterialTheme.colorScheme.primary,
-                                    contentColor = MaterialTheme.colorScheme.onPrimary
+                                    containerColor = colors.accent,
+                                    contentColor = colors.onAccent
                                 ),
                                 modifier = Modifier
                                     .size(64.dp)
                                     .testTag("full_player_play_pause")
                             ) {
                                 Icon(
-                                    imageVector = if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                    imageVector = if (state.isPlaying) VeloIcons.Pause else VeloIcons.Play,
                                     contentDescription = str(R.string.action_play),
                                     modifier = Modifier.size(34.dp)
                                 )
                             }
+
+                            IconButton(
+                                onClick = { onSeekBy(10_000L) },
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .testTag("full_player_forward_10")
+                            ) {
+                                Icon(
+                                    imageVector = VeloIcons.Forward10,
+                                    contentDescription = "+10s",
+                                    tint = colors.textPrimary,
+                                    modifier = Modifier.size(30.dp)
+                                )
+                            }
                         }
 
-                        Spacer(modifier = Modifier.height(8.dp))
+                        // Quick Feature Strip (Speed, A-B Loop, Sleep Timer, Subtitles, Audio Mode)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            VeloChip(
+                                label = "${state.playbackSpeed}x",
+                                selected = state.playbackSpeed != 1.0f,
+                                leadingIcon = VeloIcons.Speed,
+                                numeric = true,
+                                onClick = { showSpeedSheet = true },
+                                modifier = Modifier.testTag("player_chip_speed")
+                            )
+
+                            VeloChip(
+                                label = when {
+                                    state.loopPointAMs == null -> str(R.string.player_ab_loop)
+                                    state.loopPointBMs == null -> str(R.string.player_ab_set_b)
+                                    else -> str(R.string.player_ab_clear)
+                                },
+                                selected = state.loopPointAMs != null,
+                                leadingIcon = VeloIcons.RepeatLoop,
+                                onClick = onCycleABLoop,
+                                modifier = Modifier.testTag("player_chip_ab")
+                            )
+
+                            val sleepLabel = state.sleepRemainingMs?.let { rem ->
+                                val mins = ((rem / 1000L) / 60L).toInt() + 1
+                                "${mins}m"
+                            } ?: str(R.string.player_sleep_title)
+                            VeloChip(
+                                label = sleepLabel,
+                                selected = state.sleepRemainingMs != null,
+                                leadingIcon = VeloIcons.SleepTimer,
+                                onClick = { showSleepSheet = true },
+                                modifier = Modifier.testTag("player_chip_sleep")
+                            )
+
+                            if (!task.isAudioOnly) {
+                                VeloChip(
+                                    label = str(R.string.player_audio_mode),
+                                    selected = state.audioOnlyPlayback,
+                                    leadingIcon = VeloIcons.Headphones,
+                                    onClick = onToggleAudioMode,
+                                    modifier = Modifier.testTag("player_chip_audio_mode")
+                                )
+
+                                if (state.hasTextTracks || !state.audioOnlyPlayback) {
+                                    VeloChip(
+                                        label = str(R.string.subtitles_title),
+                                        selected = state.subtitlesEnabled && state.hasTextTracks,
+                                        leadingIcon = VeloIcons.Subtitles,
+                                        onClick = onToggleSubtitles,
+                                        modifier = Modifier.testTag("player_chip_subtitles")
+                                    )
+                                }
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(4.dp))
                     }
                 }
+
+                PlaybackSpeedSheet(
+                    visible = showSpeedSheet,
+                    currentSpeed = state.playbackSpeed,
+                    onSelectSpeed = onSelectSpeed,
+                    onDismiss = { showSpeedSheet = false }
+                )
+
+                SleepTimerSheet(
+                    visible = showSleepSheet,
+                    activeRemainingMs = state.sleepRemainingMs,
+                    onSelectMinutes = onSelectSleepMinutes,
+                    onDismiss = { showSleepSheet = false }
+                )
             }
         }
     }

@@ -15,6 +15,26 @@ interface DownloadTaskDao {
     @Query("SELECT * FROM download_tasks WHERE status IN ('COMPLETED', 'FAILED') ORDER BY CASE WHEN completedAt > 0 THEN completedAt ELSE createdAt END DESC, id DESC")
     fun observeLibraryTasks(): Flow<List<DownloadTaskEntity>>
 
+    @Query(
+        """
+        SELECT download_tasks.* FROM download_tasks
+        JOIN download_tasks_fts ON download_tasks.id = download_tasks_fts.docid
+        WHERE download_tasks_fts MATCH :ftsQuery
+          AND download_tasks.status IN ('COMPLETED', 'FAILED')
+        ORDER BY CASE WHEN download_tasks.completedAt > 0 THEN download_tasks.completedAt ELSE download_tasks.createdAt END DESC, download_tasks.id DESC
+        """
+    )
+    fun searchLibraryFts(ftsQuery: String): Flow<List<DownloadTaskEntity>>
+
+    @Query("SELECT * FROM download_tasks ORDER BY id ASC")
+    suspend fun getAllTasks(): List<DownloadTaskEntity>
+
+    @Query("SELECT * FROM download_tasks WHERE status IN ('COMPLETED', 'FAILED')")
+    suspend fun getAllLibraryTasksOnce(): List<DownloadTaskEntity>
+
+    @Query("SELECT * FROM download_tasks WHERE status = 'COMPLETED'")
+    suspend fun getCompletedTasksOnce(): List<DownloadTaskEntity>
+
     @Query("SELECT COUNT(*) FROM download_tasks WHERE status IN ('QUEUED', 'DOWNLOADING', 'PAUSED')")
     fun observeActiveQueueCount(): Flow<Int>
 
@@ -79,11 +99,46 @@ interface DownloadTaskDao {
     @Query("UPDATE download_tasks SET priorityOrder = :newPriority WHERE id = :id")
     suspend fun updatePriority(id: Long, newPriority: Long)
 
+    @androidx.room.Transaction
+    suspend fun reorderPriorities(orderedIds: List<Long>) {
+        val base = System.currentTimeMillis()
+        orderedIds.forEachIndexed { index, taskId ->
+            updatePriority(taskId, base + index)
+        }
+    }
+
+    @Query("UPDATE download_tasks SET isFavorite = :favorite WHERE id = :id")
+    suspend fun setFavorite(id: Long, favorite: Boolean)
+
+    @Query("UPDATE download_tasks SET isPrivateVault = :isPrivate WHERE id = :id")
+    suspend fun setPrivateVault(id: Long, isPrivate: Boolean)
+
+    @Query("UPDATE download_tasks SET notes = :notes WHERE id = :id")
+    suspend fun updateNotes(id: Long, notes: String)
+
+    @Query("UPDATE download_tasks SET collectionId = :collectionId WHERE id = :id")
+    suspend fun setCollection(id: Long, collectionId: Long?)
+
+    @Query("UPDATE download_tasks SET watchPositionMs = :positionMs WHERE id = :id")
+    suspend fun updateWatchPosition(id: Long, positionMs: Long)
+
+    @Query("UPDATE download_tasks SET speedLimitKbps = :limitKbps WHERE id = :id")
+    suspend fun updateSpeedLimit(id: Long, limitKbps: Int)
+
+    @Query("UPDATE download_tasks SET retryCount = retryCount + 1 WHERE id = :id")
+    suspend fun incrementRetryCount(id: Long)
+
+    @Query("UPDATE download_tasks SET scheduledAtMs = :scheduledAtMs, requireCharging = :requireCharging WHERE id = :id")
+    suspend fun updateSchedule(id: Long, scheduledAtMs: Long, requireCharging: Boolean)
+
     @Query("UPDATE download_tasks SET status = 'QUEUED' WHERE status = 'DOWNLOADING'")
     suspend fun recoverInterruptedDownloads()
 
     @Query("DELETE FROM download_tasks WHERE id = :id")
     suspend fun deleteById(id: Long)
+
+    @Query("DELETE FROM download_tasks WHERE id IN (:ids)")
+    suspend fun deleteByIds(ids: List<Long>)
 
     @Query("DELETE FROM download_tasks WHERE status IN ('QUEUED', 'DOWNLOADING', 'PAUSED')")
     suspend fun deleteAllActiveQueue()

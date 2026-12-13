@@ -1,0 +1,276 @@
+package com.mediaarchiver.ui.designsystem
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
+
+/**
+ * Custom Velo Bottom Sheet with scrim, drag handle, navigation-bar inset safety, and BackHandler.
+ */
+@Composable
+fun VeloBottomSheet(
+    visible: Boolean,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val colors = VeloDS.colors
+    val reduceMotion = VeloDS.reduceMotion
+
+    if (visible) {
+        BackHandler(enabled = true) { onDismiss() }
+    }
+
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(VeloMotion.shortTween(reduceMotion)),
+        exit = fadeOut(VeloMotion.shortTween(reduceMotion))
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(colors.scrim)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onDismiss
+                ),
+            contentAlignment = Alignment.BottomCenter
+        ) {
+            Column(
+                modifier = modifier
+                    .widthIn(max = 640.dp)
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
+                    .background(colors.surface)
+                    .border(
+                        width = 0.75.dp,
+                        color = colors.hairline.copy(alpha = 0.7f),
+                        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+                    )
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = {}
+                    )
+                    .navigationBarsPadding()
+                    .padding(horizontal = VeloSpacing.md, vertical = VeloSpacing.sm),
+                verticalArrangement = Arrangement.spacedBy(VeloSpacing.sm)
+            ) {
+                Box(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(width = 36.dp, height = 4.dp)
+                            .clip(RoundedCornerShape(VeloRadii.pill))
+                            .background(colors.hairline)
+                    )
+                }
+                content()
+                Spacer(modifier = Modifier.height(VeloSpacing.xs))
+            }
+        }
+    }
+}
+
+/**
+ * Custom Velo centered Bento Dialog.
+ */
+@Composable
+fun VeloDialog(
+    visible: Boolean,
+    onDismiss: () -> Unit,
+    title: String,
+    confirmLabel: String,
+    onConfirm: () -> Unit,
+    dismissLabel: String? = null,
+    destructive: Boolean = false,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val colors = VeloDS.colors
+    val reduceMotion = VeloDS.reduceMotion
+
+    if (visible) {
+        BackHandler(enabled = true) { onDismiss() }
+    }
+
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(VeloMotion.shortTween(reduceMotion)),
+        exit = fadeOut(VeloMotion.shortTween(reduceMotion))
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(colors.scrim)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onDismiss
+                )
+                .padding(VeloSpacing.lg),
+            contentAlignment = Alignment.Center
+        ) {
+            VeloBentoCard(
+                tone = VeloCardTone.Elevated,
+                cornerRadius = VeloRadii.xl,
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(VeloSpacing.lg),
+                modifier = Modifier
+                    .widthIn(max = 420.dp)
+                    .fillMaxWidth()
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = {}
+                    )
+            ) {
+                Text(
+                    text = title,
+                    style = VeloDS.type.headline,
+                    color = colors.textPrimary
+                )
+                Spacer(modifier = Modifier.height(VeloSpacing.sm))
+                content()
+                Spacer(modifier = Modifier.height(VeloSpacing.md))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs)
+                ) {
+                    if (dismissLabel != null) {
+                        VeloButton(
+                            text = dismissLabel,
+                            onClick = onDismiss,
+                            variant = VeloButtonVariant.Ghost,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    VeloButton(
+                        text = confirmLabel,
+                        onClick = onConfirm,
+                        variant = if (destructive) VeloButtonVariant.Destructive else VeloButtonVariant.Primary,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Stable
+class VeloToastState {
+    var message by mutableStateOf<String?>(null)
+        private set
+    var isError by mutableStateOf(false)
+        private set
+    var sequence by mutableStateOf(0)
+        private set
+
+    fun show(text: String, error: Boolean = false) {
+        message = text
+        isError = error
+        sequence++
+    }
+
+    fun dismiss() {
+        message = null
+    }
+}
+
+@Composable
+fun rememberVeloToastState(): VeloToastState = remember { VeloToastState() }
+
+/**
+ * Floating pill toast that sits comfortably above the Floating Dock.
+ */
+@Composable
+fun VeloToastHost(
+    state: VeloToastState,
+    modifier: Modifier = Modifier
+) {
+    val colors = VeloDS.colors
+    val reduceMotion = VeloDS.reduceMotion
+    val currentMsg = state.message
+
+    LaunchedEffect(state.sequence) {
+        if (currentMsg != null) {
+            delay(2800L)
+            state.dismiss()
+        }
+    }
+
+    AnimatedVisibility(
+        visible = currentMsg != null,
+        enter = fadeIn(VeloMotion.shortTween(reduceMotion)) +
+            slideInVertically(VeloMotion.gentleSpring(reduceMotion)) { it / 2 },
+        exit = fadeOut(VeloMotion.shortTween(reduceMotion)) +
+            slideOutVertically(VeloMotion.shortTween(reduceMotion)) { it / 2 },
+        modifier = modifier
+    ) {
+        if (currentMsg != null) {
+            val dotColor = if (state.isError) colors.danger else colors.accent
+            Row(
+                modifier = Modifier
+                    .widthIn(max = 420.dp)
+                    .shadow(8.dp, RoundedCornerShape(VeloRadii.pill), ambientColor = colors.shadowColor)
+                    .clip(RoundedCornerShape(VeloRadii.pill))
+                    .background(colors.surfaceHigh)
+                    .border(0.75.dp, colors.hairline, RoundedCornerShape(VeloRadii.pill))
+                    .clickable { state.dismiss() }
+                    .padding(horizontal = VeloSpacing.md, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(dotColor)
+                )
+                Text(
+                    text = currentMsg,
+                    style = VeloDS.type.body.copy(fontWeight = FontWeight.Medium),
+                    color = colors.textPrimary
+                )
+            }
+        }
+    }
+}

@@ -1,5 +1,6 @@
 package com.mediaarchiver.engine
 
+import android.os.Build
 import com.mediaarchiver.BuildConfig
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -48,7 +49,7 @@ object AppUpdater {
             val notes = json.optString("body", "").trim()
             val htmlUrl = json.optString("html_url", "https://github.com/$repo/releases")
 
-            var apkUrl = ""
+            val apkAssets = mutableListOf<Pair<String, String>>()
             val assets = json.optJSONArray("assets")
             if (assets != null) {
                 for (i in 0 until assets.length()) {
@@ -56,12 +57,15 @@ object AppUpdater {
                     val name = asset.optString("name", "")
                     val url = asset.optString("browser_download_url", "")
                     if (name.endsWith(".apk", ignoreCase = true) && url.isNotBlank()) {
-                        apkUrl = url
-                        break
+                        apkAssets += name to url
                     }
                 }
             }
-            val targetUrl = apkUrl.ifBlank { htmlUrl }
+
+            val preferredAbiUrl = Build.SUPPORTED_ABIS.firstNotNullOfOrNull { abi ->
+                apkAssets.firstOrNull { (name, _) -> name.contains(abi, ignoreCase = true) }?.second
+            }
+            val targetUrl = preferredAbiUrl ?: apkAssets.firstOrNull()?.second ?: htmlUrl
 
             if (cleanRemote.isNotBlank() && isNewerVersion(cleanRemote, normalizeVersion(current))) {
                 UpdateCheckResult.UpdateAvailable(

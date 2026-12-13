@@ -1,0 +1,335 @@
+package com.mediaarchiver.domain
+
+import com.mediaarchiver.data.db.AudioFormat
+import com.mediaarchiver.data.db.DownloadTaskEntity
+import com.mediaarchiver.data.db.MediaType
+import com.mediaarchiver.data.db.TaskStatus
+import com.mediaarchiver.data.db.VideoContainer
+import com.mediaarchiver.data.prefs.RecentCaptureLink
+import com.mediaarchiver.data.prefs.SettingsDataStore
+import com.mediaarchiver.data.repository.DownloadRepository
+import com.mediaarchiver.engine.MediaInfo
+import com.mediaarchiver.engine.cleanUrl
+import com.mediaarchiver.engine.detectPlatform
+import com.mediaarchiver.engine.encodeExtraClipsSpec
+import com.mediaarchiver.engine.isPlausibleUrl
+import com.mediaarchiver.engine.parseClockText
+
+enum class ClipError {
+    FORMAT,
+    NEED_END,
+    ORDER,
+    START_BOUNDS,
+    END_BOUNDS
+}
+
+data class ClipValidation(
+    val startSec: Int,
+    val endSec: Int,
+    val errorType: ClipError? = null
+)
+
+data class EnqueueRequest(
+    val rawUrl: String,
+    val audioOnly: Boolean,
+    val audioFormat: AudioFormat,
+    val selectedHeight: Int,
+    val selectedSubtitleLang: String?,
+    val selectedPlaylistIds: Set<String>,
+    val playlistPerVideoMode: Boolean,
+    val playlistItemQualities: Map<String, Int>,
+    val clipEnabled: Boolean,
+    val fromText: String,
+    val toText: String,
+    val mediaInfo: MediaInfo?,
+    val prioritize: Boolean,
+    val confirmBeforeDownload: Boolean,
+    val videoContainer: VideoContainer = VideoContainer.MP4,
+    val audioBitrateKbps: Int = 192,
+    val embedArtwork: Boolean = true,
+    val extraClips: List<Pair<Int, Int>> = emptyList(),
+    val filenameTemplate: String = "",
+    val speedLimitKbps: Int = 0,
+    val scheduledAtMs: Long = 0L,
+    val requireCharging: Boolean = false,
+    val isPrivateVault: Boolean = false,
+    val incognitoMode: Boolean = false
+)
+
+sealed interface EnqueueOutcome {
+    data class ValidationError(val feedbackKey: String) : EnqueueOutcome
+    data class NeedsConfirmation(
+        val tasks: List<DownloadTaskEntity>,
+        val prioritize: Boolean,
+        val estimatedBytes: Long,
+        val summaryType: String,
+        val clipStart: Int,
+        val clipEnd: Int
+    ) : EnqueueOutcome
+    data class Enqueued(val count: Int) : EnqueueOutcome
+}
+
+class EnqueueDownloadUseCase(
+    private val repository: DownloadRepository,
+    private val settingsStore: SettingsDataStore
+) {
+    fun validateClip(
+        clipEnabled: Boolean,
+        fromText: String,
+        toText: String,
+        durationSec: Int
+    ): ClipValidation? {
+        if (!clipEnabled) return null
+        val fromEmpty = fromText.isBlank()
+        val toEmpty = toText.isBlank()
+        val start = if (fromEmpty) 0 else parseClockText(fromText)
+        val end = if (toEmpty) {
+            if (durationSec > 0) durationSec else null
+        } else {
+            parseClockText(toText)
+        }
+
+        if (start == null || (!toEmpty && end == null)) {
+            return ClipValidation(0, 0, ClipError.FORMAT)
+        }
+        if (end == null) {
+            return ClipValidation(start, 0, ClipError.NEED_END)
+        }
+        if (end <= start) {
+            return ClipValidation(start, end, ClipError.ORDER)
+        }
+        if (durationSec > 0 && start >= durationSec) {
+            return ClipValidation(start, end, ClipError.START_BOUNDS)
+        }
+        if (durationSec > 0 && end > durationSec) {
+            return ClipValidation(start, end, ClipError.END_BOUNDS)
+        }
+        return ClipValidation(start, end, null)
+    }
+
+    fun estimateBytes(
+        info: MediaInfo?,
+        audioOnly: Boolean,
+        selectedHeight: Int,
+        clipEnabled: Boolean,
+        fromText: String,
+        toText: String
+    ): Long {
+        if (info == null || info.isPlaylist) return 0L
+        var base = if (audioOnly) {
+            info.audioBytes
+        } else {
+            info.qualities.firstOrNull { it.height == selectedHeight }?.bytes ?: 0L
+        }
+        val clip = validateClip(clipEnabled, fromText, toText, info.durationSec)
+        if (clip != null && clip.errorType == null && info.durationSec > 0 && base > 0) {
+            base = base * (clip.endSec - clip.startSec) / info.durationSec
+        }
+        return base
+    }
+
+    suspend fun prepareOrEnqueue(request: EnqueueRequest): EnqueueOutcome {
+        val target = cleanUrl(request.rawUrl)
+        if (target == null || !isPlausibleUrl(target)) {
+            return EnqueueOutcome.ValidationError("invalid_url")
+        }
+
+        val info = request.mediaInfo
+        val duration = info?.durationSec ?: 0
+        val clip = validateClip(request.clipEnabled, request.fromText, request.toText, duration)
+        if (clip != null && clip.errorType != null) {
+            return EnqueueOutcome.ValidationError("check_clip")
+        }
+
+        val est = estimateBytes(
+            info = info,
+            audioOnly = request.audioOnly,
+            selectedHeight = request.selectedHeight,
+            clipEnabled = request.clipEnabled,
+            fromText = request.fromText,
+            toText = request.toText
+        )
+        val tasks = buildTasks(target, request, clip, est)
+        if (tasks.isEmpty()) {
+            return EnqueueOutcome.ValidationError("invalid_url")
+        }
+
+        if (request.confirmBeforeDownload && info?.isPlaylist != true) {
+            val summaryType = if (request.audioOnly) {
+                request.audioFormat.label
+            } else {
+                "${request.selectedHeight}p"
+            }
+            return EnqueueOutcome.NeedsConfirmation(
+                tasks = tasks,
+                prioritize = request.prioritize,
+                estimatedBytes = est,
+                summaryType = summaryType,
+                clipStart = clip?.startSec ?: -1,
+                clipEnd = clip?.endSec ?: -1
+            )
+        }
+
+        val count = commitTasks(tasks, request.prioritize, info, target, skipRecent = request.incognitoMode)
+        return EnqueueOutcome.Enqueued(count)
+    }
+
+    suspend fun commitTasks(
+        tasks: List<DownloadTaskEntity>,
+        prioritize: Boolean,
+        info: MediaInfo?,
+        targetUrl: String,
+        skipRecent: Boolean = false
+    ): Int {
+        if (tasks.isEmpty()) return 0
+        if (tasks.size == 1) {
+            repository.enqueue(tasks.first(), prioritize = prioritize)
+        } else {
+            repository.enqueueBatch(tasks)
+        }
+        if (!skipRecent) {
+            val first = tasks.first()
+            settingsStore.addRecentLink(
+                RecentCaptureLink(
+                    url = targetUrl,
+                    title = info?.title?.ifBlank { first.title } ?: first.title,
+                    platform = info?.platform?.ifBlank { first.platform } ?: first.platform,
+                    thumbnailUrl = info?.thumbnailUrl ?: first.thumbnailUrl,
+                    durationSec = info?.durationSec ?: first.durationSec
+                )
+            )
+        }
+        return tasks.size
+    }
+
+    suspend fun enqueueMultipleLinks(
+        urls: List<String>,
+        audioOnly: Boolean,
+        audioFormat: AudioFormat,
+        maxHeight: Int,
+        videoContainer: VideoContainer,
+        audioBitrateKbps: Int,
+        embedArtwork: Boolean,
+        filenameTemplate: String,
+        speedLimitKbps: Int,
+        requireCharging: Boolean,
+        isPrivateVault: Boolean,
+        incognitoMode: Boolean
+    ): Int {
+        val cleanList = urls.mapNotNull { cleanUrl(it) }.filter { isPlausibleUrl(it) }.distinct()
+        if (cleanList.isEmpty()) return 0
+        val now = System.currentTimeMillis()
+        val mediaType = if (audioOnly) MediaType.AUDIO else MediaType.VIDEO
+        val formatStr = if (audioOnly) audioFormat.ext else videoContainer.ext
+        val tasks = cleanList.mapIndexed { idx, link ->
+            DownloadTaskEntity(
+                url = link,
+                title = link,
+                platform = detectPlatform(link),
+                mediaType = mediaType,
+                targetFormat = formatStr,
+                maxHeight = if (audioOnly) 0 else maxHeight,
+                status = TaskStatus.QUEUED,
+                priorityOrder = now + idx,
+                audioBitrateKbps = audioBitrateKbps,
+                embedArtwork = embedArtwork,
+                filenameTemplate = filenameTemplate.trim(),
+                speedLimitKbps = speedLimitKbps.coerceAtLeast(0),
+                requireCharging = requireCharging,
+                isPrivateVault = isPrivateVault,
+                skipCookies = incognitoMode
+            )
+        }
+        repository.enqueueBatch(tasks)
+        return tasks.size
+    }
+
+    private fun buildTasks(
+        targetUrl: String,
+        req: EnqueueRequest,
+        clip: ClipValidation?,
+        estimatedBytes: Long
+    ): List<DownloadTaskEntity> {
+        val now = System.currentTimeMillis()
+        val info = req.mediaInfo
+        val mediaType = if (req.audioOnly) MediaType.AUDIO else MediaType.VIDEO
+        val formatStr = if (req.audioOnly) req.audioFormat.ext else req.videoContainer.ext
+        val maxH = if (req.audioOnly) 0 else req.selectedHeight
+        val detectedPlatform = info?.platform ?: detectPlatform(targetUrl)
+        val encodedExtraClips = encodeExtraClipsSpec(req.extraClips)
+
+        if (info != null && info.isPlaylist && info.playlistEntries.isNotEmpty()) {
+            val chosen = info.playlistEntries.filter { it.id in req.selectedPlaylistIds }
+            val list = chosen.ifEmpty { info.playlistEntries }
+            return list.mapIndexed { idx, entry ->
+                val itemOverride = if (req.playlistPerVideoMode) {
+                    req.playlistItemQualities[entry.id] ?: if (req.audioOnly) 0 else req.selectedHeight
+                } else null
+                val itemAudio = if (itemOverride != null) itemOverride <= 0 else req.audioOnly
+                val itemMediaType = if (itemAudio) MediaType.AUDIO else MediaType.VIDEO
+                val itemFormat = if (itemAudio) req.audioFormat.ext else req.videoContainer.ext
+                val itemMaxH = if (itemAudio) 0 else (itemOverride ?: req.selectedHeight)
+
+                DownloadTaskEntity(
+                    url = entry.url,
+                    title = entry.title,
+                    channelName = info.uploader,
+                    playlistTitle = info.title,
+                    platform = info.platform,
+                    thumbnailUrl = entry.thumbnailUrl.ifBlank { info.thumbnailUrl },
+                    durationSec = entry.durationSec,
+                    mediaType = itemMediaType,
+                    targetFormat = itemFormat,
+                    maxHeight = itemMaxH,
+                    subtitleLang = if (itemAudio) null else req.selectedSubtitleLang,
+                    preferredClient = info.bestClient,
+                    preferredCookies = info.bestUsedCookies,
+                    hasPreferred = true,
+                    status = TaskStatus.QUEUED,
+                    priorityOrder = now + idx,
+                    audioBitrateKbps = req.audioBitrateKbps,
+                    embedArtwork = req.embedArtwork,
+                    filenameTemplate = req.filenameTemplate.trim(),
+                    speedLimitKbps = req.speedLimitKbps.coerceAtLeast(0),
+                    scheduledAtMs = req.scheduledAtMs.coerceAtLeast(0L),
+                    requireCharging = req.requireCharging,
+                    isPrivateVault = req.isPrivateVault,
+                    skipCookies = req.incognitoMode
+                )
+            }
+        }
+
+        val clipOk = clip != null && clip.errorType == null
+        return listOf(
+            DownloadTaskEntity(
+                url = targetUrl,
+                title = info?.title ?: targetUrl,
+                channelName = info?.uploader ?: "",
+                platform = detectedPlatform,
+                thumbnailUrl = info?.thumbnailUrl ?: "",
+                durationSec = info?.durationSec ?: 0,
+                mediaType = mediaType,
+                targetFormat = formatStr,
+                maxHeight = maxH,
+                subtitleLang = if (req.audioOnly) null else req.selectedSubtitleLang,
+                clipStartSec = if (clipOk && clip != null) clip.startSec else -1,
+                clipEndSec = if (clipOk && clip != null) clip.endSec else -1,
+                estimatedBytes = estimatedBytes,
+                preferredClient = info?.bestClient,
+                preferredCookies = if (req.incognitoMode) false else (info?.bestUsedCookies ?: false),
+                hasPreferred = info != null,
+                status = TaskStatus.QUEUED,
+                priorityOrder = now,
+                audioBitrateKbps = req.audioBitrateKbps,
+                embedArtwork = req.embedArtwork,
+                extraClipsSpec = encodedExtraClips,
+                filenameTemplate = req.filenameTemplate.trim(),
+                speedLimitKbps = req.speedLimitKbps.coerceAtLeast(0),
+                scheduledAtMs = req.scheduledAtMs.coerceAtLeast(0L),
+                requireCharging = req.requireCharging,
+                isPrivateVault = req.isPrivateVault,
+                skipCookies = req.incognitoMode
+            )
+        )
+    }
+}

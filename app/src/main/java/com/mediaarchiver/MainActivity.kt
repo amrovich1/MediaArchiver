@@ -3,23 +3,29 @@ package com.mediaarchiver
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.windowsizeclass.ExperimentalMaterial3WindowSizeClassApi
 import androidx.compose.material3.windowsizeclass.calculateWindowSizeClass
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.core.content.ContextCompat
+import androidx.fragment.app.FragmentActivity
 import com.mediaarchiver.engine.cleanUrl
+import com.mediaarchiver.engine.extractAllUrls
 import com.mediaarchiver.ui.navigation.VeloApp
 
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
 
     private val sharedUrl = mutableStateOf<String?>(null)
+    private val requestedTab = mutableStateOf<String?>(null)
+    private val clipboardCaptureTrigger = mutableIntStateOf(0)
+    private val isInPipMode = mutableStateOf(false)
 
     private val notificationPermission =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
@@ -31,17 +37,26 @@ class MainActivity : ComponentActivity() {
         requestNotificationPermissionIfNeeded()
 
         if (savedInstanceState == null) {
-            handleShareIntent(intent)
+            handleIncomingIntent(intent)
         }
-        addOnNewIntentListener { newIntent -> handleShareIntent(newIntent) }
+        addOnNewIntentListener { newIntent -> handleIncomingIntent(newIntent) }
 
         setContent {
             val windowSizeClass = calculateWindowSizeClass(this)
             VeloApp(
                 sharedUrl = sharedUrl,
-                widthSizeClass = windowSizeClass.widthSizeClass
+                widthSizeClass = windowSizeClass.widthSizeClass,
+                isInPipMode = isInPipMode.value
             )
         }
+    }
+
+    override fun onPictureInPictureModeChanged(
+        isInPictureInPictureMode: Boolean,
+        newConfig: Configuration
+    ) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        isInPipMode.value = isInPictureInPictureMode
     }
 
     private fun requestNotificationPermissionIfNeeded() {
@@ -53,14 +68,58 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun handleShareIntent(i: Intent?) {
-        if (i == null || i.action != Intent.ACTION_SEND) return
-        val text = i.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()
-        val url = cleanUrl(text) ?: cleanUrl(i.dataString)
-        if (url != null) {
-            sharedUrl.value = url
-        } else {
-            Toast.makeText(this, getString(R.string.status_shared_no_url), Toast.LENGTH_SHORT).show()
+    private fun handleIncomingIntent(i: Intent?) {
+        if (i == null) return
+
+        val tab = i.getStringExtra(EXTRA_SHORTCUT_TAB)
+        if (!tab.isNullOrBlank()) {
+            requestedTab.value = tab
         }
+
+        if (i.action == ACTION_CAPTURE_CLIPBOARD) {
+            requestedTab.value = "capture"
+            clipboardCaptureTrigger.intValue += 1
+            return
+        }
+
+        when (i.action) {
+            Intent.ACTION_SEND -> {
+                val text = i.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()
+                val all = extractAllUrls(text)
+                if (all.size > 1) {
+                    sharedUrl.value = all.joinToString("\n")
+                } else {
+                    val single = all.firstOrNull() ?: cleanUrl(i.dataString)
+                    if (single != null) {
+                        sharedUrl.value = single
+                    } else {
+                        Toast.makeText(this, getString(R.string.status_shared_no_url), Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+
+            Intent.ACTION_SEND_MULTIPLE -> {
+                val parts = ArrayList<String>()
+                i.getCharSequenceArrayListExtra(Intent.EXTRA_TEXT)?.forEach { parts.add(it.toString()) }
+                i.getCharSequenceExtra(Intent.EXTRA_TEXT)?.let { parts.add(it.toString()) }
+                val clip = i.clipData
+                if (clip != null) {
+                    for (idx in 0 until clip.itemCount) {
+                        clip.getItemAt(idx)?.text?.let { parts.add(it.toString()) }
+                    }
+                }
+                val urls = extractAllUrls(parts.joinToString("\n"))
+                if (urls.isNotEmpty()) {
+                    sharedUrl.value = urls.joinToString("\n")
+                } else {
+                    Toast.makeText(this, getString(R.string.status_shared_no_url), Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+
+    companion object {
+        const val ACTION_CAPTURE_CLIPBOARD = "com.mediaarchiver.action.CAPTURE_CLIPBOARD"
+        const val EXTRA_SHORTCUT_TAB = "velo_shortcut_tab"
     }
 }

@@ -36,6 +36,10 @@
     <string name="playlist_global_quality_title">Global Playlist Quality</string>
     <string name="supported_platforms_title">Supported Social Platforms</string>
     <string name="supported_platforms_more">+ 1000+ more sites</string>
+    <string name="capture_platforms_subtitle">Supported platforms include YouTube, Instagram, Telegram, TikTok, and 1000+ more sites.</string>
+    <string name="capture_recents_title">Recent Links</string>
+    <string name="capture_advanced_title">Advanced Options</string>
+    <string name="capture_advanced_sub">Trim clip or attach subtitles</string>
     <string name="clip_enable">Trim specific clip</string>
     <string name="clip_from">From (m:ss)</string>
     <string name="clip_to">To (m:ss)</string>
@@ -63,6 +67,7 @@
     <string name="confirm_download_unknown_size">Size could not be estimated in advance.</string>
     <string name="action_start">Start</string>
     <string name="action_cancel">Cancel</string>
+    <string name="action_done">Done</string>
 
     <!-- Queue Screen -->
     <string name="queue_empty_title">Queue is clear</string>
@@ -75,6 +80,8 @@
     <string name="queue_delete_all_confirm">Delete All</string>
     <string name="queue_clear_finished">Clear Finished</string>
     <string name="queue_wifi_waiting">Waiting for Wi-Fi</string>
+    <string name="queue_summary_counts">%1$d active • %2$d queued</string>
+    <string name="queue_drag_reorder">Drag to reorder</string>
     <string name="action_pause">Pause</string>
     <string name="action_resume">Resume</string>
     <string name="action_retry">Retry</string>
@@ -137,55 +144,130 @@
     <string name="status_redownloading">Added back to download queue</string>
     <string name="copied_to_clipboard">Link copied</string>
     <string name="file_unavailable">File is no longer available on device storage</string>
+    <string name="library_selected_count">%d selected</string>
+    <string name="library_toggle_layout">Switch grid or list view</string>
+    <string name="library_detail_title">Media Details</string>
+    <string name="library_group_none">Ungrouped</string>
+    <string name="library_group_date">By Date</string>
+    <string name="library_group_platform">By Platform</string>
+    <string name="library_group_channel">By Channel</string>
+    <string name="library_group_today">Today</string>
+    <string name="library_group_yesterday">Yesterday</string>
+    <string name="library_group_week">This Week</string>
+    <string name="library_group_older">Older</string>
+    <string name="detail_channel">Channel</string>
+    <string name="detail_playlist">Playlist</string>
+    <string name="detail_format">Format &amp; Size</string>
+    <string name="detail_clip">Trimmed Range</string>
+    <string name="detail_date">Saved Date</string>
+    <string name="detail_path">Location</string>
+    <string name="detail_play_audio_only">Play Audio Only</string>
+    <string name="filter_favorites">Favorites</string>
+    <string name="org_manage_title">Collections &amp; Tags</string>
+    <string name="org_manage_btn">Manage</string>
+    <string name="org_collections_title">Collections</string>
+    <string name="org_tags_title">Colored Tags</string>
+    <string name="org_collection_hint">New collection name…</string>
+    <string name="org_tag_hint">New tag name…</string>
+    <string name="org_add">Add</string>
+    <string name="detail_notes_title">Personal Notes</string>
+    <string name="detail_notes_hint">Add searchable notes or timestamps…</string>
+    <string name="detail_notes_save">Save Notes</string>
+    <string name="detail_notes_saved">Notes saved</string>
+    <string name="smart_search_save_title">Save Smart Search</string>
+    <string name="smart_search_save_btn">Save Filter</string>
+    <string name="smart_search_name_hint">e.g. Top Music Videos</string>
+    <string name="smart_search_save_chip">+ Save Filter</string>
+    <string name="smart_search_saved_toast">Smart search saved</string>
+    <string name="smart_search_deleted_toast">Smart search removed</string>
+    <string name="stats_title">Storage &amp; Vault Analytics</string>
+    <string name="stats_total_vault">Total Vault Size</string>
+    <string name="stats_items_count">%d archived items</string>
+    <string name="stats_by_platform">Storage by Platform</string>
+    <string name="stats_health_title">Vault Health &amp; Cleanup</string>
+    <string name="stats_missing_files">Missing external files: %d</string>
+    <string name="stats_duplicates">Duplicate links: %d</string>
+    <string name="stats_clean_action">Clean Up</string>
+    <string name="stats_cleaned_toast">Cleaned %d records</string>
 
     <!-- Player -->
     <string name="player_now_playing">Now Playing</string>
     <string name="player_expand">Expand player</string>
     <string name="player_collapse">Minimize player</string>
     <string name="player_close">Close player</string>
+    <string name="player_pip">Picture-in-Picture</string>
+    <string name="player_audio_mode">Audio Only</string>
+    <string name="player_speed_title">Playback Speed</string>
+    <string name="player_sleep_title">Sleep Timer</string>
+    <string name="player_sleep_off">Off</string>
+    <string name="player_sleep_minutes">%d min</string>
+    <string name="player_sleep_active">Timer remaining: %s</string>
+    <string name="player_ab_loop">A-B Loop</string>
+    <string name="player_ab_set_b">Set B</string>
+    <string name="player_ab_clear">Clear A-B</string>
+    <string name="player_brightness_hud">Brightness %d%%</string>
+    <string name="player_volume_hud">Volume %d%%</string>
 
     <!-- Settings Screen -->
-    <string name="settings_appearance_section">Appearance &amp; Language</string>
+    <string name="settings_search_hint">Search settings, theme, Wi-Fi, cookies…</string>
+    <string name="settings_search_empty_title">No matching settings</string>
+    <string name="settings_search_empty_subtitle">Try searching for theme, quality, Wi-Fi, cookies, or updates.</string>
+    <string name="settings_reset_section">Reset section</string>
+    <string name="settings_section_reset_done">Section restored to defaults</string>
+    <string name="settings_live_preview">Live Preview</string>
+    <string name="settings_preview_sample_title">4K Travel Documentary</string>
+
+    <string name="settings_appearance_section">Appearance &amp; Motion</string>
     <string name="settings_language">App Language</string>
     <string name="lang_arabic">العربية</string>
     <string name="lang_english">English</string>
     <string name="lang_system">System</string>
     <string name="settings_theme">Visual Theme</string>
-    <string name="theme_calm_dark">Calm Neon Dark</string>
-    <string name="theme_light">Clean Light</string>
+    <string name="theme_soft_dark">Soft Dark</string>
+    <string name="theme_amoled">AMOLED</string>
+    <string name="theme_light">Warm Light</string>
+    <string name="theme_auto_time">Auto (Time)</string>
     <string name="theme_system">System</string>
+    <string name="settings_reduce_motion">Reduce Motion</string>
+    <string name="settings_reduce_motion_sub">Simplify transitions and animations across screens</string>
 
-    <string name="settings_download_section">Download Behavior</string>
+    <string name="settings_download_section">Downloads</string>
     <string name="settings_concurrent">Max concurrent downloads</string>
     <string name="settings_default_mode">Default download mode</string>
     <string name="settings_default_quality">Default quality cap</string>
     <string name="settings_default_audio">Default audio format</string>
     <string name="settings_remember_choices">Auto-save Capture choices</string>
     <string name="settings_remember_choices_sub">Remember your last Video/Audio mode, quality, format &amp; subtitle across sessions</string>
+
+    <string name="settings_network_section">Network &amp; Limits</string>
+    <string name="settings_network_any">Wi-Fi &amp; Mobile Data</string>
     <string name="settings_wifi_only">Wi-Fi only downloads</string>
     <string name="settings_wifi_only_sub">Pause queue automatically when on mobile data</string>
     <string name="settings_confirm_size">Confirm size before download</string>
     <string name="settings_confirm_size_sub">Show summary dialog before starting each download</string>
 
-    <string name="settings_engine_section">Engine &amp; Diagnostics</string>
+    <string name="settings_storage_section">Storage &amp; Vault</string>
+    <string name="settings_vault_video_path">Videos folder</string>
+    <string name="settings_vault_audio_path">Audio folder</string>
+    <string name="settings_clear_cache">Clear Temporary Files</string>
+    <string name="settings_cache_cleared">Cleared %s of temporary files</string>
+    <string name="settings_storage_stats">Storage &amp; Analytics</string>
+    <string name="settings_export_backup">Export Backup (.json)</string>
+    <string name="settings_import_backup">Import Backup (.json)</string>
+    <string name="settings_backup_exported">Backup exported (%1$d items, %2$d collections, %3$d tags)</string>
+    <string name="settings_backup_imported">Restored %1$d items, %2$d collections, %3$d tags</string>
+    <string name="settings_backup_failed">Backup operation failed. Check the selected file.</string>
+
+    <string name="settings_engine_section">Download Engine</string>
     <string name="settings_engine_version">Engine version</string>
     <string name="settings_engine_unknown">Ready (tap update to check)</string>
     <string name="settings_update_engine">Update yt-dlp Engine</string>
     <string name="settings_updating_engine">Updating download engine…</string>
-    <string name="settings_clear_cache">Clear Temporary Files</string>
-    <string name="settings_cache_cleared">Cleared %s of temporary files</string>
 
-    <string name="settings_app_update_section">App Updates</string>
-    <string name="settings_app_version">Installed version</string>
-    <string name="settings_check_app_update">Check for App Update</string>
-    <string name="settings_checking_update">Checking for updates…</string>
-    <string name="settings_update_available">Update available: v%s</string>
-    <string name="settings_update_now">Update Now</string>
-    <string name="settings_up_to_date">You are on the latest version (v%s)</string>
-    <string name="settings_update_check_failed">Update check failed: %s</string>
-
-    <string name="settings_advanced_section">Advanced YouTube Access</string>
+    <string name="settings_privacy_section">Privacy &amp; Access</string>
     <string name="settings_advanced_sub">Cookies, PO Token &amp; Visitor Data</string>
+    <string name="settings_cookies_loaded_short">Cookies Loaded</string>
+    <string name="settings_cookies_none_short">No Cookies</string>
     <string name="settings_import_cookies">Import cookies.txt</string>
     <string name="settings_replace_cookies">Replace cookies.txt (Loaded)</string>
     <string name="settings_delete_cookies">Delete Cookies</string>
@@ -194,9 +276,19 @@
     <string name="settings_cookies_deleted">Cookies removed</string>
     <string name="settings_po_token">PO Token</string>
     <string name="settings_visitor_data">Visitor Data</string>
-    <string name="settings_save_advanced">Save Advanced Tokens</string>
-    <string name="settings_advanced_saved">Advanced YouTube settings saved</string>
-    <string name="settings_po_hint">Format: web.gvs+TOKEN. Useful when YouTube returns 403 or bot checks.</string>
+    <string name="settings_save_advanced">Save Access Tokens</string>
+    <string name="settings_advanced_saved">Access tokens saved</string>
+    <string name="settings_po_hint">Useful for private Instagram/YouTube links or when servers request sign-in.</string>
+
+    <string name="settings_about_section">About &amp; Updates</string>
+    <string name="settings_app_version">Installed version</string>
+    <string name="settings_device_abi">Device ABI</string>
+    <string name="settings_check_app_update">Check for App Update</string>
+    <string name="settings_checking_update">Checking for updates…</string>
+    <string name="settings_update_available">Update available: v%s</string>
+    <string name="settings_update_now">Update Now</string>
+    <string name="settings_up_to_date">You are on the latest version (v%s)</string>
+    <string name="settings_update_check_failed">Update check failed: %s</string>
 
     <!-- Notifications -->
     <string name="notif_channel_progress">Download Progress</string>
@@ -206,4 +298,117 @@
     <string name="notif_paused">Paused • %d%%</string>
     <string name="notif_completed_title">Saved to Vault</string>
     <string name="notif_failed_title">Download Failed</string>
+
+    <!-- Onboarding -->
+    <string name="onboarding_skip">Skip</string>
+    <string name="onboarding_back">Back</string>
+    <string name="onboarding_next">Next</string>
+    <string name="onboarding_start">Start using Velo</string>
+    <string name="onboarding_step_badge">Step %1$d of %2$d</string>
+    <string name="onboarding_step1_title">Welcome to Velo</string>
+    <string name="onboarding_step1_sub">Pick your language and calm visual theme.</string>
+    <string name="onboarding_step2_title">Vault &amp; Notifications</string>
+    <string name="onboarding_step2_sub">Media saves neatly into Movies/Velo and Music/Velo.</string>
+    <string name="onboarding_notif_title">Background Alerts</string>
+    <string name="onboarding_notif_sub">Track download progress &amp; completion even when minimized.</string>
+    <string name="onboarding_notif_allow">Enable Notifications</string>
+    <string name="onboarding_notif_granted">Notifications Enabled</string>
+    <string name="onboarding_step3_title">Smart Capture Defaults</string>
+    <string name="onboarding_step3_sub">Set your preferred resolution and automatic choice memory.</string>
+
+    <!-- Phase 5: Smart Engine, Formats, Templates, Scheduling, Subscriptions & Diagnostics -->
+    <string name="capture_chapters_title">Chapters (%d)</string>
+    <string name="capture_conversion_title">Container &amp; Conversion</string>
+    <string name="capture_schedule_title">Schedule Download</string>
+    <string name="clip_add_extra_segment">+ Add Clip Segment</string>
+    <string name="template_override_label">Custom Filename Template (optional)</string>
+
+    <string name="smart_advice_title">Smart recommendation: %s</string>
+    <string name="smart_advice_apply">Apply</string>
+    <string name="smart_reason_charging">Device charging with high-speed Wi-Fi</string>
+    <string name="smart_reason_low_battery">Battery at %d%% — balanced quality saves power</string>
+    <string name="smart_reason_low_storage">Only %d MB free — lighter resolution advised</string>
+    <string name="smart_reason_metered">Mobile data active — saving bandwidth</string>
+    <string name="smart_reason_wifi">Fast Wi-Fi connection detected</string>
+
+    <string name="speed_limit_title">Speed Limit</string>
+    <string name="speed_limit_unlimited">Unlimited</string>
+    <string name="speed_limit_kbps_fmt">%d KB/s</string>
+
+    <string name="schedule_now">Start Now</string>
+    <string name="schedule_in_15m">In 15m</string>
+    <string name="schedule_in_1h">In 1h</string>
+    <string name="schedule_in_3h">In 3h</string>
+    <string name="schedule_charging_only">Download only while charging</string>
+    <string name="schedule_charging_badge">Charging only</string>
+
+    <string name="queue_task_options_title">Schedule &amp; Speed Limit</string>
+    <string name="queue_scheduled_badge">Scheduled</string>
+    <string name="queue_scheduled_waiting">Scheduled for later</string>
+    <string name="queue_charging_waiting">Waiting for charger to start scheduled downloads</string>
+    <string name="queue_retry_badge">Retry #%d</string>
+    <string name="queue_retrying_fmt">Connection unstable — auto retry %1$d/%2$d…</string>
+
+    <string name="notif_channel_subscriptions">Channel Subscriptions</string>
+    <string name="sub_sheet_title">Subscriptions</string>
+    <string name="sub_add_chip">New Subscription</string>
+    <string name="sub_add_title">Subscribe to Channel or Playlist</string>
+    <string name="sub_url_label">Channel or Playlist URL</string>
+    <string name="sub_name_label">Feed Name</string>
+    <string name="sub_name_hint">Optional custom name</string>
+    <string name="sub_keyword_label">Keyword Rules (include or -exclude)</string>
+    <string name="sub_keyword_hint">e.g. podcast, 4k, -shorts</string>
+    <string name="sub_auto_download">Auto-download new items</string>
+    <string name="sub_audio_only">Download as audio only</string>
+    <string name="sub_subscribe_btn">Subscribe</string>
+    <string name="sub_added_toast">Subscription added</string>
+    <string name="sub_empty_title">No subscriptions yet</string>
+    <string name="sub_empty_subtitle">Follow a channel or playlist URL to get alerted or archive new uploads automatically.</string>
+    <string name="sub_mode_auto">Auto-download</string>
+    <string name="sub_mode_notify">Notify only</string>
+    <string name="sub_check_now">Check Subscriptions Now</string>
+    <string name="sub_checking_now">Checking subscribed feeds in background…</string>
+    <string name="sub_notif_new_items_fmt">%d new item(s) found from your subscriptions</string>
+
+    <string name="diag_advice_title">Diagnostic Tip</string>
+    <string name="diag_advice_auth_cookies">This platform requires a signed-in session. Import browser cookies in Privacy Settings.</string>
+    <string name="diag_advice_rate_limit">Requests were rate-limited or flagged. Configure cookies or PO Token in Privacy Settings.</string>
+    <string name="diag_advice_network">The network connection timed out or dropped temporarily. Retrying usually resolves it.</string>
+    <string name="diag_advice_storage">Available storage is too low for this file size. Free space or try a smaller quality.</string>
+    <string name="diag_advice_unavailable">This media may be private, deleted, or restricted in your region.</string>
+    <string name="diag_advice_format">The selected format or codec could not be processed. Try a lower resolution.</string>
+    <string name="diag_advice_generic">An unexpected error stopped this download. You can retry now or check your connection.</string>
+    <string name="diag_fix_open_privacy">Open Privacy &amp; Cookies</string>
+    <string name="diag_fix_lower_quality">Retry with 480p</string>
+
+    <string name="settings_smart_quality">Smart Quality Advisor</string>
+    <string name="settings_smart_quality_sub">Recommend best resolution based on battery, storage &amp; network</string>
+    <string name="settings_video_container">Video Container</string>
+    <string name="settings_audio_bitrate">Audio Bitrate</string>
+    <string name="settings_embed_artwork">Embed Cover Art &amp; Metadata</string>
+    <string name="settings_embed_artwork_sub">Save thumbnail artwork and tags inside media files</string>
+    <string name="settings_filename_template">Filename Template</string>
+    <string name="settings_template_preview">Preview: %s</string>
+    <string name="settings_template_save">Save Template</string>
+    <string name="settings_template_saved">Filename template saved</string>
+    <string name="settings_auto_subfolder">Platform Subfolders</string>
+    <string name="settings_auto_subfolder_sub">Organize files into subfolders like Movies/Velo/YouTube</string>
+    <string name="settings_speed_limit">Global Speed Limit</string>
+    <string name="settings_charging_only">Download Only While Charging</string>
+    <string name="settings_charging_only_sub">Defer queued tasks until the device is plugged in</string>
+
+    <!-- Phase 6 System Integration & Security -->
+    <string name="quick_tile_label">Velo Download</string>
+    <string name="quick_tile_subtitle_idle">Tap to open Velo</string>
+    <string name="widget_active_count">%d active downloads</string>
+    <string name="widget_idle_status">Queue is clear</string>
+    <string name="widget_ready_subtitle">Ready to archive media</string>
+    <string name="widget_paste_capture">Paste link &amp; capture</string>
+    <string name="shortcut_capture_short">Capture Link</string>
+    <string name="shortcut_capture_long">Paste and download video or audio</string>
+    <string name="shortcut_queue_short">Download Queue</string>
+    <string name="shortcut_queue_long">View active and queued downloads</string>
+    <string name="shortcut_library_short">Media Library</string>
+    <string name="shortcut_library_long">Browse archived vault and history</string>
+    <string name="widget_description">Quick access to Velo capture and active downloads</string>
 </resources>

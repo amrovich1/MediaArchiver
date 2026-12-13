@@ -6,6 +6,11 @@ plugins {
     id("com.google.devtools.ksp")
 }
 
+ksp {
+    arg("room.schemaLocation", "$projectDir/schemas")
+    arg("room.incremental", "true")
+}
+
 android {
     namespace = "com.mediaarchiver"
     compileSdk = 35
@@ -18,10 +23,16 @@ android {
         targetSdk = 34
         versionCode = ciRunNumber ?: 2
         versionName = if (ciRunNumber != null) "2.0.$ciRunNumber" else "2.0"
-        ndk {
-            abiFilters += listOf("arm64-v8a", "x86_64")
-        }
         buildConfigField("String", "GITHUB_REPO", "\"amrovich1/MediaArchiver\"")
+    }
+
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("arm64-v8a", "armeabi-v7a", "x86_64")
+            isUniversalApk = false
+        }
     }
 
     signingConfigs {
@@ -33,13 +44,24 @@ android {
             if (ciKeystore.exists() && !ciPass.isNullOrEmpty()) {
                 storeFile = ciKeystore
                 storePassword = ciPass
-                keyAlias = "contentslayer"
-                keyPassword = ciPass
+                keyAlias = System.getenv("KEY_ALIAS")?.takeIf { it.isNotBlank() } ?: "contentslayer"
+                keyPassword = System.getenv("KEY_PASSWORD")?.takeIf { it.isNotBlank() } ?: ciPass
             } else if (studioKeystore.exists()) {
                 storeFile = studioKeystore
                 storePassword = "android"
                 keyAlias = "androiddebugkey"
                 keyPassword = "android"
+            }
+        }
+
+        create("release") {
+            val ciKeystore = file("contentslayer.jks")
+            val ciPass = System.getenv("KS_PASS")
+            if (ciKeystore.exists() && !ciPass.isNullOrEmpty()) {
+                storeFile = ciKeystore
+                storePassword = ciPass
+                keyAlias = System.getenv("KEY_ALIAS")?.takeIf { it.isNotBlank() } ?: "contentslayer"
+                keyPassword = System.getenv("KEY_PASSWORD")?.takeIf { it.isNotBlank() } ?: ciPass
             }
         }
     }
@@ -51,6 +73,20 @@ android {
             val studioKeystore = file("${rootDir}/debug.keystore")
             if ((ciKeystore.exists() && !ciPass.isNullOrEmpty()) || studioKeystore.exists()) {
                 signingConfig = signingConfigs.getByName("debugConfig")
+            }
+        }
+
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
+            val ciKeystore = file("contentslayer.jks")
+            val ciPass = System.getenv("KS_PASS")
+            if (ciKeystore.exists() && !ciPass.isNullOrEmpty()) {
+                signingConfig = signingConfigs.getByName("release")
             }
         }
     }
@@ -67,6 +103,10 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
+    }
+
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
     }
 
     packaging {
@@ -115,6 +155,20 @@ dependencies {
 
     val media3Version = "1.5.1"
     implementation("androidx.media3:media3-exoplayer:$media3Version")
+    implementation("androidx.media3:media3-session:$media3Version")
     implementation("androidx.media3:media3-ui:$media3Version")
     implementation("androidx.media3:media3-common:$media3Version")
+    implementation("androidx.palette:palette-ktx:1.0.0")
+    implementation("androidx.work:work-runtime-ktx:2.9.1")
+    implementation("androidx.security:security-crypto:1.1.0-alpha06")
+    implementation("androidx.biometric:biometric:1.1.0")
+    implementation("androidx.glance:glance-appwidget:1.1.1")
+    implementation("androidx.profileinstaller:profileinstaller:1.4.1")
+    implementation("org.jetbrains.kotlinx:kotlinx-collections-immutable:0.3.8")
+
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.14.1")
+    testImplementation("androidx.test:core-ktx:1.6.1")
+    testImplementation("androidx.room:room-testing:$roomVersion")
+    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.8.1")
 }

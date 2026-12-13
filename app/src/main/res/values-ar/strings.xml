@@ -36,6 +36,10 @@
     <string name="playlist_global_quality_title">الجودة العامة لقائمة التشغيل</string>
     <string name="supported_platforms_title">منصات التواصل والمواقع المدعومة</string>
     <string name="supported_platforms_more">+ أكثر من 1000 موقع</string>
+    <string name="capture_platforms_subtitle">تشمل المنصات المدعومة يوتيوب وإنستجرام وتليجرام وتيك توك وأكثر من 1000 موقع.</string>
+    <string name="capture_recents_title">الروابط الأخيرة</string>
+    <string name="capture_advanced_title">خيارات متقدمة</string>
+    <string name="capture_advanced_sub">قص المقطع أو إرفاق الترجمة</string>
     <string name="clip_enable">قص جزء محدد من المقطع</string>
     <string name="clip_from">من (د:ث)</string>
     <string name="clip_to">إلى (د:ث)</string>
@@ -63,6 +67,7 @@
     <string name="confirm_download_unknown_size">تعذر معرفة الحجم مسبقاً.</string>
     <string name="action_start">بدء</string>
     <string name="action_cancel">إلغاء</string>
+    <string name="action_done">تم</string>
 
     <!-- Queue Screen -->
     <string name="queue_empty_title">الطابور فارغ</string>
@@ -75,6 +80,8 @@
     <string name="queue_delete_all_confirm">نعم، احذف الكل</string>
     <string name="queue_clear_finished">مسح المكتمل</string>
     <string name="queue_wifi_waiting">بانتظار شبكة Wi-Fi</string>
+    <string name="queue_summary_counts">%1$d نشط • %2$d في الانتظار</string>
+    <string name="queue_drag_reorder">اسحب لإعادة الترتيب</string>
     <string name="action_pause">إيقاف</string>
     <string name="action_resume">استئناف</string>
     <string name="action_retry">إعادة المحاولة</string>
@@ -137,55 +144,130 @@
     <string name="status_redownloading">تمت إعادة الرابط إلى طابور التحميل ✓</string>
     <string name="copied_to_clipboard">تم نسخ الرابط</string>
     <string name="file_unavailable">الملف لم يعد موجوداً في تخزين الجهاز</string>
+    <string name="library_selected_count">تم تحديد %d</string>
+    <string name="library_toggle_layout">تبديل عرض الشبكة والقائمة</string>
+    <string name="library_detail_title">تفاصيل الملف</string>
+    <string name="library_group_none">بدون تجميع</string>
+    <string name="library_group_date">حسب التاريخ</string>
+    <string name="library_group_platform">حسب المنصة</string>
+    <string name="library_group_channel">حسب القناة</string>
+    <string name="library_group_today">اليوم</string>
+    <string name="library_group_yesterday">أمس</string>
+    <string name="library_group_week">هذا الأسبوع</string>
+    <string name="library_group_older">الأقدم</string>
+    <string name="detail_channel">القناة</string>
+    <string name="detail_playlist">قائمة التشغيل</string>
+    <string name="detail_format">الصيغة والحجم</string>
+    <string name="detail_clip">الجزء المقصوص</string>
+    <string name="detail_date">تاريخ الحفظ</string>
+    <string name="detail_path">المسار</string>
+    <string name="detail_play_audio_only">تشغيل كصوت فقط</string>
+    <string name="filter_favorites">المفضلة</string>
+    <string name="org_manage_title">المجموعات والوسوم</string>
+    <string name="org_manage_btn">إدارة</string>
+    <string name="org_collections_title">المجموعات</string>
+    <string name="org_tags_title">الوسوم الملوّنة</string>
+    <string name="org_collection_hint">اسم مجموعة جديدة…</string>
+    <string name="org_tag_hint">اسم وسم جديد…</string>
+    <string name="org_add">إضافة</string>
+    <string name="detail_notes_title">ملاحظات شخصية</string>
+    <string name="detail_notes_hint">أضف ملاحظات قابلة للبحث أو علامات زمنية…</string>
+    <string name="detail_notes_save">حفظ الملاحظات</string>
+    <string name="detail_notes_saved">تم حفظ الملاحظات ✓</string>
+    <string name="smart_search_save_title">حفظ بحث ذكي</string>
+    <string name="smart_search_save_btn">حفظ الفلتر</string>
+    <string name="smart_search_name_hint">مثال: أغاني السفر</string>
+    <string name="smart_search_save_chip">+ حفظ الفلتر</string>
+    <string name="smart_search_saved_toast">تم حفظ البحث الذكي ✓</string>
+    <string name="smart_search_deleted_toast">تم حذف البحث الذكي</string>
+    <string name="stats_title">إحصائيات التخزين والمكتبة</string>
+    <string name="stats_total_vault">الحجم الإجمالي للمكتبة</string>
+    <string name="stats_items_count">%d عنصر محفوظ</string>
+    <string name="stats_by_platform">الاستهلاك حسب المنصة</string>
+    <string name="stats_health_title">صحة السجل والتنظيف</string>
+    <string name="stats_missing_files">ملفات مفقودة من التخزين: %d</string>
+    <string name="stats_duplicates">روابط مكررة: %d</string>
+    <string name="stats_clean_action">تنظيف</string>
+    <string name="stats_cleaned_toast">تم تنظيف %d سجل ✓</string>
 
     <!-- Player -->
     <string name="player_now_playing">قيد التشغيل</string>
     <string name="player_expand">تكبير المشغل</string>
     <string name="player_collapse">تصغير المشغل</string>
     <string name="player_close">إغلاق المشغل</string>
+    <string name="player_pip">صورة داخل صورة</string>
+    <string name="player_audio_mode">وضع الصوت فقط</string>
+    <string name="player_speed_title">سرعة التشغيل</string>
+    <string name="player_sleep_title">مؤقت النوم</string>
+    <string name="player_sleep_off">إيقاف</string>
+    <string name="player_sleep_minutes">%d دقيقة</string>
+    <string name="player_sleep_active">المتبقي للإيقاف: %s</string>
+    <string name="player_ab_loop">تكرار A-B</string>
+    <string name="player_ab_set_b">تحديد B</string>
+    <string name="player_ab_clear">إلغاء A-B</string>
+    <string name="player_brightness_hud">السطوع %d%%</string>
+    <string name="player_volume_hud">الصوت %d%%</string>
 
     <!-- Settings Screen -->
-    <string name="settings_appearance_section">المظهر واللغة</string>
+    <string name="settings_search_hint">ابحث في الإعدادات، المظهر، Wi-Fi، الكوكيز…</string>
+    <string name="settings_search_empty_title">لا توجد إعدادات مطابقة</string>
+    <string name="settings_search_empty_subtitle">جرّب البحث عن المظهر أو الجودة أو Wi-Fi أو الكوكيز أو التحديث.</string>
+    <string name="settings_reset_section">إعادة ضبط القسم</string>
+    <string name="settings_section_reset_done">تمت استعادة الإعدادات الافتراضية للقسم ✓</string>
+    <string name="settings_live_preview">معاينة حية</string>
+    <string name="settings_preview_sample_title">وثائقي سفر 4K</string>
+
+    <string name="settings_appearance_section">المظهر والحركة</string>
     <string name="settings_language">لغة التطبيق</string>
     <string name="lang_arabic">العربية</string>
     <string name="lang_english">English</string>
     <string name="lang_system">حسب النظام</string>
     <string name="settings_theme">النمط البصري</string>
-    <string name="theme_calm_dark">داكن نيون هادئ</string>
-    <string name="theme_light">فاتح نقي</string>
+    <string name="theme_soft_dark">داكن هادئ</string>
+    <string name="theme_amoled">AMOLED</string>
+    <string name="theme_light">فاتح دافئ</string>
+    <string name="theme_auto_time">تلقائي بالوقت</string>
     <string name="theme_system">حسب النظام</string>
+    <string name="settings_reduce_motion">تقليل الحركة</string>
+    <string name="settings_reduce_motion_sub">تبسيط الانتقالات والتأثيرات البصرية داخل التطبيق</string>
 
-    <string name="settings_download_section">سلوك التحميل</string>
+    <string name="settings_download_section">التحميلات</string>
     <string name="settings_concurrent">الحد الأقصى للتحميلات المتزامنة</string>
     <string name="settings_default_mode">وضع التحميل الافتراضي</string>
     <string name="settings_default_quality">الجودة الافتراضية القصوى</string>
     <string name="settings_default_audio">صيغة الصوت الافتراضية</string>
     <string name="settings_remember_choices">حفظ اختيارات الالتقاط تلقائياً</string>
     <string name="settings_remember_choices_sub">تُحفظ آخر جودة وصيغة ونوع (فيديو/صوت) وترجمة تلقائياً بمجرد تعديلها</string>
+
+    <string name="settings_network_section">الشبكة والحدود</string>
+    <string name="settings_network_any">Wi-Fi وبيانات الهاتف</string>
     <string name="settings_wifi_only">التحميل عبر Wi-Fi فقط</string>
     <string name="settings_wifi_only_sub">إيقاف الطابور تلقائياً عند استخدام بيانات الهاتف</string>
     <string name="settings_confirm_size">تأكيد الحجم قبل التحميل</string>
     <string name="settings_confirm_size_sub">إظهار ملخص الحجم قبل بدء كل مهمة</string>
 
-    <string name="settings_engine_section">المحرك والتشخيص</string>
+    <string name="settings_storage_section">التخزين والمجلدات</string>
+    <string name="settings_vault_video_path">مجلد الفيديو</string>
+    <string name="settings_vault_audio_path">مجلد الصوتيات</string>
+    <string name="settings_clear_cache">مسح الملفات المؤقتة</string>
+    <string name="settings_cache_cleared">تم مسح %s من الملفات المؤقتة</string>
+    <string name="settings_storage_stats">إحصائيات التخزين والفحص</string>
+    <string name="settings_export_backup">تصدير نسخة احتياطية (.json)</string>
+    <string name="settings_import_backup">استيراد نسخة احتياطية (.json)</string>
+    <string name="settings_backup_exported">تم تصدير النسخة (%1$d عنصر، %2$d مجموعة، %3$d وسم) ✓</string>
+    <string name="settings_backup_imported">تمت استعادة %1$d عنصر، %2$d مجموعة، %3$d وسم ✓</string>
+    <string name="settings_backup_failed">تعذرت عملية النسخ الاحتياطي. تحقق من الملف المختار.</string>
+
+    <string name="settings_engine_section">محرك التحميل</string>
     <string name="settings_engine_version">إصدار المحرك</string>
     <string name="settings_engine_unknown">جاهز (اضغط تحديث للفحص)</string>
     <string name="settings_update_engine">تحديث محرك yt-dlp</string>
     <string name="settings_updating_engine">جارٍ تحديث محرك التحميل…</string>
-    <string name="settings_clear_cache">مسح الملفات المؤقتة</string>
-    <string name="settings_cache_cleared">تم مسح %s من الملفات المؤقتة</string>
 
-    <string name="settings_app_update_section">تحديثات التطبيق</string>
-    <string name="settings_app_version">الإصدار المثبّت</string>
-    <string name="settings_check_app_update">التحقق من تحديث التطبيق</string>
-    <string name="settings_checking_update">جارٍ فحص التحديثات…</string>
-    <string name="settings_update_available">يتوفر تحديث جديد: v%s</string>
-    <string name="settings_update_now">تحديث الآن</string>
-    <string name="settings_up_to_date">أنت على أحدث إصدار (v%s)</string>
-    <string name="settings_update_check_failed">تعذر فحص التحديثات: %s</string>
-
-    <string name="settings_advanced_section">إعدادات يوتيوب المتقدمة</string>
+    <string name="settings_privacy_section">الخصوصية والوصول</string>
     <string name="settings_advanced_sub">ملف الكوكيز و PO Token و Visitor Data</string>
+    <string name="settings_cookies_loaded_short">الكوكيز محمّل</string>
+    <string name="settings_cookies_none_short">بدون كوكيز</string>
     <string name="settings_import_cookies">استيراد ملف cookies.txt</string>
     <string name="settings_replace_cookies">استبدال ملف الكوكيز (محمّل)</string>
     <string name="settings_delete_cookies">حذف ملف الكوكيز</string>
@@ -194,9 +276,19 @@
     <string name="settings_cookies_deleted">تم حذف ملف الكوكيز</string>
     <string name="settings_po_token">PO Token</string>
     <string name="settings_visitor_data">Visitor Data</string>
-    <string name="settings_save_advanced">حفظ الإعدادات المتقدمة</string>
-    <string name="settings_advanced_saved">تم حفظ إعدادات يوتيوب المتقدمة ✓</string>
-    <string name="settings_po_hint">الصيغة: web.gvs+TOKEN. يفيد عند ظهور خطأ 403 أو التحقق.</string>
+    <string name="settings_save_advanced">حفظ رموز الوصول</string>
+    <string name="settings_advanced_saved">تم حفظ رموز الوصول ✓</string>
+    <string name="settings_po_hint">مفيد لروابط يوتيوب وإنستجرام التي تطلب تسجيل دخول أو تحققاً.</string>
+
+    <string name="settings_about_section">حول والتحديثات</string>
+    <string name="settings_app_version">الإصدار المثبّت</string>
+    <string name="settings_device_abi">معمارية الجهاز</string>
+    <string name="settings_check_app_update">التحقق من تحديث التطبيق</string>
+    <string name="settings_checking_update">جارٍ فحص التحديثات…</string>
+    <string name="settings_update_available">يتوفر تحديث جديد: v%s</string>
+    <string name="settings_update_now">تحديث الآن</string>
+    <string name="settings_up_to_date">أنت على أحدث إصدار (v%s)</string>
+    <string name="settings_update_check_failed">تعذر فحص التحديثات: %s</string>
 
     <!-- Notifications -->
     <string name="notif_channel_progress">تقدم التحميل</string>
@@ -206,4 +298,117 @@
     <string name="notif_paused">متوقف مؤقتاً • %d%%</string>
     <string name="notif_completed_title">تم الحفظ في المكتبة</string>
     <string name="notif_failed_title">فشل التحميل</string>
+
+    <!-- Onboarding -->
+    <string name="onboarding_skip">تخطي</string>
+    <string name="onboarding_back">السابق</string>
+    <string name="onboarding_next">التالي</string>
+    <string name="onboarding_start">ابدأ استخدام Velo</string>
+    <string name="onboarding_step_badge">الخطوة %1$d من %2$d</string>
+    <string name="onboarding_step1_title">مرحباً بك في Velo</string>
+    <string name="onboarding_step1_sub">اختر لغتك والمظهر المريح لعينيك.</string>
+    <string name="onboarding_step2_title">المجلدات والإشعارات</string>
+    <string name="onboarding_step2_sub">تُحفظ ملفاتك منظمة في Movies/Velo و Music/Velo.</string>
+    <string name="onboarding_notif_title">تنبيهات التحميل بالخلفية</string>
+    <string name="onboarding_notif_sub">تابع التقدم واكتمال المهام حتى عند إغلاق الواجهة.</string>
+    <string name="onboarding_notif_allow">تفعيل الإشعارات</string>
+    <string name="onboarding_notif_granted">الإشعارات مفعّلة ✓</string>
+    <string name="onboarding_step3_title">تفضيلات الالتقاط الذكي</string>
+    <string name="onboarding_step3_sub">حدد الجودة المفضلة وحفظ اختياراتك تلقائياً.</string>
+
+    <!-- Phase 5: Smart Engine, Formats, Templates, Scheduling, Subscriptions & Diagnostics -->
+    <string name="capture_chapters_title">الفصول (%d)</string>
+    <string name="capture_conversion_title">الصيغة والتحويل</string>
+    <string name="capture_schedule_title">جدولة التحميل</string>
+    <string name="clip_add_extra_segment">+ إضافة مقطع آخر</string>
+    <string name="template_override_label">تخصيص قالب اسم الملف (اختياري)</string>
+
+    <string name="smart_advice_title">التوصية الذكية: %s</string>
+    <string name="smart_advice_apply">تطبيق</string>
+    <string name="smart_reason_charging">الجهاز يشحن ومتصل بواي فاي سريع</string>
+    <string name="smart_reason_low_battery">البطارية %d%% — الجودة المتوازنة توفر الطاقة</string>
+    <string name="smart_reason_low_storage">المساحة المتبقية %d MB فقط — يُنصح بجودة أخف</string>
+    <string name="smart_reason_metered">بيانات الهاتف نشطة — تقليل استهلاك الباقة</string>
+    <string name="smart_reason_wifi">اتصال واي فاي مستقر وسريع</string>
+
+    <string name="speed_limit_title">الحد الأقصى للسرعة</string>
+    <string name="speed_limit_unlimited">بلا حد</string>
+    <string name="speed_limit_kbps_fmt">%d ك.ب/ث</string>
+
+    <string name="schedule_now">ابدأ الآن</string>
+    <string name="schedule_in_15m">بعد 15 د</string>
+    <string name="schedule_in_1h">بعد ساعة</string>
+    <string name="schedule_in_3h">بعد 3 س</string>
+    <string name="schedule_charging_only">التحميل أثناء الشحن فقط</string>
+    <string name="schedule_charging_badge">أثناء الشحن فقط</string>
+
+    <string name="queue_task_options_title">الجدولة وحد السرعة</string>
+    <string name="queue_scheduled_badge">مجدول</string>
+    <string name="queue_scheduled_waiting">مجدول لوقت لاحق</string>
+    <string name="queue_charging_waiting">بانتظار توصيل الشاحن لبدء التحميل المجدول</string>
+    <string name="queue_retry_badge">محاولة #%d</string>
+    <string name="queue_retrying_fmt">الاتصال غير مستقر — إعادة محاولة تلقائية %1$d/%2$d…</string>
+
+    <string name="notif_channel_subscriptions">اشتراكات القنوات</string>
+    <string name="sub_sheet_title">الاشتراكات</string>
+    <string name="sub_add_chip">اشتراك جديد</string>
+    <string name="sub_add_title">الاشتراك في قناة أو قائمة</string>
+    <string name="sub_url_label">رابط القناة أو قائمة التشغيل</string>
+    <string name="sub_name_label">اسم الاشتراك</string>
+    <string name="sub_name_hint">اسم مخصص (اختياري)</string>
+    <string name="sub_keyword_label">قواعد الكلمات (تضمين أو -استبعاد)</string>
+    <string name="sub_keyword_hint">مثال: بودكاست, 4k, -shorts</string>
+    <string name="sub_auto_download">تحميل الحلقات الجديدة تلقائياً</string>
+    <string name="sub_audio_only">تحميل كصوت فقط</string>
+    <string name="sub_subscribe_btn">اشتراك</string>
+    <string name="sub_added_toast">تمت إضافة الاشتراك</string>
+    <string name="sub_empty_title">لا توجد اشتراكات بعد</string>
+    <string name="sub_empty_subtitle">تابع رابط قناة أو قائمة تشغيل ليصلك تنبيه أو يتم أرشفة الجديد تلقائياً.</string>
+    <string name="sub_mode_auto">تحميل تلقائي</string>
+    <string name="sub_mode_notify">إشعار فقط</string>
+    <string name="sub_check_now">فحص الاشتراكات الآن</string>
+    <string name="sub_checking_now">جارٍ فحص الاشتراكات في الخلفية…</string>
+    <string name="sub_notif_new_items_fmt">تم العثور على %d عنصر جديد من اشتراكاتك</string>
+
+    <string name="diag_advice_title">تشخيص الخطأ والحل</string>
+    <string name="diag_advice_auth_cookies">تتطلب هذه المنصة جلسة مسجّلة. استورد ملف الكوكيز من إعدادات الخصوصية.</string>
+    <string name="diag_advice_rate_limit">تم تقييد الطلبات مؤقتاً. أضف الكوكيز أو PO Token من إعدادات الخصوصية.</string>
+    <string name="diag_advice_network">انقطع الاتصال مؤقتاً أو انتهت مهلة الشبكة. إعادة المحاولة تحل المشكلة غالباً.</string>
+    <string name="diag_advice_storage">المساحة المتاحة لا تكفي لهذا الملف. فرّغ بعض المساحة أو اختر جودة أصغر.</string>
+    <string name="diag_advice_unavailable">قد يكون المحتوى خاصاً أو محذوفاً أو محظوراً في منطقتك.</string>
+    <string name="diag_advice_format">تعذرت معالجة الصيغة المختارة. جرّب التحميل بجودة أقل.</string>
+    <string name="diag_advice_generic">توقف التحميل بسبب خطأ غير متوقع. يمكنك إعادة المحاولة أو فحص الاتصال.</string>
+    <string name="diag_fix_open_privacy">فتح إعدادات الخصوصية</string>
+    <string name="diag_fix_lower_quality">أعد المحاولة بجودة 480p</string>
+
+    <string name="settings_smart_quality">المستشار الذكي للجودة</string>
+    <string name="settings_smart_quality_sub">اقتراح الجودة الأنسب حسب البطارية والمساحة والشبكة</string>
+    <string name="settings_video_container">صيغة حاوية الفيديو</string>
+    <string name="settings_audio_bitrate">معدل بت الصوت</string>
+    <string name="settings_embed_artwork">تضمين الغلاف والبيانات الوصفية</string>
+    <string name="settings_embed_artwork_sub">حفظ صورة الغلاف والعنوان واسم القناة داخل الملف</string>
+    <string name="settings_filename_template">قالب اسم الملف</string>
+    <string name="settings_template_preview">معاينة: %s</string>
+    <string name="settings_template_save">حفظ القالب</string>
+    <string name="settings_template_saved">تم حفظ قالب اسم الملف</string>
+    <string name="settings_auto_subfolder">مجلدات فرعية حسب المنصة</string>
+    <string name="settings_auto_subfolder_sub">ترتيب الملفات داخل مجلدات مثل Movies/Velo/YouTube</string>
+    <string name="settings_speed_limit">الحد الأقصى لسرعة التحميل</string>
+    <string name="settings_charging_only">التحميل أثناء الشحن فقط</string>
+    <string name="settings_charging_only_sub">تأجيل المهام في الطابور حتى توصيل الشاحن</string>
+
+    <!-- Phase 6 System Integration & Security -->
+    <string name="quick_tile_label">تحميل Velo</string>
+    <string name="quick_tile_subtitle_idle">اضغط لفتح Velo</string>
+    <string name="widget_active_count">%d تحميل نشط</string>
+    <string name="widget_idle_status">الطابور فارغ</string>
+    <string name="widget_ready_subtitle">جاهز لأرشفة الوسائط</string>
+    <string name="widget_paste_capture">الصق رابطاً وحمّل</string>
+    <string name="shortcut_capture_short">الالتقاط</string>
+    <string name="shortcut_capture_long">لصق وتحميل فيديو أو صوت</string>
+    <string name="shortcut_queue_short">طابور التحميل</string>
+    <string name="shortcut_queue_long">عرض التحميلات النشطة وفي الانتظار</string>
+    <string name="shortcut_library_short">المكتبة</string>
+    <string name="shortcut_library_long">تصفح السجل والمكتبة المؤرشفة</string>
+    <string name="widget_description">وصول سريع لالتقاط وتتبع التحميلات في Velo</string>
 </resources>

@@ -1,0 +1,45 @@
+# Velo Release R8 / ProGuard Rules
+
+# Preserve BuildConfig & App classes
+-keep class com.mediaarchiver.BuildConfig { *; }
+-keep class com.mediaarchiver.QueueRuntimeState { *; }
+
+# Preserve youtubedl-android & FFmpeg JNI wrappers
+-keep class com.yausername.youtubedl_android.** { *; }
+-keep class com.yausername.ffmpeg.** { *; }
+-keep class com.yausername.aria2c.** { *; }
+-dontwarn com.yausername.**
+
+# Preserve kotlinx.serialization routes & models
+-keepattributes *Annotation*, InnerClasses
+-dontnote kotlinx.serialization.AnnotationsKt
+-keepclassmembers class kotlinx.serialization.json.** { *** Companion; }
+-keepclasseswithmembers class kotlinx.serialization.json.** { kotlinx.serialization.KSerializer serializer(...); }
+-keep,includedescriptorclasses class com.mediaarchiver.**$$serializer { *; }
+-keepclassmembers class com.mediaarchiver.** {
+    *** Companion;
+}
+-keep class com.mediaarchiver.ui.navigation.VeloRoute** { *; }
+
+# Preserve Room entities, DAOs, and generated database classes
+-keep class * extends androidx.room.RoomDatabase
+-keep @androidx.room.Entity class * { *; }
+-keep @androidx.room.Dao interface * { *; }
+-dontwarn androidx.room.paging.**
+
+# Media3 ExoPlayer & OkHttp / Conscrypt
+-keep class androidx.media3.** { *; }
+-dontwarn org.conscrypt.**
+-dontwarn org.openjsse.**
+-dontwarn org.bouncycastle.**
+-dontwarn javax.naming.**
+-dontwarn java.lang.invoke.StringConcatFactory
+
+# Biometric, EncryptedSharedPreferences & Glance
+-keep class androidx.biometric.** { *; }
+-keep class androidx.glance.** { *; }
+-keep class com.google.crypto.tink.** { *; }
+-dontwarn com.google.crypto.tink.**
+-dontwarn javax.annotation.**
+-dontwarn com.google.errorprone.annotations.**
+

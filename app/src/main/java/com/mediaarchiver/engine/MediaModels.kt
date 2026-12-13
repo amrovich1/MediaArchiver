@@ -2,6 +2,7 @@ package com.mediaarchiver.engine
 
 import android.net.Uri
 import com.mediaarchiver.data.db.AudioFormat
+import com.mediaarchiver.data.db.VideoContainer
 import java.util.Locale
 
 class DownloadFailedException(message: String) : Exception(message)
@@ -29,6 +30,12 @@ data class PlaylistEntry(
     val thumbnailUrl: String = ""
 )
 
+data class ChapterOption(
+    val title: String,
+    val startSec: Int,
+    val endSec: Int
+)
+
 data class MediaInfo(
     val url: String,
     val title: String,
@@ -43,7 +50,9 @@ data class MediaInfo(
     val playlistEntries: List<PlaylistEntry> = emptyList(),
     val bestClient: String?,
     val bestUsedCookies: Boolean,
-    val directMediaUrl: String? = null
+    val directMediaUrl: String? = null,
+    val chapters: List<ChapterOption> = emptyList(),
+    val mediaId: String = ""
 )
 
 data class DownloadSpec(
@@ -58,9 +67,39 @@ data class DownloadSpec(
     val estimatedBytes: Long = 0L,
     val hasPreferred: Boolean = false,
     val preferredClient: String? = null,
-    val preferredCookies: Boolean = false
+    val preferredCookies: Boolean = false,
+    val title: String = "",
+    val channelName: String = "",
+    val platform: String = "",
+    val videoContainer: VideoContainer = VideoContainer.MP4,
+    val audioBitrateKbps: Int = 192,
+    val embedArtwork: Boolean = true,
+    val extraClips: List<Pair<Int, Int>> = emptyList(),
+    val filenameTemplate: String = "{title}",
+    val autoSubfolder: Boolean = false,
+    val speedLimitKbps: Int = 0,
+    val skipCookies: Boolean = false
 ) {
-    val hasClip: Boolean get() = clipStart >= 0 && clipEnd > clipStart
+    val hasPrimaryClip: Boolean get() = clipStart >= 0 && clipEnd > clipStart
+    val hasClip: Boolean get() = hasPrimaryClip || extraClips.isNotEmpty()
+}
+
+fun parseExtraClipsSpec(raw: String): List<Pair<Int, Int>> {
+    if (raw.isBlank()) return emptyList()
+    return raw.split(",")
+        .mapNotNull { segment ->
+            val parts = segment.trim().split("-")
+            if (parts.size != 2) return@mapNotNull null
+            val start = parts[0].trim().toIntOrNull() ?: return@mapNotNull null
+            val end = parts[1].trim().toIntOrNull() ?: return@mapNotNull null
+            if (start >= 0 && end > start) start to end else null
+        }
+}
+
+fun encodeExtraClipsSpec(clips: List<Pair<Int, Int>>): String {
+    return clips
+        .filter { (s, e) -> s >= 0 && e > s }
+        .joinToString(",") { (s, e) -> "$s-$e" }
 }
 
 data class SavedMediaResult(
@@ -129,6 +168,21 @@ fun cleanUrl(raw: String?): String? {
         ch.isWhitespace() || ch.category == CharCategory.FORMAT || junk.indexOf(ch) >= 0
     }
     return if (cleaned.length > 8) cleaned else null
+}
+
+fun extractAllUrls(raw: String?): List<String> {
+    if (raw.isNullOrBlank()) return emptyList()
+    val junk = "-–—.,;!?\"'()[]{}<>،؛"
+    return Regex("https?://\\S+", RegexOption.IGNORE_CASE)
+        .findAll(raw)
+        .map { match ->
+            match.value.trim { ch ->
+                ch.isWhitespace() || ch.category == CharCategory.FORMAT || junk.indexOf(ch) >= 0
+            }
+        }
+        .filter { it.length > 8 && isPlausibleUrl(it) }
+        .distinct()
+        .toList()
 }
 
 fun isPlausibleUrl(url: String): Boolean {

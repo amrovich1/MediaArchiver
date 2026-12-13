@@ -3,20 +3,30 @@ package com.mediaarchiver.ui.viewmodel
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.mediaarchiver.data.db.CollectionEntity
 import com.mediaarchiver.data.db.DownloadTaskEntity
-import com.mediaarchiver.data.db.MediaType
+import com.mediaarchiver.data.db.SmartSearchEntity
+import com.mediaarchiver.data.db.SubscriptionEntity
+import com.mediaarchiver.data.db.TagEntity
 import com.mediaarchiver.data.db.TaskStatus
-import com.mediaarchiver.data.repository.DownloadRepository
+import com.mediaarchiver.di.VeloAppContainer
+import com.mediaarchiver.domain.VaultHealthReport
+import com.mediaarchiver.engine.Downloader
 import com.mediaarchiver.engine.detectPlatform
+import com.mediaarchiver.worker.SubscriptionWorker
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.Calendar
 
 enum class LibraryFilter {
@@ -50,10 +60,39 @@ enum class LibrarySort {
     TITLE
 }
 
+enum class LibraryLayoutMode {
+    LIST,
+    GRID
+}
+
+enum class LibraryGrouping {
+    NONE,
+    DATE,
+    PLATFORM,
+    CHANNEL
+}
+
+enum class DateGroupBucket {
+    TODAY,
+    YESTERDAY,
+    THIS_WEEK,
+    OLDER
+}
+
+data class LibrarySection(
+    val key: String,
+    val dateBucket: DateGroupBucket? = null,
+    val customLabel: String = "",
+    val items: List<DownloadTaskEntity>
+)
+
 data class LibraryFilterState(
     val statusFilter: LibraryFilter = LibraryFilter.ALL,
     val selectedPlatform: String? = null,
     val playlistOnly: Boolean = false,
+    val favoriteOnly: Boolean = false,
+    val selectedCollectionId: Long? = null,
+    val selectedTagId: Long? = null,
     val datePreset: DateFilterPreset = DateFilterPreset.ALL,
     val customDateAmount: Int = 7,
     val customDateUnit: DateUnit = DateUnit.DAYS,
@@ -64,14 +103,22 @@ data class LibraryFilterState(
             statusFilter != LibraryFilter.ALL,
             selectedPlatform != null,
             playlistOnly,
+            favoriteOnly,
+            selectedCollectionId != null,
+            selectedTagId != null,
             datePreset != DateFilterPreset.ALL,
             sort != LibrarySort.NEWEST
         ).count { it }
 }
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class LibraryViewModel(application: Application) : AndroidViewModel(application) {
 
-    private val repository = DownloadRepository(application)
+    private val container = VeloAppContainer.from(application)
+    private val repository = container.downloadRepository
+    private val archiveRepo = container.archiveRepository
+    private val searchUseCase = container.searchLibraryUseCase
+    private val maintenanceUseCase = container.vaultMaintenanceUseCase
 
     private val _searchQuery = MutableStateFlow("")
     val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
@@ -79,7 +126,55 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
     private val _filterState = MutableStateFlow(LibraryFilterState())
     val filterState: StateFlow<LibraryFilterState> = _filterState.asStateFlow()
 
-    val availablePlatforms: StateFlow<List<String>> = repository.libraryTasks
+    private val _layoutMode = MutableStateFlow(LibraryLayoutMode.LIST)
+    val layoutMode: StateFlow<LibraryLayoutMode> = _layoutMode.asStateFlow()
+
+    private val _grouping = MutableStateFlow(LibraryGrouping.NONE)
+    val grouping: StateFlow<LibraryGrouping> = _grouping.asStateFlow()
+
+    private val _selectedIds = MutableStateFlow<Set<Long>>(emptySet())
+    val selectedIds: StateFlow<Set<Long>> = _selectedIds.asStateFlow()
+
+    private val _detailTaskId = MutableStateFlow<Long?>(null)
+    val detailTaskId: StateFlow<Long?> = _detailTaskId.asStateFlow()
+
+    private val _vaultHealth = MutableStateFlow(VaultHealthReport())
+    val vaultHealth: StateFlow<VaultHealthReport> = _vaultHealth.asStateFlow()
+
+    private val _isScanningHealth = MutableStateFlow(false)
+    val isScanningHealth: StateFlow<Boolean> = _isScanningHealth.asStateFlow()
+
+    val collections: StateFlow<List<CollectionEntity>> = archiveRepo.collections.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5000),
+        emptyList()
+    )
+
+    val tags: StateFlow<List<TagEntity>> = archiveRepo.tags.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5000),
+        emptyList()
+    )
+
+    val taskTagsMap: StateFlow<Map<Long, Set<Long>>> = archiveRepo.taskTagsMap.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5000),
+        emptyMap()
+    )
+
+    val smartSearches: StateFlow<List<SmartSearchEntity>> = archiveRepo.smartSearches.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5000),
+        emptyList()
+    )
+
+    val subscriptions: StateFlow<List<SubscriptionEntity>> = archiveRepo.subscriptions.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5000),
+        emptyList()
+    )
+
+    val availablePlatforms: StateFlow<List<String>> = archiveRepo.libraryTasks
         .map { tasks ->
             tasks.map { it.platform.ifBlank { detectPlatform(it.url) } }
                 .filter { it.isNotBlank() }
@@ -92,51 +187,91 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
             emptyList()
         )
 
+    // Backed by SQLite FTS4 for natural text queries and full scan fallback for raw URL substrings
+    private val ftsCandidateTasks = _searchQuery.flatMapLatest { q ->
+        val trimmed = q.trim()
+        val looksLikeRawUrl = trimmed.contains("://") || trimmed.contains("=") || trimmed.contains("/")
+        if (trimmed.isEmpty() || looksLikeRawUrl) {
+            archiveRepo.libraryTasks
+        } else {
+            archiveRepo.searchLibraryFts(trimmed)
+        }
+    }
+
     val filteredTasks: StateFlow<List<DownloadTaskEntity>> = combine(
-        repository.libraryTasks,
+        ftsCandidateTasks,
+        taskTagsMap,
         _searchQuery,
         _filterState
-    ) { tasks, query, filters ->
-        val q = query.trim().lowercase()
-        val cutoffMs = computeDateCutoffMs(filters)
+    ) { tasks, tagMap, query, filters ->
+        searchUseCase.filterAndSort(tasks, tagMap, query, filters)
+    }.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5000),
+        emptyList()
+    )
 
-        val matched = tasks.filter { task ->
-            val matchesStatus = when (filters.statusFilter) {
-                LibraryFilter.ALL -> true
-                LibraryFilter.COMPLETED -> task.status == TaskStatus.COMPLETED
-                LibraryFilter.FAILED -> task.status == TaskStatus.FAILED
-                LibraryFilter.VIDEO -> task.mediaType == MediaType.VIDEO && task.status == TaskStatus.COMPLETED
-                LibraryFilter.AUDIO -> task.mediaType == MediaType.AUDIO && task.status == TaskStatus.COMPLETED
-                LibraryFilter.CLIPPED -> task.hasClip
+    val groupedSections: StateFlow<List<LibrarySection>> = combine(
+        filteredTasks,
+        _grouping
+    ) { tasks, groupMode ->
+        if (tasks.isEmpty()) return@combine emptyList()
+        when (groupMode) {
+            LibraryGrouping.NONE -> listOf(
+                LibrarySection(key = "all", items = tasks)
+            )
+            LibraryGrouping.DATE -> {
+                val startOfToday = Calendar.getInstance().apply {
+                    set(Calendar.HOUR_OF_DAY, 0)
+                    set(Calendar.MINUTE, 0)
+                    set(Calendar.SECOND, 0)
+                    set(Calendar.MILLISECOND, 0)
+                }.timeInMillis
+                val startOfYesterday = startOfToday - 86_400_000L
+                val startOfWeek = startOfToday - 6 * 86_400_000L
+
+                tasks.groupBy { task ->
+                    val ts = if (task.completedAt > 0L) task.completedAt else task.createdAt
+                    when {
+                        ts >= startOfToday -> DateGroupBucket.TODAY
+                        ts >= startOfYesterday -> DateGroupBucket.YESTERDAY
+                        ts >= startOfWeek -> DateGroupBucket.THIS_WEEK
+                        else -> DateGroupBucket.OLDER
+                    }
+                }.entries
+                    .sortedBy { it.key.ordinal }
+                    .map { (bucket, items) ->
+                        LibrarySection(
+                            key = "date_${bucket.name}",
+                            dateBucket = bucket,
+                            items = items
+                        )
+                    }
             }
-            val taskPlatform = task.platform.ifBlank { detectPlatform(task.url) }
-            val matchesPlatform = filters.selectedPlatform == null ||
-                taskPlatform.equals(filters.selectedPlatform, ignoreCase = true)
-
-            val matchesPlaylist = !filters.playlistOnly || task.isFromPlaylist
-
-            val taskTime = if (task.completedAt > 0L) task.completedAt else task.createdAt
-            val matchesDate = cutoffMs == null || taskTime >= cutoffMs
-
-            val matchesQuery = q.isEmpty() ||
-                task.title.lowercase().contains(q) ||
-                task.playlistTitle.lowercase().contains(q) ||
-                task.channelName.lowercase().contains(q) ||
-                taskPlatform.lowercase().contains(q) ||
-                task.url.lowercase().contains(q)
-
-            matchesStatus && matchesPlatform && matchesPlaylist && matchesDate && matchesQuery
-        }
-
-        when (filters.sort) {
-            LibrarySort.NEWEST -> matched.sortedByDescending {
-                if (it.completedAt > 0L) it.completedAt else it.createdAt
+            LibraryGrouping.PLATFORM -> {
+                tasks.groupBy { it.platform.ifBlank { detectPlatform(it.url) } }
+                    .entries
+                    .sortedByDescending { it.value.size }
+                    .map { (platform, items) ->
+                        LibrarySection(
+                            key = "platform_$platform",
+                            customLabel = platform,
+                            items = items
+                        )
+                    }
             }
-            LibrarySort.OLDEST -> matched.sortedBy {
-                if (it.completedAt > 0L) it.completedAt else it.createdAt
+            LibraryGrouping.CHANNEL -> {
+                tasks.groupBy { it.channelName.ifBlank { it.platform.ifBlank { detectPlatform(it.url) } } }
+                    .entries
+                    .sortedByDescending { it.value.size }
+                    .map { (channel, items) ->
+                        LibrarySection(
+                            key = "channel_$channel",
+                            customLabel = channel,
+                            items = items
+                        )
+                    }
             }
-            LibrarySort.LARGEST -> matched.sortedByDescending { it.fileSizeBytes }
-            LibrarySort.TITLE -> matched.sortedBy { it.title.lowercase() }
         }
     }.stateIn(
         viewModelScope,
@@ -144,26 +279,16 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         emptyList()
     )
 
-    private fun computeDateCutoffMs(filters: LibraryFilterState): Long? {
-        if (filters.datePreset == DateFilterPreset.ALL) return null
-        val cal = Calendar.getInstance()
-        when (filters.datePreset) {
-            DateFilterPreset.ALL -> return null
-            DateFilterPreset.LAST_24H -> cal.add(Calendar.HOUR_OF_DAY, -24)
-            DateFilterPreset.LAST_7D -> cal.add(Calendar.DAY_OF_YEAR, -7)
-            DateFilterPreset.LAST_30D -> cal.add(Calendar.DAY_OF_YEAR, -30)
-            DateFilterPreset.LAST_YEAR -> cal.add(Calendar.YEAR, -1)
-            DateFilterPreset.CUSTOM -> {
-                val amt = filters.customDateAmount.coerceAtLeast(1)
-                when (filters.customDateUnit) {
-                    DateUnit.DAYS -> cal.add(Calendar.DAY_OF_YEAR, -amt)
-                    DateUnit.MONTHS -> cal.add(Calendar.MONTH, -amt)
-                    DateUnit.YEARS -> cal.add(Calendar.YEAR, -amt)
-                }
-            }
-        }
-        return cal.timeInMillis
-    }
+    val detailTask: StateFlow<DownloadTaskEntity?> = combine(
+        archiveRepo.libraryTasks,
+        _detailTaskId
+    ) { tasks, targetId ->
+        if (targetId == null) null else tasks.firstOrNull { it.id == targetId }
+    }.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5000),
+        null
+    )
 
     fun onSearchQueryChange(query: String) {
         _searchQuery.value = query
@@ -179,6 +304,18 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
 
     fun onPlaylistOnlyChange(playlistOnly: Boolean) {
         _filterState.update { it.copy(playlistOnly = playlistOnly) }
+    }
+
+    fun onFavoriteOnlyChange(favoriteOnly: Boolean) {
+        _filterState.update { it.copy(favoriteOnly = favoriteOnly) }
+    }
+
+    fun onCollectionFilterChange(collectionId: Long?) {
+        _filterState.update { it.copy(selectedCollectionId = collectionId) }
+    }
+
+    fun onTagFilterChange(tagId: Long?) {
+        _filterState.update { it.copy(selectedTagId = tagId) }
     }
 
     fun onDatePresetChange(preset: DateFilterPreset) {
@@ -211,9 +348,223 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         _filterState.value = LibraryFilterState()
     }
 
+    fun toggleLayoutMode() {
+        _layoutMode.update {
+            if (it == LibraryLayoutMode.LIST) LibraryLayoutMode.GRID else LibraryLayoutMode.LIST
+        }
+    }
+
+    fun setGrouping(grouping: LibraryGrouping) {
+        _grouping.value = grouping
+    }
+
+    fun toggleSelection(id: Long) {
+        _selectedIds.update { current ->
+            if (id in current) current - id else current + id
+        }
+    }
+
+    fun selectAllVisible() {
+        val visibleIds = filteredTasks.value.map { it.id }.toSet()
+        _selectedIds.value = visibleIds
+    }
+
+    fun clearSelection() {
+        _selectedIds.value = emptySet()
+    }
+
+    fun openDetail(taskId: Long) {
+        _detailTaskId.value = taskId
+    }
+
+    fun closeDetail() {
+        _detailTaskId.value = null
+    }
+
+    // Organization (Favorites, Notes, Collections, Tags, Smart Searches)
+    fun toggleFavorite(task: DownloadTaskEntity) {
+        viewModelScope.launch {
+            archiveRepo.setFavorite(task.id, !task.isFavorite)
+        }
+    }
+
+    fun updateNotes(taskId: Long, notes: String) {
+        viewModelScope.launch {
+            archiveRepo.updateNotes(taskId, notes)
+        }
+    }
+
+    fun assignCollection(taskId: Long, collectionId: Long?) {
+        viewModelScope.launch {
+            archiveRepo.assignCollection(taskId, collectionId)
+        }
+    }
+
+    fun createCollection(name: String, colorHex: Long) {
+        viewModelScope.launch {
+            archiveRepo.createCollection(name, colorHex)
+        }
+    }
+
+    fun deleteCollection(collectionId: Long) {
+        if (_filterState.value.selectedCollectionId == collectionId) {
+            onCollectionFilterChange(null)
+        }
+        viewModelScope.launch {
+            archiveRepo.deleteCollection(collectionId)
+        }
+    }
+
+    fun createTag(name: String, colorHex: Long) {
+        viewModelScope.launch {
+            archiveRepo.createTag(name, colorHex)
+        }
+    }
+
+    fun deleteTag(tagId: Long) {
+        if (_filterState.value.selectedTagId == tagId) {
+            onTagFilterChange(null)
+        }
+        viewModelScope.launch {
+            archiveRepo.deleteTag(tagId)
+        }
+    }
+
+    fun toggleTaskTag(taskId: Long, tagId: Long) {
+        val attached = taskTagsMap.value[taskId]?.contains(tagId) == true
+        viewModelScope.launch {
+            archiveRepo.toggleTaskTag(taskId, tagId, attached)
+        }
+    }
+
+    fun saveCurrentAsSmartSearch(name: String) {
+        val clean = name.trim()
+        if (clean.isEmpty()) return
+        val f = _filterState.value
+        val q = _searchQuery.value.trim()
+        viewModelScope.launch {
+            archiveRepo.saveSmartSearch(
+                SmartSearchEntity(
+                    name = clean,
+                    query = q,
+                    statusFilter = f.statusFilter.name,
+                    platformFilter = f.selectedPlatform,
+                    playlistOnly = f.playlistOnly,
+                    favoriteOnly = f.favoriteOnly,
+                    collectionId = f.selectedCollectionId
+                )
+            )
+        }
+    }
+
+    fun applySmartSearch(search: SmartSearchEntity) {
+        _searchQuery.value = search.query
+        val status = runCatching { LibraryFilter.valueOf(search.statusFilter) }
+            .getOrDefault(LibraryFilter.ALL)
+        _filterState.value = LibraryFilterState(
+            statusFilter = status,
+            selectedPlatform = search.platformFilter,
+            playlistOnly = search.playlistOnly,
+            favoriteOnly = search.favoriteOnly,
+            selectedCollectionId = search.collectionId
+        )
+    }
+
+    fun deleteSmartSearch(id: Long) {
+        viewModelScope.launch {
+            archiveRepo.deleteSmartSearch(id)
+        }
+    }
+
+    // Channel & Playlist Subscriptions
+    fun createSubscription(
+        title: String,
+        feedUrl: String,
+        autoDownload: Boolean,
+        maxHeight: Int,
+        keywordFilter: String,
+        audioOnly: Boolean
+    ) {
+        val cleanUrl = com.mediaarchiver.engine.cleanUrl(feedUrl) ?: return
+        val platform = detectPlatform(cleanUrl)
+        viewModelScope.launch {
+            archiveRepo.createSubscription(
+                title = title.ifBlank { platform },
+                feedUrl = cleanUrl,
+                platform = platform,
+                autoDownload = autoDownload,
+                maxHeight = maxHeight,
+                keywordFilter = keywordFilter,
+                audioOnly = audioOnly
+            )
+        }
+    }
+
+    fun toggleSubscriptionEnabled(id: Long, enabled: Boolean) {
+        viewModelScope.launch { archiveRepo.toggleSubscriptionEnabled(id, enabled) }
+    }
+
+    fun toggleSubscriptionAutoDownload(id: Long, autoDownload: Boolean) {
+        viewModelScope.launch { archiveRepo.toggleSubscriptionAutoDownload(id, autoDownload) }
+    }
+
+    fun deleteSubscription(id: Long) {
+        viewModelScope.launch { archiveRepo.deleteSubscription(id) }
+    }
+
+    fun checkSubscriptionsNow() {
+        SubscriptionWorker.runNow(getApplication())
+    }
+
+    // Vault Health & Storage Analytics
+    fun refreshVaultHealth() {
+        if (_isScanningHealth.value) return
+        _isScanningHealth.value = true
+        viewModelScope.launch {
+            _vaultHealth.value = maintenanceUseCase.scanVaultHealth()
+            _isScanningHealth.value = false
+        }
+    }
+
+    fun cleanMissingFiles(onDone: (Int) -> Unit) {
+        val ids = _vaultHealth.value.missingFileItems.map { it.id }
+        if (ids.isEmpty()) return
+        viewModelScope.launch {
+            maintenanceUseCase.removeRecordsByIds(ids)
+            _vaultHealth.value = maintenanceUseCase.scanVaultHealth()
+            onDone(ids.size)
+        }
+    }
+
+    fun cleanDuplicateRecords(onDone: (Int) -> Unit) {
+        val ids = _vaultHealth.value.duplicateItems.map { it.id }
+        if (ids.isEmpty()) return
+        viewModelScope.launch {
+            maintenanceUseCase.removeRecordsByIds(ids)
+            _vaultHealth.value = maintenanceUseCase.scanVaultHealth()
+            onDone(ids.size)
+        }
+    }
+
+    fun clearTempCache(onDone: (Long) -> Unit) {
+        viewModelScope.launch {
+            val freed = withContext(Dispatchers.IO) {
+                Downloader.clearTempCache(getApplication())
+            }
+            _vaultHealth.value = maintenanceUseCase.scanVaultHealth()
+            onDone(freed)
+        }
+    }
+
     fun retryTask(taskId: Long) {
         viewModelScope.launch {
             repository.retryTask(taskId)
+        }
+    }
+
+    fun retryWithLowerQuality(taskId: Long) {
+        viewModelScope.launch {
+            repository.retryTaskWithLowerQuality(taskId, 480)
         }
     }
 
@@ -244,13 +595,34 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    fun redownloadSelected() {
+        val ids = _selectedIds.value
+        val targets = filteredTasks.value.filter { it.id in ids }
+        _selectedIds.value = emptySet()
+        targets.forEach { redownloadTask(it) }
+    }
+
     fun deleteItem(task: DownloadTaskEntity, deleteMediaFile: Boolean) {
         viewModelScope.launch {
+            if (_detailTaskId.value == task.id) {
+                _detailTaskId.value = null
+            }
             repository.deleteHistoryItem(task, deleteMediaFile)
         }
     }
 
+    fun deleteSelected(deleteMediaFiles: Boolean) {
+        val ids = _selectedIds.value
+        val targets = filteredTasks.value.filter { it.id in ids }
+        _selectedIds.value = emptySet()
+        viewModelScope.launch {
+            targets.forEach { repository.deleteHistoryItem(it, deleteMediaFiles) }
+        }
+    }
+
     fun clearAllHistory() {
+        _selectedIds.value = emptySet()
+        _detailTaskId.value = null
         viewModelScope.launch {
             repository.clearAllHistory()
         }

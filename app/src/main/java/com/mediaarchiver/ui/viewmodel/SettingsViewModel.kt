@@ -6,10 +6,13 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.mediaarchiver.data.db.AudioFormat
 import com.mediaarchiver.data.db.MediaType
+import com.mediaarchiver.data.db.VideoContainer
 import com.mediaarchiver.data.prefs.AppLanguage
 import com.mediaarchiver.data.prefs.SettingsDataStore
 import com.mediaarchiver.data.prefs.ThemeMode
 import com.mediaarchiver.data.prefs.UserPreferences
+import com.mediaarchiver.di.VeloAppContainer
+import com.mediaarchiver.domain.VaultHealthReport
 import com.mediaarchiver.engine.AppUpdater
 import com.mediaarchiver.engine.Downloader
 import com.mediaarchiver.engine.UpdateCheckResult
@@ -24,7 +27,18 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+enum class SettingsSection {
+    APPEARANCE,
+    DOWNLOADS,
+    NETWORK,
+    STORAGE,
+    ENGINE,
+    PRIVACY,
+    ABOUT
+}
+
 data class SettingsUiState(
+    val searchQuery: String = "",
     val hasCookies: Boolean = false,
     val poToken: String = "",
     val visitorData: String = "",
@@ -32,12 +46,20 @@ data class SettingsUiState(
     val engineVersionText: String = "",
     val isCheckingAppUpdate: Boolean = false,
     val appUpdateResult: UpdateCheckResult? = null,
+    val isScanningHealth: Boolean = false,
+    val isBackingUp: Boolean = false,
     val diagnosticMessage: String? = null
 )
 
 class SettingsViewModel(application: Application) : AndroidViewModel(application) {
 
-    private val settingsStore = SettingsDataStore(application)
+    private val container = VeloAppContainer.from(application)
+    private val settingsStore = container.settingsStore
+    private val maintenanceUseCase = container.vaultMaintenanceUseCase
+    private val backupRestoreUseCase = container.backupRestoreUseCase
+
+    private val _vaultHealth = MutableStateFlow(VaultHealthReport())
+    val vaultHealth: StateFlow<VaultHealthReport> = _vaultHealth.asStateFlow()
 
     val preferences: StateFlow<UserPreferences> = settingsStore.preferences.stateIn(
         viewModelScope,
@@ -65,6 +87,14 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         checkForAppUpdate(silent = true)
     }
 
+    fun onSearchQueryChange(query: String) {
+        _uiState.update { it.copy(searchQuery = query) }
+    }
+
+    fun setOnboardingCompleted(completed: Boolean = true) {
+        viewModelScope.launch { settingsStore.setOnboardingCompleted(completed) }
+    }
+
     fun setLanguage(lang: AppLanguage) {
         viewModelScope.launch { settingsStore.setLanguage(lang) }
     }
@@ -77,6 +107,10 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
 
     fun setThemeMode(mode: ThemeMode) {
         viewModelScope.launch { settingsStore.setThemeMode(mode) }
+    }
+
+    fun setReduceMotion(enabled: Boolean) {
+        viewModelScope.launch { settingsStore.setReduceMotion(enabled) }
     }
 
     fun setMaxConcurrent(count: Int) {
@@ -105,6 +139,38 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
 
     fun setConfirmBeforeDownload(enabled: Boolean) {
         viewModelScope.launch { settingsStore.setConfirmBeforeDownload(enabled) }
+    }
+
+    fun setDefaultVideoContainer(container: VideoContainer) {
+        viewModelScope.launch { settingsStore.setDefaultVideoContainer(container) }
+    }
+
+    fun setDefaultAudioBitrateKbps(kbps: Int) {
+        viewModelScope.launch { settingsStore.setDefaultAudioBitrateKbps(kbps) }
+    }
+
+    fun setEmbedArtwork(enabled: Boolean) {
+        viewModelScope.launch { settingsStore.setEmbedArtwork(enabled) }
+    }
+
+    fun setFilenameTemplate(template: String) {
+        viewModelScope.launch { settingsStore.setFilenameTemplate(template) }
+    }
+
+    fun setAutoSubfolderByPlatform(enabled: Boolean) {
+        viewModelScope.launch { settingsStore.setAutoSubfolderByPlatform(enabled) }
+    }
+
+    fun setGlobalSpeedLimitKbps(kbps: Int) {
+        viewModelScope.launch { settingsStore.setGlobalSpeedLimitKbps(kbps) }
+    }
+
+    fun setScheduleChargingOnly(enabled: Boolean) {
+        viewModelScope.launch { settingsStore.setScheduleChargingOnly(enabled) }
+    }
+
+    fun setSmartQualityEnabled(enabled: Boolean) {
+        viewModelScope.launch { settingsStore.setSmartQualityEnabled(enabled) }
     }
 
     fun onPoTokenChange(value: String) {
@@ -136,6 +202,28 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         Downloader.clearCookies(getApplication())
         _uiState.update {
             it.copy(hasCookies = false, diagnosticMessage = deletedMessage)
+        }
+    }
+
+    fun resetSection(section: SettingsSection, doneMessage: String) {
+        viewModelScope.launch {
+            when (section) {
+                SettingsSection.APPEARANCE -> settingsStore.resetAppearanceDefaults()
+                SettingsSection.DOWNLOADS -> settingsStore.resetDownloadDefaults()
+                SettingsSection.NETWORK -> settingsStore.resetNetworkDefaults()
+                SettingsSection.PRIVACY -> {
+                    Downloader.clearCookies(getApplication())
+                    Downloader.setPoToken(getApplication(), "")
+                    Downloader.setVisitorData(getApplication(), "")
+                    _uiState.update {
+                        it.copy(hasCookies = false, poToken = "", visitorData = "")
+                    }
+                }
+                SettingsSection.STORAGE,
+                SettingsSection.ENGINE,
+                SettingsSection.ABOUT -> Unit
+            }
+            _uiState.update { it.copy(diagnosticMessage = doneMessage) }
         }
     }
 
@@ -181,9 +269,78 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun refreshVaultHealth() {
+        if (_uiState.value.isScanningHealth) return
+        _uiState.update { it.copy(isScanningHealth = true) }
+        viewModelScope.launch {
+            _vaultHealth.value = maintenanceUseCase.scanVaultHealth()
+            _uiState.update { it.copy(isScanningHealth = false) }
+        }
+    }
+
+    fun cleanMissingFiles(cleanedFormatter: (Int) -> String) {
+        val ids = _vaultHealth.value.missingFileItems.map { it.id }
+        if (ids.isEmpty()) return
+        viewModelScope.launch {
+            maintenanceUseCase.removeRecordsByIds(ids)
+            _vaultHealth.value = maintenanceUseCase.scanVaultHealth()
+            _uiState.update { it.copy(diagnosticMessage = cleanedFormatter(ids.size)) }
+        }
+    }
+
+    fun cleanDuplicateRecords(cleanedFormatter: (Int) -> String) {
+        val ids = _vaultHealth.value.duplicateItems.map { it.id }
+        if (ids.isEmpty()) return
+        viewModelScope.launch {
+            maintenanceUseCase.removeRecordsByIds(ids)
+            _vaultHealth.value = maintenanceUseCase.scanVaultHealth()
+            _uiState.update { it.copy(diagnosticMessage = cleanedFormatter(ids.size)) }
+        }
+    }
+
+    fun exportBackup(
+        uri: Uri,
+        okFormatter: (Int, Int, Int) -> String,
+        failMessage: String
+    ) {
+        if (_uiState.value.isBackingUp) return
+        _uiState.update { it.copy(isBackingUp = true) }
+        viewModelScope.launch {
+            val res = backupRestoreUseCase.exportToUri(uri)
+            _uiState.update { state ->
+                val msg = res.fold(
+                    onSuccess = { out -> okFormatter(out.tasksCount, out.collectionsCount, out.tagsCount) },
+                    onFailure = { failMessage }
+                )
+                state.copy(isBackingUp = false, diagnosticMessage = msg)
+            }
+        }
+    }
+
+    fun importBackup(
+        uri: Uri,
+        okFormatter: (Int, Int, Int) -> String,
+        failMessage: String
+    ) {
+        if (_uiState.value.isBackingUp) return
+        _uiState.update { it.copy(isBackingUp = true) }
+        viewModelScope.launch {
+            val res = backupRestoreUseCase.importFromUri(uri)
+            _vaultHealth.value = maintenanceUseCase.scanVaultHealth()
+            _uiState.update { state ->
+                val msg = res.fold(
+                    onSuccess = { out -> okFormatter(out.tasksCount, out.collectionsCount, out.tagsCount) },
+                    onFailure = { failMessage }
+                )
+                state.copy(isBackingUp = false, diagnosticMessage = msg)
+            }
+        }
+    }
+
     fun clearTempCache(clearedTemplate: (String) -> String) {
         viewModelScope.launch(Dispatchers.IO) {
             val freed = Downloader.clearTempCache(getApplication())
+            _vaultHealth.value = maintenanceUseCase.scanVaultHealth()
             _uiState.update {
                 it.copy(diagnosticMessage = clearedTemplate(formatBytes(freed)))
             }

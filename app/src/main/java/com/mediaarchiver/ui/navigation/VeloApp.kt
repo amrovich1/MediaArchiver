@@ -1,5 +1,10 @@
 package com.mediaarchiver.ui.navigation
 
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -8,39 +13,22 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Download
-import androidx.compose.material.icons.outlined.Queue
-import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.VideoLibrary
-import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.Queue
-import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.VideoLibrary
-import androidx.compose.material3.Badge
-import androidx.compose.material3.BadgedBox
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationRail
-import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -53,11 +41,22 @@ import androidx.navigation.compose.rememberNavController
 import com.mediaarchiver.QueueRuntimeState
 import com.mediaarchiver.R
 import com.mediaarchiver.data.repository.DownloadRepository
+import com.mediaarchiver.engine.UpdateCheckResult
 import com.mediaarchiver.ui.components.FullPlayerOverlay
 import com.mediaarchiver.ui.components.MiniPlayerBar
 import com.mediaarchiver.ui.components.VeloLogo
+import com.mediaarchiver.ui.designsystem.VeloAdaptiveRail
+import com.mediaarchiver.ui.designsystem.VeloDS
+import com.mediaarchiver.ui.designsystem.VeloDockItem
+import com.mediaarchiver.ui.designsystem.VeloFloatingDock
+import com.mediaarchiver.ui.designsystem.VeloIcons
+import com.mediaarchiver.ui.designsystem.VeloMotion
+import com.mediaarchiver.ui.designsystem.VeloToastHost
+import com.mediaarchiver.ui.designsystem.rememberVeloDockScrollConnection
+import com.mediaarchiver.ui.designsystem.rememberVeloToastState
 import com.mediaarchiver.ui.screens.CaptureScreen
 import com.mediaarchiver.ui.screens.LibraryScreen
+import com.mediaarchiver.ui.screens.OnboardingScreen
 import com.mediaarchiver.ui.screens.QueueScreen
 import com.mediaarchiver.ui.screens.SettingsScreen
 import com.mediaarchiver.ui.theme.VeloTheme
@@ -67,7 +66,6 @@ import com.mediaarchiver.ui.viewmodel.LibraryViewModel
 import com.mediaarchiver.ui.viewmodel.PlayerViewModel
 import com.mediaarchiver.ui.viewmodel.QueueViewModel
 import com.mediaarchiver.ui.viewmodel.SettingsViewModel
-import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -86,40 +84,40 @@ sealed interface VeloRoute {
 }
 
 private data class NavTab(
+    val id: String,
     val route: VeloRoute,
     val labelRes: Int,
-    val selectedIcon: ImageVector,
-    val unselectedIcon: ImageVector,
+    val icon: ImageVector,
     val tag: String
 )
 
 private val VeloTabs = listOf(
     NavTab(
+        id = "capture",
         route = VeloRoute.Capture,
         labelRes = R.string.nav_capture,
-        selectedIcon = Icons.Rounded.Download,
-        unselectedIcon = Icons.Outlined.Download,
+        icon = VeloIcons.Capture,
         tag = "nav_tab_capture"
     ),
     NavTab(
+        id = "queue",
         route = VeloRoute.Queue,
         labelRes = R.string.nav_queue,
-        selectedIcon = Icons.Rounded.Queue,
-        unselectedIcon = Icons.Outlined.Queue,
+        icon = VeloIcons.Queue,
         tag = "nav_tab_queue"
     ),
     NavTab(
+        id = "library",
         route = VeloRoute.Library,
         labelRes = R.string.nav_library,
-        selectedIcon = Icons.Rounded.VideoLibrary,
-        unselectedIcon = Icons.Outlined.VideoLibrary,
+        icon = VeloIcons.Library,
         tag = "nav_tab_library"
     ),
     NavTab(
+        id = "settings",
         route = VeloRoute.Settings,
         labelRes = R.string.nav_settings,
-        selectedIcon = Icons.Rounded.Settings,
-        unselectedIcon = Icons.Outlined.Settings,
+        icon = VeloIcons.Settings,
         tag = "nav_tab_settings"
     )
 )
@@ -128,6 +126,7 @@ private val VeloTabs = listOf(
 fun VeloApp(
     sharedUrl: MutableState<String?>,
     widthSizeClass: WindowWidthSizeClass,
+    isInPipMode: Boolean = false,
     captureViewModel: CaptureViewModel = viewModel(),
     queueViewModel: QueueViewModel = viewModel(),
     libraryViewModel: LibraryViewModel = viewModel(),
@@ -136,9 +135,10 @@ fun VeloApp(
 ) {
     val prefs by settingsViewModel.preferences.collectAsStateWithLifecycle()
     val settingsUiState by settingsViewModel.uiState.collectAsStateWithLifecycle()
-    val hasAppUpdate = settingsUiState.appUpdateResult is com.mediaarchiver.engine.UpdateCheckResult.UpdateAvailable
+    val hasAppUpdate = settingsUiState.appUpdateResult is UpdateCheckResult.UpdateAvailable
     val captureState by captureViewModel.uiState.collectAsStateWithLifecycle()
     val playerState by playerViewModel.uiState.collectAsStateWithLifecycle()
+    val exoPlayer by playerViewModel.activeExoPlayer.collectAsStateWithLifecycle()
     val runningCount by QueueRuntimeState.activeRunningCount.collectAsStateWithLifecycle()
 
     val appContext = LocalContext.current.applicationContext
@@ -147,15 +147,40 @@ fun VeloApp(
 
     VeloTheme(
         language = prefs.language,
-        themeMode = prefs.themeMode
+        themeMode = prefs.themeMode,
+        reduceMotionPref = prefs.reduceMotion
     ) {
+        val colors = VeloDS.colors
+        val reduceMotion = VeloDS.reduceMotion
         val navController = rememberNavController()
         val navBackStackEntry by navController.currentBackStackEntryAsState()
         val currentDestination = navBackStackEntry?.destination
-        val snackbarHostState = remember { SnackbarHostState() }
-        val scope = rememberCoroutineScope()
+        val toastState = rememberVeloToastState()
+        var dockCollapsed by remember { mutableStateOf(false) }
+
+        val dockScrollConnection = rememberVeloDockScrollConnection { shouldCollapse ->
+            if (dockCollapsed != shouldCollapse) {
+                dockCollapsed = shouldCollapse
+            }
+        }
+
+        val selectedTabId = VeloTabs.firstOrNull { tab ->
+            currentDestination?.hasRoute(tab.route::class) == true
+        }?.id ?: "capture"
+
+        val dockItems = VeloTabs.map { tab ->
+            VeloDockItem(
+                id = tab.id,
+                label = str(tab.labelRes),
+                icon = tab.icon,
+                badgeCount = if (tab.route is VeloRoute.Queue) activeQueueCount else 0,
+                hasDot = tab.route is VeloRoute.Settings && hasAppUpdate,
+                testTag = tab.tag
+            )
+        }
 
         fun navigateTo(route: VeloRoute) {
+            dockCollapsed = false
             navController.navigate(route) {
                 popUpTo(navController.graph.findStartDestination().id) {
                     saveState = true
@@ -163,6 +188,10 @@ fun VeloApp(
                 launchSingleTop = true
                 restoreState = true
             }
+        }
+
+        fun navigateById(id: String) {
+            VeloTabs.firstOrNull { it.id == id }?.let { navigateTo(it.route) }
         }
 
         val incomingUrl = sharedUrl.value
@@ -176,16 +205,28 @@ fun VeloApp(
 
         val useRail = widthSizeClass != WindowWidthSizeClass.Compact
 
+        if (!prefs.hasCompletedOnboarding) {
+            OnboardingScreen(
+                prefs = prefs,
+                onSelectLanguage = settingsViewModel::setLanguage,
+                onSelectTheme = settingsViewModel::setThemeMode,
+                onSelectDefaultQuality = settingsViewModel::setDefaultQuality,
+                onSetRememberChoices = settingsViewModel::setRememberCaptureChoices,
+                onFinish = { settingsViewModel.setOnboardingCompleted(true) }
+            )
+            return@VeloTheme
+        }
+
         Surface(
             modifier = Modifier.fillMaxSize(),
-            color = MaterialTheme.colorScheme.background
+            color = colors.background
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
                 Scaffold(
+                    containerColor = Color.Transparent,
                     contentWindowInsets = WindowInsets.safeDrawing,
-                    snackbarHost = { SnackbarHost(snackbarHostState) },
                     bottomBar = {
-                        if (!useRail) {
+                        if (!useRail && !isInPipMode) {
                             Column {
                                 if (playerState.currentTask != null) {
                                     MiniPlayerBar(
@@ -195,27 +236,12 @@ fun VeloApp(
                                         onClose = playerViewModel::close
                                     )
                                 }
-                                NavigationBar(
-                                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                                ) {
-                                    VeloTabs.forEach { tab ->
-                                        val selected = currentDestination?.hasRoute(tab.route::class) == true
-                                        NavigationBarItem(
-                                            selected = selected,
-                                            onClick = { navigateTo(tab.route) },
-                                            icon = {
-                                                TabIconWithBadge(
-                                                    tab = tab,
-                                                    selected = selected,
-                                                    queueCount = activeQueueCount,
-                                                    hasAppUpdate = hasAppUpdate
-                                                )
-                                            },
-                                            label = { Text(str(tab.labelRes)) },
-                                            modifier = Modifier.testTag(tab.tag)
-                                        )
-                                    }
-                                }
+                                VeloFloatingDock(
+                                    items = dockItems,
+                                    selectedId = selectedTabId,
+                                    collapsed = dockCollapsed,
+                                    onSelect = ::navigateById
+                                )
                             }
                         }
                     }
@@ -225,43 +251,50 @@ fun VeloApp(
                             .fillMaxSize()
                             .padding(innerPadding)
                     ) {
-                        if (useRail) {
-                            NavigationRail(
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        if (useRail && !isInPipMode) {
+                            VeloAdaptiveRail(
+                                items = dockItems,
+                                selectedId = selectedTabId,
+                                onSelect = ::navigateById,
                                 header = {
                                     VeloLogo(
                                         size = 36.dp,
-                                        isActiveDownloading = runningCount > 0,
-                                        modifier = Modifier.padding(vertical = 8.dp)
-                                    )
-                                },
-                                modifier = Modifier.fillMaxHeight()
-                            ) {
-                                VeloTabs.forEach { tab ->
-                                    val selected = currentDestination?.hasRoute(tab.route::class) == true
-                                    NavigationRailItem(
-                                        selected = selected,
-                                        onClick = { navigateTo(tab.route) },
-                                        icon = {
-                                            TabIconWithBadge(
-                                                tab = tab,
-                                                selected = selected,
-                                                queueCount = activeQueueCount,
-                                                hasAppUpdate = hasAppUpdate
-                                            )
-                                        },
-                                        label = { Text(str(tab.labelRes)) },
-                                        modifier = Modifier.testTag(tab.tag)
+                                        isActiveDownloading = runningCount > 0
                                     )
                                 }
-                            }
+                            )
                         }
 
-                        Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
-                            Box(modifier = Modifier.weight(1f)) {
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .nestedScroll(dockScrollConnection)
+                            ) {
                                 NavHost(
                                     navController = navController,
-                                    startDestination = VeloRoute.Capture
+                                    startDestination = VeloRoute.Capture,
+                                    enterTransition = {
+                                        if (reduceMotion) EnterTransition.None
+                                        else fadeIn(VeloMotion.shortTween(false)) +
+                                            slideInHorizontally(VeloMotion.screenTween(false)) { it / 18 }
+                                    },
+                                    exitTransition = {
+                                        if (reduceMotion) ExitTransition.None
+                                        else fadeOut(VeloMotion.shortTween(false))
+                                    },
+                                    popEnterTransition = {
+                                        if (reduceMotion) EnterTransition.None
+                                        else fadeIn(VeloMotion.shortTween(false))
+                                    },
+                                    popExitTransition = {
+                                        if (reduceMotion) ExitTransition.None
+                                        else fadeOut(VeloMotion.shortTween(false))
+                                    }
                                 ) {
                                     composable<VeloRoute.Capture> {
                                         CaptureScreen(
@@ -272,6 +305,9 @@ fun VeloApp(
                                             onToggleLanguageQuick = settingsViewModel::toggleLanguageQuick,
                                             onDownloadStarted = { goToQueue ->
                                                 if (goToQueue) navigateTo(VeloRoute.Queue)
+                                            },
+                                            onShowMessage = { msg, isErr ->
+                                                toastState.show(msg, error = isErr)
                                             }
                                         )
                                     }
@@ -281,26 +317,27 @@ fun VeloApp(
                                     composable<VeloRoute.Library> {
                                         LibraryScreen(
                                             viewModel = libraryViewModel,
-                                            onPlayTask = { task ->
-                                                playerViewModel.playTask(task, expand = !task.isAudioOnly)
+                                            onPlayTask = { task, forceAudio ->
+                                                playerViewModel.playTask(
+                                                    task = task,
+                                                    expand = !forceAudio && !task.isAudioOnly,
+                                                    forceAudioOnly = forceAudio
+                                                )
                                             },
-                                            onShowMessage = { msg ->
-                                                scope.launch { snackbarHostState.showSnackbar(msg) }
-                                            }
+                                            onShowMessage = { msg -> toastState.show(msg) },
+                                            onOpenSettings = { navigateTo(VeloRoute.Settings) }
                                         )
                                     }
                                     composable<VeloRoute.Settings> {
                                         SettingsScreen(
                                             viewModel = settingsViewModel,
-                                            onShowMessage = { msg ->
-                                                scope.launch { snackbarHostState.showSnackbar(msg) }
-                                            }
+                                            onShowMessage = { msg -> toastState.show(msg) }
                                         )
                                     }
                                 }
                             }
 
-                            if (useRail && playerState.currentTask != null) {
+                            if (useRail && !isInPipMode && playerState.currentTask != null) {
                                 MiniPlayerBar(
                                     state = playerState,
                                     onTogglePlay = playerViewModel::togglePlayPause,
@@ -312,50 +349,35 @@ fun VeloApp(
                     }
                 }
 
+                if (!isInPipMode) {
+                    VeloToastHost(
+                        state = toastState,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(
+                                bottom = if (useRail) 24.dp else if (playerState.currentTask != null) 148.dp else 92.dp,
+                                start = 16.dp,
+                                end = 16.dp
+                            )
+                    )
+                }
+
                 FullPlayerOverlay(
                     state = playerState,
-                    exoPlayer = playerViewModel.exoPlayer,
+                    exoPlayer = exoPlayer,
+                    isInPipMode = isInPipMode,
                     onTogglePlay = playerViewModel::togglePlayPause,
                     onSeek = playerViewModel::seekTo,
+                    onSeekBy = playerViewModel::seekBy,
+                    onSelectSpeed = playerViewModel::setPlaybackSpeed,
+                    onCycleABLoop = playerViewModel::cycleABLoop,
+                    onSelectSleepMinutes = playerViewModel::setSleepTimerMinutes,
+                    onToggleSubtitles = playerViewModel::toggleSubtitles,
+                    onToggleAudioMode = playerViewModel::toggleAudioOnlyMode,
                     onCollapse = { playerViewModel.setExpanded(false) },
                     onClose = playerViewModel::close
                 )
             }
         }
-    }
-}
-
-@Composable
-private fun TabIconWithBadge(
-    tab: NavTab,
-    selected: Boolean,
-    queueCount: Int,
-    hasAppUpdate: Boolean
-) {
-    val icon = if (selected) tab.selectedIcon else tab.unselectedIcon
-    val label = str(tab.labelRes)
-    if (tab.route is VeloRoute.Queue && queueCount > 0) {
-        BadgedBox(
-            badge = {
-                Badge(
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary
-                ) {
-                    Text(queueCount.toString())
-                }
-            }
-        ) {
-            Icon(imageVector = icon, contentDescription = label)
-        }
-    } else if (tab.route is VeloRoute.Settings && hasAppUpdate) {
-        BadgedBox(
-            badge = {
-                Badge(containerColor = MaterialTheme.colorScheme.primary)
-            }
-        ) {
-            Icon(imageVector = icon, contentDescription = label)
-        }
-    } else {
-        Icon(imageVector = icon, contentDescription = label)
     }
 }

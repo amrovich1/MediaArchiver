@@ -1,63 +1,47 @@
+@file:OptIn(androidx.compose.animation.ExperimentalSharedTransitionApi::class)
+
 package com.mediaarchiver.ui.screens
 
 import android.content.Intent
 import android.net.Uri
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AudioFile
-import androidx.compose.material.icons.rounded.Clear
-import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.DeleteSweep
-import androidx.compose.material.icons.rounded.Link
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.PlaylistPlay
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Share
-import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material.icons.rounded.VideoLibrary
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -66,301 +50,551 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import coil.compose.AsyncImage
 import com.mediaarchiver.R
 import com.mediaarchiver.data.db.DownloadTaskEntity
-import com.mediaarchiver.data.db.TaskStatus
-import com.mediaarchiver.engine.detectPlatform
-import com.mediaarchiver.engine.formatBytes
-import com.mediaarchiver.engine.formatTime
-import com.mediaarchiver.ui.theme.VeloNumericStyle
+import com.mediaarchiver.ui.designsystem.VeloButton
+import com.mediaarchiver.ui.designsystem.VeloButtonVariant
+import com.mediaarchiver.ui.designsystem.VeloChip
+import com.mediaarchiver.ui.designsystem.VeloDS
+import com.mediaarchiver.ui.designsystem.VeloDialog
+import com.mediaarchiver.ui.designsystem.VeloEmptyState
+import com.mediaarchiver.ui.designsystem.VeloIcons
+import com.mediaarchiver.ui.designsystem.VeloMotion
+import com.mediaarchiver.ui.designsystem.VeloRadii
+import com.mediaarchiver.ui.designsystem.VeloSearchField
+import com.mediaarchiver.ui.designsystem.VeloSpacing
 import com.mediaarchiver.ui.theme.str
-import com.mediaarchiver.ui.viewmodel.DateFilterPreset
-import com.mediaarchiver.ui.viewmodel.DateUnit
+import com.mediaarchiver.ui.viewmodel.DateGroupBucket
 import com.mediaarchiver.ui.viewmodel.LibraryFilter
-import com.mediaarchiver.ui.viewmodel.LibraryFilterState
-import com.mediaarchiver.ui.viewmodel.LibrarySort
+import com.mediaarchiver.ui.viewmodel.LibraryLayoutMode
+import com.mediaarchiver.ui.viewmodel.LibrarySection
 import com.mediaarchiver.ui.viewmodel.LibraryViewModel
-import java.text.DateFormat
-import java.util.Date
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun LibraryScreen(
     viewModel: LibraryViewModel,
-    onPlayTask: (DownloadTaskEntity) -> Unit,
+    onPlayTask: (DownloadTaskEntity, Boolean) -> Unit,
     onShowMessage: (String) -> Unit,
+    onOpenSettings: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val tasks by viewModel.filteredTasks.collectAsStateWithLifecycle()
+    val sections by viewModel.groupedSections.collectAsStateWithLifecycle()
     val query by viewModel.searchQuery.collectAsStateWithLifecycle()
     val filterState by viewModel.filterState.collectAsStateWithLifecycle()
+    val layoutMode by viewModel.layoutMode.collectAsStateWithLifecycle()
+    val grouping by viewModel.grouping.collectAsStateWithLifecycle()
+    val selectedIds by viewModel.selectedIds.collectAsStateWithLifecycle()
+    val detailTask by viewModel.detailTask.collectAsStateWithLifecycle()
     val availablePlatforms by viewModel.availablePlatforms.collectAsStateWithLifecycle()
+    val collections by viewModel.collections.collectAsStateWithLifecycle()
+    val tags by viewModel.tags.collectAsStateWithLifecycle()
+    val taskTagsMap by viewModel.taskTagsMap.collectAsStateWithLifecycle()
+    val smartSearches by viewModel.smartSearches.collectAsStateWithLifecycle()
+    val vaultHealth by viewModel.vaultHealth.collectAsStateWithLifecycle()
+    val isScanningHealth by viewModel.isScanningHealth.collectAsStateWithLifecycle()
+    val subscriptions by viewModel.subscriptions.collectAsStateWithLifecycle()
+
+    val colors = VeloDS.colors
+    val reduceMotion = VeloDS.reduceMotion
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
 
+    val tagById = remember(tags) { tags.associateBy { it.id } }
+
     var deleteTarget by remember { mutableStateOf<DownloadTaskEntity?>(null) }
+    var showMultiDeleteSheet by remember { mutableStateOf(false) }
     var showClearAllDialog by remember { mutableStateOf(false) }
     var showFiltersSheet by remember { mutableStateOf(false) }
+    var showManageOrgSheet by remember { mutableStateOf(false) }
+    var showSaveSmartSearchDialog by remember { mutableStateOf(false) }
+    var showVaultStatsSheet by remember { mutableStateOf(false) }
+    var showSubscriptionsSheet by remember { mutableStateOf(false) }
 
     val copiedMsg = str(R.string.copied_to_clipboard)
     val unavailableMsg = str(R.string.file_unavailable)
     val redownloadMsg = str(R.string.status_redownloading)
+    val notesSavedMsg = str(R.string.detail_notes_saved)
+    val smartSearchSavedMsg = str(R.string.smart_search_saved_toast)
+    val smartSearchRemovedMsg = str(R.string.smart_search_deleted_toast)
+    val cleanedToastFmt = str(R.string.stats_cleaned_toast)
+    val cacheClearedFmt = str(R.string.settings_cache_cleared)
+    val subCheckingMsg = str(R.string.sub_checking_now)
+    val selectionMode = selectedIds.isNotEmpty()
 
-    Box(
-        modifier = modifier.fillMaxSize(),
-        contentAlignment = Alignment.TopCenter
-    ) {
-        Column(
-            modifier = Modifier
-                .widthIn(max = 760.dp)
-                .fillMaxSize()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    text = str(R.string.nav_library),
-                    style = MaterialTheme.typography.headlineSmall
-                )
-                if (tasks.isNotEmpty()) {
-                    TextButton(
-                        onClick = { showClearAllDialog = true },
-                        modifier = Modifier.testTag("library_clear_all_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.DeleteSweep,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                            tint = MaterialTheme.colorScheme.error
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = str(R.string.library_clear_all),
-                            color = MaterialTheme.colorScheme.error
-                        )
-                    }
-                }
+    if (selectionMode && detailTask == null) {
+        BackHandler { viewModel.clearSelection() }
+    }
+
+    fun playItem(task: DownloadTaskEntity, forceAudioOnly: Boolean) {
+        if (!task.outputUri.isNullOrBlank()) {
+            onPlayTask(task, forceAudioOnly)
+        } else {
+            onShowMessage(unavailableMsg)
+        }
+    }
+
+    fun shareItem(task: DownloadTaskEntity) {
+        val uriStr = task.outputUri
+        if (!uriStr.isNullOrBlank()) {
+            val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                type = if (task.isAudioOnly) "audio/*" else "video/*"
+                putExtra(Intent.EXTRA_STREAM, Uri.parse(uriStr))
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
+            context.startActivity(Intent.createChooser(shareIntent, task.title))
+        } else {
+            onShowMessage(unavailableMsg)
+        }
+    }
 
-            // Search bar + Calm-Neon Filters button
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = viewModel::onSearchQueryChange,
-                    placeholder = { Text(str(R.string.library_search_hint)) },
-                    singleLine = true,
-                    leadingIcon = {
-                        Icon(Icons.Rounded.Search, contentDescription = null)
-                    },
-                    trailingIcon = {
-                        if (query.isNotEmpty()) {
-                            IconButton(onClick = { viewModel.onSearchQueryChange("") }) {
-                                Icon(Icons.Rounded.Clear, contentDescription = str(R.string.action_clear))
-                            }
-                        }
-                    },
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("library_search_field")
-                )
-
-                val hasActiveFilters = filterState.activeFilterCount > 0
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = if (hasActiveFilters) {
-                        MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
-                    } else {
-                        MaterialTheme.colorScheme.surfaceContainerHigh
-                    },
-                    modifier = Modifier
-                        .heightIn(min = 54.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .border(
-                            1.dp,
-                            if (hasActiveFilters) MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
-                            else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
-                            RoundedCornerShape(14.dp)
-                        )
-                        .clickable { showFiltersSheet = true }
-                        .testTag("library_open_filters_button")
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Tune,
-                            contentDescription = str(R.string.library_filters_button),
-                            tint = if (hasActiveFilters) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        if (hasActiveFilters) {
-                            Box(
-                                modifier = Modifier
-                                    .size(20.dp)
-                                    .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.primary),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = filterState.activeFilterCount.toString(),
-                                    style = VeloNumericStyle.copy(
-                                        color = MaterialTheme.colorScheme.onPrimary,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Quick Filter Chips Row (existing filters preserved + Reset pill when advanced active)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                val filterLabels = listOf(
-                    LibraryFilter.ALL to str(R.string.filter_all),
-                    LibraryFilter.COMPLETED to str(R.string.filter_completed),
-                    LibraryFilter.FAILED to str(R.string.filter_failed),
-                    LibraryFilter.VIDEO to str(R.string.filter_video),
-                    LibraryFilter.AUDIO to str(R.string.filter_audio),
-                    LibraryFilter.CLIPPED to str(R.string.filter_clipped)
-                )
-                filterLabels.forEach { (item, label) ->
-                    FilterChip(
-                        selected = filterState.statusFilter == item,
-                        onClick = { viewModel.onFilterChange(item) },
-                        label = { Text(label) },
-                        modifier = Modifier.testTag("library_filter_${item.name.lowercase()}")
+    Box(modifier = modifier.fillMaxSize()) {
+        SharedTransitionLayout(modifier = Modifier.fillMaxSize()) {
+            AnimatedContent(
+                targetState = detailTask,
+                transitionSpec = {
+                    fadeIn(VeloMotion.shortTween(reduceMotion)) togetherWith
+                        fadeOut(VeloMotion.shortTween(reduceMotion))
+                },
+                label = "library_detail_transition"
+            ) { currentDetail ->
+                if (currentDetail != null) {
+                    LibraryDetailScreen(
+                        task = currentDetail,
+                        collections = collections,
+                        tags = tags,
+                        attachedTagIds = taskTagsMap[currentDetail.id].orEmpty(),
+                        animatedVisibilityScope = this@AnimatedContent,
+                        onBack = viewModel::closeDetail,
+                        onToggleFavorite = { viewModel.toggleFavorite(currentDetail) },
+                        onAssignCollection = { colId -> viewModel.assignCollection(currentDetail.id, colId) },
+                        onToggleTag = { tagId -> viewModel.toggleTaskTag(currentDetail.id, tagId) },
+                        onSaveNotes = { notes ->
+                            viewModel.updateNotes(currentDetail.id, notes)
+                            onShowMessage(notesSavedMsg)
+                        },
+                        onOpenOrgManager = { showManageOrgSheet = true },
+                        onPlayVideoOrAudio = { playItem(currentDetail, currentDetail.isAudioOnly) },
+                        onPlayAudioOnly = { playItem(currentDetail, true) },
+                        onShare = { shareItem(currentDetail) },
+                        onCopyLink = {
+                            clipboard.setText(AnnotatedString(currentDetail.url))
+                            onShowMessage(copiedMsg)
+                        },
+                        onRedownload = {
+                            viewModel.redownloadTask(currentDetail)
+                            onShowMessage(redownloadMsg)
+                        },
+                        onRetryLowerQuality = {
+                            viewModel.retryWithLowerQuality(currentDetail.id)
+                            onShowMessage(redownloadMsg)
+                        },
+                        onOpenPrivacySettings = {
+                            viewModel.closeDetail()
+                            onOpenSettings()
+                        },
+                        onDeleteRequest = { deleteTarget = currentDetail }
                     )
-                }
-                if (filterState.activeFilterCount > 0) {
-                    TextButton(
-                        onClick = viewModel::resetFilters,
-                        modifier = Modifier.testTag("library_reset_filters_quick")
+                } else {
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.TopCenter
                     ) {
-                        Text(str(R.string.filter_reset_all))
-                    }
-                }
-            }
-
-            if (tasks.isEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier.padding(24.dp)
-                    ) {
-                        Surface(
-                            shape = RoundedCornerShape(22.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            modifier = Modifier.size(68.dp)
+                        Column(
+                            modifier = Modifier
+                                .widthIn(max = 840.dp)
+                                .fillMaxSize()
+                                .padding(horizontal = VeloSpacing.md, vertical = VeloSpacing.sm),
+                            verticalArrangement = Arrangement.spacedBy(VeloSpacing.sm)
                         ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Rounded.VideoLibrary,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.secondary,
-                                    modifier = Modifier.size(32.dp)
+                            // Top Bar: Contextual Multi-Select OR Normal Library Header
+                            if (selectionMode) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(VeloRadii.md))
+                                        .background(colors.accentSoft)
+                                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        IconButton(
+                                            onClick = viewModel::clearSelection,
+                                            modifier = Modifier.testTag("library_selection_close")
+                                        ) {
+                                            Icon(
+                                                imageVector = VeloIcons.Close,
+                                                contentDescription = str(R.string.action_cancel),
+                                                tint = colors.textPrimary
+                                            )
+                                        }
+                                        Text(
+                                            text = str(R.string.library_selected_count, selectedIds.size),
+                                            style = VeloDS.type.title,
+                                            color = colors.accent
+                                        )
+                                    }
+
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        IconButton(
+                                            onClick = viewModel::selectAllVisible,
+                                            modifier = Modifier.testTag("library_selection_all")
+                                        ) {
+                                            Icon(
+                                                imageVector = VeloIcons.SelectAll,
+                                                contentDescription = str(R.string.playlist_select_all),
+                                                tint = colors.textPrimary
+                                            )
+                                        }
+                                        IconButton(
+                                            onClick = {
+                                                viewModel.redownloadSelected()
+                                                onShowMessage(redownloadMsg)
+                                            },
+                                            modifier = Modifier.testTag("library_selection_redownload")
+                                        ) {
+                                            Icon(
+                                                imageVector = VeloIcons.Refresh,
+                                                contentDescription = str(R.string.action_redownload),
+                                                tint = colors.accent
+                                            )
+                                        }
+                                        IconButton(
+                                            onClick = { showMultiDeleteSheet = true },
+                                            modifier = Modifier.testTag("library_selection_delete")
+                                        ) {
+                                            Icon(
+                                                imageVector = VeloIcons.Delete,
+                                                contentDescription = str(R.string.action_remove),
+                                                tint = colors.danger
+                                            )
+                                        }
+                                    }
+                                }
+                            } else {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Text(
+                                            text = str(R.string.nav_library),
+                                            style = VeloDS.type.display,
+                                            color = colors.textPrimary
+                                        )
+                                        if (tasks.isNotEmpty()) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(VeloRadii.pill))
+                                                    .background(colors.surfaceHigh)
+                                                    .padding(horizontal = 8.dp, vertical = 2.dp)
+                                            ) {
+                                                Text(
+                                                    text = tasks.size.toString(),
+                                                    style = VeloDS.type.monoTabular,
+                                                    color = colors.textSecondary
+                                                )
+                                            }
+                                        }
+                                    }
+
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        IconButton(
+                                            onClick = { showSubscriptionsSheet = true },
+                                            modifier = Modifier.testTag("library_subscriptions_button")
+                                        ) {
+                                            Icon(
+                                                imageVector = VeloIcons.Subscriptions,
+                                                contentDescription = str(R.string.sub_sheet_title),
+                                                tint = colors.accent
+                                            )
+                                        }
+                                        IconButton(
+                                            onClick = {
+                                                viewModel.refreshVaultHealth()
+                                                showVaultStatsSheet = true
+                                            },
+                                            modifier = Modifier.testTag("library_stats_button")
+                                        ) {
+                                            Icon(
+                                                imageVector = VeloIcons.BarChart,
+                                                contentDescription = str(R.string.stats_title),
+                                                tint = colors.accent
+                                            )
+                                        }
+                                        IconButton(
+                                            onClick = viewModel::toggleLayoutMode,
+                                            modifier = Modifier.testTag("library_layout_toggle")
+                                        ) {
+                                            Icon(
+                                                imageVector = if (layoutMode == LibraryLayoutMode.LIST) {
+                                                    VeloIcons.GridView
+                                                } else {
+                                                    VeloIcons.ListView
+                                                },
+                                                contentDescription = str(R.string.library_toggle_layout),
+                                                tint = colors.textPrimary
+                                            )
+                                        }
+                                        if (tasks.isNotEmpty()) {
+                                            VeloButton(
+                                                text = str(R.string.library_clear_all),
+                                                leadingIcon = VeloIcons.DeleteSweep,
+                                                variant = VeloButtonVariant.Ghost,
+                                                onClick = { showClearAllDialog = true },
+                                                modifier = Modifier.testTag("library_clear_all_button")
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Instant Search + Filter trigger
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                VeloSearchField(
+                                    query = query,
+                                    onQueryChange = viewModel::onSearchQueryChange,
+                                    placeholder = str(R.string.library_search_hint),
+                                    clearContentDescription = str(R.string.action_clear),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("library_search_field")
+                                )
+
+                                val hasActiveFilters = filterState.activeFilterCount > 0
+                                Row(
+                                    modifier = Modifier
+                                        .heightIn(min = 52.dp)
+                                        .clip(RoundedCornerShape(VeloRadii.md))
+                                        .background(if (hasActiveFilters) colors.accentSoft else colors.surfaceHigh)
+                                        .border(
+                                            1.dp,
+                                            if (hasActiveFilters) colors.accent else colors.hairline.copy(alpha = 0.6f),
+                                            RoundedCornerShape(VeloRadii.md)
+                                        )
+                                        .clickable { showFiltersSheet = true }
+                                        .padding(horizontal = 14.dp)
+                                        .testTag("library_open_filters_button"),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = VeloIcons.Tune,
+                                        contentDescription = str(R.string.library_filters_button),
+                                        tint = if (hasActiveFilters) colors.accent else colors.textSecondary,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    if (hasActiveFilters) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(20.dp)
+                                                .clip(CircleShape)
+                                                .background(colors.accent),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(
+                                                text = filterState.activeFilterCount.toString(),
+                                                style = VeloDS.type.monoTabular.copy(fontWeight = FontWeight.Bold),
+                                                color = colors.onAccent
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Quick Status Chips
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                listOf(
+                                    LibraryFilter.ALL to str(R.string.filter_all),
+                                    LibraryFilter.COMPLETED to str(R.string.filter_completed),
+                                    LibraryFilter.FAILED to str(R.string.filter_failed),
+                                    LibraryFilter.VIDEO to str(R.string.filter_video),
+                                    LibraryFilter.AUDIO to str(R.string.filter_audio),
+                                    LibraryFilter.CLIPPED to str(R.string.filter_clipped)
+                                ).forEach { (item, label) ->
+                                    VeloChip(
+                                        label = label,
+                                        selected = filterState.statusFilter == item,
+                                        onClick = { viewModel.onFilterChange(item) },
+                                        modifier = Modifier.testTag("library_filter_${item.name.lowercase()}")
+                                    )
+                                }
+                                VeloChip(
+                                    label = str(R.string.filter_favorites),
+                                    selected = filterState.favoriteOnly,
+                                    leadingIcon = VeloIcons.Favorite,
+                                    onClick = { viewModel.onFavoriteOnlyChange(!filterState.favoriteOnly) },
+                                    modifier = Modifier.testTag("library_filter_favorites")
+                                )
+                                smartSearches.forEach { saved ->
+                                    SmartSearchQuickChip(
+                                        label = saved.name,
+                                        onClick = { viewModel.applySmartSearch(saved) },
+                                        onLongPress = {
+                                            viewModel.deleteSmartSearch(saved.id)
+                                            onShowMessage(smartSearchRemovedMsg)
+                                        },
+                                        modifier = Modifier.testTag("smart_search_${saved.id}")
+                                    )
+                                }
+                                if (query.isNotBlank() || filterState.activeFilterCount > 0) {
+                                    VeloChip(
+                                        label = str(R.string.smart_search_save_chip),
+                                        selected = false,
+                                        leadingIcon = VeloIcons.Bookmark,
+                                        onClick = { showSaveSmartSearchDialog = true },
+                                        modifier = Modifier.testTag("library_save_smart_search")
+                                    )
+                                }
+                                if (filterState.activeFilterCount > 0) {
+                                    VeloChip(
+                                        label = str(R.string.filter_reset_all),
+                                        selected = false,
+                                        leadingIcon = VeloIcons.Reset,
+                                        onClick = viewModel::resetFilters,
+                                        modifier = Modifier.testTag("library_reset_filters_quick")
+                                    )
+                                }
+                            }
+
+                            // Grouping Bar
+                            if (tasks.isNotEmpty()) {
+                                LibraryGroupingRow(
+                                    selected = grouping,
+                                    onSelect = viewModel::setGrouping
                                 )
                             }
-                        }
-                        Text(
-                            text = str(R.string.library_empty_title),
-                            style = MaterialTheme.typography.titleMedium
-                        )
-                        Text(
-                            text = str(R.string.library_empty_subtitle),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center
-                        )
-                    }
-                }
-            } else {
-                LazyColumn(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    contentPadding = PaddingValues(bottom = 24.dp)
-                ) {
-                    items(tasks, key = { it.id }) { task ->
-                        LibraryTaskCard(
-                            task = task,
-                            onPlay = {
-                                if (!task.outputUri.isNullOrBlank()) {
-                                    onPlayTask(task)
-                                } else {
-                                    onShowMessage(unavailableMsg)
-                                }
-                            },
-                            onShare = {
-                                val uriStr = task.outputUri
-                                if (!uriStr.isNullOrBlank()) {
-                                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                                        type = if (task.isAudioOnly) "audio/*" else "video/*"
-                                        putExtra(Intent.EXTRA_STREAM, Uri.parse(uriStr))
-                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+
+                            // Library Content (Empty / List / Adaptive Grid)
+                            if (tasks.isEmpty()) {
+                                VeloEmptyState(
+                                    icon = VeloIcons.Library,
+                                    title = str(R.string.library_empty_title),
+                                    subtitle = str(R.string.library_empty_subtitle),
+                                    modifier = Modifier.weight(1f)
+                                )
+                            } else if (layoutMode == LibraryLayoutMode.LIST) {
+                                LazyColumn(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(VeloSpacing.sm),
+                                    contentPadding = PaddingValues(bottom = 112.dp)
+                                ) {
+                                    sections.forEach { section ->
+                                        if (section.dateBucket != null || section.customLabel.isNotBlank()) {
+                                            item(key = "header_${section.key}") {
+                                                SectionHeaderText(section = section)
+                                            }
+                                        }
+                                        items(section.items, key = { it.id }) { task ->
+                                            val itemTags = remember(task.id, taskTagsMap, tagById) {
+                                                taskTagsMap[task.id].orEmpty().mapNotNull { tagById[it] }
+                                            }
+                                            LibraryTaskBentoCard(
+                                                task = task,
+                                                taskTags = itemTags,
+                                                animatedVisibilityScope = this@AnimatedContent,
+                                                selected = task.id in selectedIds,
+                                                selectionMode = selectionMode,
+                                                onTap = { viewModel.openDetail(task.id) },
+                                                onLongPress = { viewModel.toggleSelection(task.id) },
+                                                onToggleFavorite = { viewModel.toggleFavorite(task) },
+                                                onPlay = { playItem(task, task.isAudioOnly) },
+                                                onCopyLink = {
+                                                    clipboard.setText(AnnotatedString(task.url))
+                                                    onShowMessage(copiedMsg)
+                                                },
+                                                onRedownload = {
+                                                    viewModel.redownloadTask(task)
+                                                    onShowMessage(redownloadMsg)
+                                                },
+                                                onDeleteRequest = { deleteTarget = task }
+                                            )
+                                        }
                                     }
-                                    context.startActivity(Intent.createChooser(shareIntent, task.title))
-                                } else {
-                                    onShowMessage(unavailableMsg)
                                 }
-                            },
-                            onCopyLink = {
-                                clipboard.setText(AnnotatedString(task.url))
-                                onShowMessage(copiedMsg)
-                            },
-                            onRedownload = {
-                                viewModel.redownloadTask(task)
-                                onShowMessage(redownloadMsg)
-                            },
-                            onDeleteRequest = { deleteTarget = task }
-                        )
+                            } else {
+                                LazyVerticalGrid(
+                                    columns = GridCells.Adaptive(minSize = 164.dp),
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(VeloSpacing.sm),
+                                    horizontalArrangement = Arrangement.spacedBy(VeloSpacing.sm),
+                                    contentPadding = PaddingValues(bottom = 112.dp)
+                                ) {
+                                    sections.forEach { section ->
+                                        if (section.dateBucket != null || section.customLabel.isNotBlank()) {
+                                            item(
+                                                key = "header_${section.key}",
+                                                span = { GridItemSpan(maxLineSpan) }
+                                            ) {
+                                                SectionHeaderText(section = section)
+                                            }
+                                        }
+                                        items(section.items, key = { it.id }) { task ->
+                                            val itemTags = remember(task.id, taskTagsMap, tagById) {
+                                                taskTagsMap[task.id].orEmpty().mapNotNull { tagById[it] }
+                                            }
+                                            LibraryGridBentoCard(
+                                                task = task,
+                                                taskTags = itemTags,
+                                                animatedVisibilityScope = this@AnimatedContent,
+                                                selected = task.id in selectedIds,
+                                                selectionMode = selectionMode,
+                                                onTap = { viewModel.openDetail(task.id) },
+                                                onLongPress = { viewModel.toggleSelection(task.id) },
+                                                onPlay = { playItem(task, task.isAudioOnly) }
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
         }
-    }
 
-    if (showFiltersSheet) {
-        LibraryFiltersBottomSheet(
+        // VeloDS Overlays
+        LibraryFiltersSheet(
+            visible = showFiltersSheet,
             filterState = filterState,
             availablePlatforms = availablePlatforms,
+            collections = collections,
+            tags = tags,
             onDismiss = { showFiltersSheet = false },
             onStatusChange = viewModel::onFilterChange,
             onPlaylistOnlyChange = viewModel::onPlaylistOnlyChange,
+            onFavoriteOnlyChange = viewModel::onFavoriteOnlyChange,
+            onCollectionChange = viewModel::onCollectionFilterChange,
+            onTagChange = viewModel::onTagFilterChange,
+            onOpenOrgManager = {
+                showFiltersSheet = false
+                showManageOrgSheet = true
+            },
             onPlatformChange = viewModel::onPlatformFilterChange,
             onDatePresetChange = viewModel::onDatePresetChange,
             onCustomDateAmountChange = viewModel::onCustomDateAmountChange,
@@ -368,508 +602,180 @@ fun LibraryScreen(
             onSortChange = viewModel::onSortChange,
             onReset = viewModel::resetFilters
         )
-    }
 
-    if (showClearAllDialog) {
-        AlertDialog(
-            onDismissRequest = { showClearAllDialog = false },
-            title = { Text(str(R.string.library_clear_confirm_title)) },
-            text = { Text(str(R.string.library_clear_confirm_body)) },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        viewModel.clearAllHistory()
-                        showClearAllDialog = false
-                    },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.error,
-                        contentColor = MaterialTheme.colorScheme.onError
-                    )
-                ) {
-                    Text(str(R.string.library_clear_all))
+        LibraryManageOrgSheet(
+            visible = showManageOrgSheet,
+            collections = collections,
+            tags = tags,
+            onCreateCollection = viewModel::createCollection,
+            onDeleteCollection = viewModel::deleteCollection,
+            onCreateTag = viewModel::createTag,
+            onDeleteTag = viewModel::deleteTag,
+            onDismiss = { showManageOrgSheet = false }
+        )
+
+        SaveSmartSearchDialog(
+            visible = showSaveSmartSearchDialog,
+            onSave = { name ->
+                viewModel.saveCurrentAsSmartSearch(name)
+                onShowMessage(smartSearchSavedMsg)
+            },
+            onDismiss = { showSaveSmartSearchDialog = false }
+        )
+
+        VaultStorageStatsSheet(
+            visible = showVaultStatsSheet,
+            report = vaultHealth,
+            isScanning = isScanningHealth,
+            onRefresh = viewModel::refreshVaultHealth,
+            onCleanMissing = {
+                viewModel.cleanMissingFiles { count ->
+                    onShowMessage(String.format(cleanedToastFmt, count))
                 }
             },
-            dismissButton = {
-                OutlinedButton(onClick = { showClearAllDialog = false }) {
-                    Text(str(R.string.action_cancel))
+            onCleanDuplicates = {
+                viewModel.cleanDuplicateRecords { count ->
+                    onShowMessage(String.format(cleanedToastFmt, count))
                 }
+            },
+            onClearTempCache = {
+                viewModel.clearTempCache { freed ->
+                    onShowMessage(String.format(cacheClearedFmt, com.mediaarchiver.engine.formatBytes(freed)))
+                }
+            },
+            onDismiss = { showVaultStatsSheet = false }
+        )
+
+        SubscriptionsSheet(
+            visible = showSubscriptionsSheet,
+            subscriptions = subscriptions,
+            onCreate = viewModel::createSubscription,
+            onToggleEnabled = viewModel::toggleSubscriptionEnabled,
+            onToggleAutoDownload = viewModel::toggleSubscriptionAutoDownload,
+            onDelete = viewModel::deleteSubscription,
+            onCheckNow = {
+                viewModel.checkSubscriptionsNow()
+                onShowMessage(subCheckingMsg)
+            },
+            onDismiss = { showSubscriptionsSheet = false }
+        )
+
+        VeloDialog(
+            visible = showClearAllDialog,
+            onDismiss = { showClearAllDialog = false },
+            title = str(R.string.library_clear_confirm_title),
+            confirmLabel = str(R.string.library_clear_all),
+            dismissLabel = str(R.string.action_cancel),
+            destructive = true,
+            onConfirm = {
+                viewModel.clearAllHistory()
+                showClearAllDialog = false
             }
+        ) {
+            Text(
+                text = str(R.string.library_clear_confirm_body),
+                style = VeloDS.type.body,
+                color = colors.textSecondary
+            )
+        }
+
+        val currentDeleteTarget = deleteTarget
+        LibraryDeleteSheet(
+            visible = currentDeleteTarget != null,
+            title = currentDeleteTarget?.title ?: "",
+            hasMediaFiles = !currentDeleteTarget?.outputUri.isNullOrBlank(),
+            onDeleteWithFiles = {
+                currentDeleteTarget?.let { viewModel.deleteItem(it, deleteMediaFile = true) }
+                deleteTarget = null
+            },
+            onDeleteHistoryOnly = {
+                currentDeleteTarget?.let { viewModel.deleteItem(it, deleteMediaFile = false) }
+                deleteTarget = null
+            },
+            onDismiss = { deleteTarget = null }
+        )
+
+        LibraryDeleteSheet(
+            visible = showMultiDeleteSheet && selectionMode,
+            title = str(R.string.library_selected_count, selectedIds.size),
+            hasMediaFiles = tasks.any { it.id in selectedIds && !it.outputUri.isNullOrBlank() },
+            onDeleteWithFiles = {
+                viewModel.deleteSelected(deleteMediaFiles = true)
+                showMultiDeleteSheet = false
+            },
+            onDeleteHistoryOnly = {
+                viewModel.deleteSelected(deleteMediaFiles = false)
+                showMultiDeleteSheet = false
+            },
+            onDismiss = { showMultiDeleteSheet = false }
         )
     }
-
-    deleteTarget?.let { target ->
-        ModalBottomSheet(onDismissRequest = { deleteTarget = null }) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Text(
-                    text = target.title,
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-                if (!target.outputUri.isNullOrBlank()) {
-                    Button(
-                        onClick = {
-                            viewModel.deleteItem(target, deleteMediaFile = true)
-                            deleteTarget = null
-                        },
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.error,
-                            contentColor = MaterialTheme.colorScheme.onError
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("delete_file_and_history")
-                    ) {
-                        Text(str(R.string.action_delete_file))
-                    }
-                }
-                OutlinedButton(
-                    onClick = {
-                        viewModel.deleteItem(target, deleteMediaFile = false)
-                        deleteTarget = null
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 16.dp)
-                        .testTag("delete_history_only")
-                ) {
-                    Text(str(R.string.action_delete_record))
-                }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
-@Composable
-private fun LibraryFiltersBottomSheet(
-    filterState: LibraryFilterState,
-    availablePlatforms: List<String>,
-    onDismiss: () -> Unit,
-    onStatusChange: (LibraryFilter) -> Unit,
-    onPlaylistOnlyChange: (Boolean) -> Unit,
-    onPlatformChange: (String?) -> Unit,
-    onDatePresetChange: (DateFilterPreset) -> Unit,
-    onCustomDateAmountChange: (Int) -> Unit,
-    onCustomDateUnitChange: (DateUnit) -> Unit,
-    onSortChange: (LibrarySort) -> Unit,
-    onReset: () -> Unit
-) {
-    var customAmountText by remember(filterState.customDateAmount) {
-        mutableStateOf(filterState.customDateAmount.toString())
-    }
-
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 6.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = str(R.string.library_filters_title),
-                    style = MaterialTheme.typography.titleLarge
-                )
-                TextButton(
-                    onClick = onReset,
-                    modifier = Modifier.testTag("sheet_reset_filters")
-                ) {
-                    Text(str(R.string.filter_reset_all))
-                }
-            }
-
-            // 1. Status & Type
-            Text(
-                text = str(R.string.filter_section_type),
-                style = MaterialTheme.typography.titleSmall
-            )
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                val statusItems = listOf(
-                    LibraryFilter.ALL to str(R.string.filter_all),
-                    LibraryFilter.COMPLETED to str(R.string.filter_completed),
-                    LibraryFilter.FAILED to str(R.string.filter_failed),
-                    LibraryFilter.VIDEO to str(R.string.filter_video),
-                    LibraryFilter.AUDIO to str(R.string.filter_audio),
-                    LibraryFilter.CLIPPED to str(R.string.filter_clipped)
-                )
-                statusItems.forEach { (item, label) ->
-                    FilterChip(
-                        selected = filterState.statusFilter == item,
-                        onClick = { onStatusChange(item) },
-                        label = { Text(label) }
-                    )
-                }
-                FilterChip(
-                    selected = filterState.playlistOnly,
-                    onClick = { onPlaylistOnlyChange(!filterState.playlistOnly) },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = Icons.Rounded.PlaylistPlay,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    },
-                    label = { Text(str(R.string.filter_playlists_only)) },
-                    modifier = Modifier.testTag("filter_playlists_only")
-                )
-            }
-
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-
-            // 2. Source Platform
-            Text(
-                text = str(R.string.filter_section_platform),
-                style = MaterialTheme.typography.titleSmall
-            )
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                FilterChip(
-                    selected = filterState.selectedPlatform == null,
-                    onClick = { onPlatformChange(null) },
-                    label = { Text(str(R.string.filter_platform_all)) },
-                    modifier = Modifier.testTag("filter_platform_all")
-                )
-                availablePlatforms.forEach { platform ->
-                    FilterChip(
-                        selected = filterState.selectedPlatform.equals(platform, ignoreCase = true),
-                        onClick = { onPlatformChange(platform) },
-                        label = { Text(platform, style = VeloNumericStyle) },
-                        modifier = Modifier.testTag("filter_platform_$platform")
-                    )
-                }
-            }
-
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-
-            // 3. Date Range (Days / Months / Years)
-            Text(
-                text = str(R.string.filter_section_date),
-                style = MaterialTheme.typography.titleSmall
-            )
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                val dateItems = listOf(
-                    DateFilterPreset.ALL to str(R.string.filter_date_any),
-                    DateFilterPreset.LAST_24H to str(R.string.filter_date_24h),
-                    DateFilterPreset.LAST_7D to str(R.string.filter_date_7d),
-                    DateFilterPreset.LAST_30D to str(R.string.filter_date_30d),
-                    DateFilterPreset.LAST_YEAR to str(R.string.filter_date_1y),
-                    DateFilterPreset.CUSTOM to str(R.string.filter_date_custom)
-                )
-                dateItems.forEach { (preset, label) ->
-                    FilterChip(
-                        selected = filterState.datePreset == preset,
-                        onClick = { onDatePresetChange(preset) },
-                        label = { Text(label) },
-                        modifier = Modifier.testTag("filter_date_${preset.name.lowercase()}")
-                    )
-                }
-            }
-
-            if (filterState.datePreset == DateFilterPreset.CUSTOM) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    OutlinedTextField(
-                        value = customAmountText,
-                        onValueChange = { raw ->
-                            val digits = raw.filter { it.isDigit() }.take(4)
-                            customAmountText = digits
-                            val parsed = digits.toIntOrNull()
-                            if (parsed != null && parsed > 0) {
-                                onCustomDateAmountChange(parsed)
-                            }
-                        },
-                        label = { Text(str(R.string.filter_date_last_n)) },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier
-                            .width(96.dp)
-                            .testTag("filter_custom_date_amount")
-                    )
-                    val unitItems = listOf(
-                        DateUnit.DAYS to str(R.string.date_unit_days),
-                        DateUnit.MONTHS to str(R.string.date_unit_months),
-                        DateUnit.YEARS to str(R.string.date_unit_years)
-                    )
-                    unitItems.forEach { (unit, label) ->
-                        FilterChip(
-                            selected = filterState.customDateUnit == unit,
-                            onClick = { onCustomDateUnitChange(unit) },
-                            label = { Text(label) },
-                            modifier = Modifier.testTag("filter_date_unit_${unit.name.lowercase()}")
-                        )
-                    }
-                }
-            }
-
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-
-            // 4. Sort Order
-            Text(
-                text = str(R.string.filter_section_sort),
-                style = MaterialTheme.typography.titleSmall
-            )
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                val sortItems = listOf(
-                    LibrarySort.NEWEST to str(R.string.sort_newest),
-                    LibrarySort.OLDEST to str(R.string.sort_oldest),
-                    LibrarySort.LARGEST to str(R.string.sort_largest),
-                    LibrarySort.TITLE to str(R.string.sort_title)
-                )
-                sortItems.forEach { (sort, label) ->
-                    FilterChip(
-                        selected = filterState.sort == sort,
-                        onClick = { onSortChange(sort) },
-                        label = { Text(label) },
-                        modifier = Modifier.testTag("filter_sort_${sort.name.lowercase()}")
-                    )
-                }
-            }
-
-            Button(
-                onClick = onDismiss,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 4.dp, bottom = 20.dp)
-                    .testTag("filters_sheet_apply_button")
-            ) {
-                Text(str(R.string.action_apply_filters))
-            }
-        }
-    }
 }
 
 @Composable
-private fun LibraryTaskCard(
-    task: DownloadTaskEntity,
-    onPlay: () -> Unit,
-    onShare: () -> Unit,
-    onCopyLink: () -> Unit,
-    onRedownload: () -> Unit,
-    onDeleteRequest: () -> Unit
-) {
-    val isFailed = task.status == TaskStatus.FAILED
-    val statusColor = if (isFailed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
-    val statusText = if (isFailed) str(R.string.phase_failed) else str(R.string.phase_completed)
-    val platformName = task.platform.ifBlank { detectPlatform(task.url) }
-    val timestamp = if (task.completedAt > 0L) task.completedAt else task.createdAt
-    val dateLabel = remember(timestamp) {
-        DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(timestamp))
+private fun SectionHeaderText(section: LibrarySection) {
+    val colors = VeloDS.colors
+    val label = when (section.dateBucket) {
+        DateGroupBucket.TODAY -> str(R.string.library_group_today)
+        DateGroupBucket.YESTERDAY -> str(R.string.library_group_yesterday)
+        DateGroupBucket.THIS_WEEK -> str(R.string.library_group_week)
+        DateGroupBucket.OLDER -> str(R.string.library_group_older)
+        null -> section.customLabel
     }
-
-    Surface(
-        shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .border(
-                1.dp,
-                if (isFailed) MaterialTheme.colorScheme.error.copy(alpha = 0.4f)
-                else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-                RoundedCornerShape(18.dp)
-            )
-            .clickable(enabled = !isFailed) { onPlay() }
-            .testTag("library_card_${task.id}")
+            .padding(top = 6.dp, bottom = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(width = 84.dp, height = 58.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant),
-                    contentAlignment = Alignment.Center
-                ) {
-                    if (task.thumbnailUrl.isNotBlank()) {
-                        AsyncImage(
-                            model = task.thumbnailUrl,
-                            contentDescription = task.title,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    } else {
-                        Icon(
-                            imageVector = if (task.isAudioOnly) Icons.Rounded.AudioFile else Icons.Rounded.VideoLibrary,
-                            contentDescription = null,
-                            tint = statusColor
-                        )
-                    }
-                }
+        Text(
+            text = label,
+            style = VeloDS.type.caption.copy(fontWeight = FontWeight.Bold),
+            color = colors.accent
+        )
+        Text(
+            text = section.items.size.toString(),
+            style = VeloDS.type.monoTabular,
+            color = colors.textMuted
+        )
+    }
+}
 
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Text(
-                        text = task.title,
-                        style = MaterialTheme.typography.titleSmall,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Surface(
-                            shape = RoundedCornerShape(6.dp),
-                            color = statusColor.copy(alpha = 0.16f)
-                        ) {
-                            Text(
-                                text = statusText,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = statusColor,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                            )
-                        }
-                        Surface(
-                            shape = RoundedCornerShape(6.dp),
-                            color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.16f)
-                        ) {
-                            Text(
-                                text = platformName,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.secondary,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                            )
-                        }
-                        val metaParts = buildList {
-                            add(if (task.isAudioOnly) task.targetFormat.uppercase() else "${task.maxHeight}p")
-                            if (task.fileSizeBytes > 0) add(formatBytes(task.fileSizeBytes))
-                            if (task.hasClip) add("${formatTime(task.clipStartSec)}-${formatTime(task.clipEndSec)}")
-                        }
-                        Text(
-                            text = metaParts.joinToString(" • "),
-                            style = VeloNumericStyle.copy(color = MaterialTheme.colorScheme.onSurfaceVariant),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = dateLabel,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        if (task.isFromPlaylist) {
-                            Text(
-                                text = "• ${task.playlistTitle}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-                }
-            }
-
-            // Saved Link Row
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Link,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(14.dp)
-                )
-                Text(
-                    text = task.url,
-                    style = VeloNumericStyle.copy(color = MaterialTheme.colorScheme.onSurfaceVariant),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
-            }
-
-            if (isFailed && task.errorMessage.isNotBlank()) {
-                Text(
-                    text = task.errorMessage,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                if (!isFailed) {
-                    FilledTonalButton(
-                        onClick = onPlay,
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                        modifier = Modifier.testTag("play_task_${task.id}")
-                    ) {
-                        Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(str(R.string.action_play))
-                    }
-                }
-
-                FilledTonalButton(
-                    onClick = onRedownload,
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                    modifier = Modifier.testTag("redownload_task_${task.id}")
-                ) {
-                    Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(str(R.string.action_redownload))
-                }
-
-                if (!isFailed) {
-                    IconButton(onClick = onShare, modifier = Modifier.testTag("share_task_${task.id}")) {
-                        Icon(Icons.Rounded.Share, contentDescription = str(R.string.action_share))
-                    }
-                }
-                IconButton(onClick = onCopyLink, modifier = Modifier.testTag("copy_task_${task.id}")) {
-                    Icon(Icons.Rounded.ContentCopy, contentDescription = str(R.string.action_copy_url))
-                }
-                IconButton(onClick = onDeleteRequest, modifier = Modifier.testTag("delete_task_${task.id}")) {
-                    Icon(
-                        imageVector = Icons.Rounded.Delete,
-                        contentDescription = str(R.string.action_remove),
-                        tint = MaterialTheme.colorScheme.error
-                    )
-                }
-            }
-        }
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun SmartSearchQuickChip(
+    label: String,
+    onClick: () -> Unit,
+    onLongPress: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = VeloDS.colors
+    Row(
+        modifier = modifier
+            .heightIn(min = 36.dp)
+            .clip(RoundedCornerShape(VeloRadii.pill))
+            .background(colors.accentSoft.copy(alpha = 0.7f))
+            .border(1.dp, colors.accent.copy(alpha = 0.5f), RoundedCornerShape(VeloRadii.pill))
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = onLongPress
+            )
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        Icon(
+            imageVector = VeloIcons.Bookmark,
+            contentDescription = null,
+            tint = colors.accent,
+            modifier = Modifier.size(14.dp)
+        )
+        Text(
+            text = label,
+            style = VeloDS.type.caption.copy(fontWeight = FontWeight.SemiBold),
+            color = colors.accent,
+            maxLines = 1
+        )
     }
 }
