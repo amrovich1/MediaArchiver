@@ -84,17 +84,23 @@
     <!-- Library Screen -->
     <string name="library_search_hint">ابحث في المحفوظات…</string>
     <string name="filter_all">الكل</string>
+    <string name="filter_completed">مكتمل</string>
     <string name="filter_video">فيديو</string>
     <string name="filter_audio">صوت</string>
     <string name="filter_clipped">مقصوص</string>
     <string name="filter_failed">فاشل</string>
-    <string name="library_empty_title">مكتبتك فارغة</string>
-    <string name="library_empty_subtitle">ستظهر هنا جميع الفيديوهات والصوتيات المحفوظة والمهام الفاشلة لإعادة المحاولة.</string>
+    <string name="library_empty_title">سجل الروابط والمكتبة فارغ</string>
+    <string name="library_empty_subtitle">ستظهر هنا جميع الروابط المكتملة والفاشلة مع أزرار إعادة التحميل والنسخ والحذف.</string>
     <string name="action_play">تشغيل</string>
+    <string name="action_redownload">إعادة التحميل</string>
     <string name="action_share">مشاركة</string>
     <string name="action_copy_url">نسخ الرابط</string>
     <string name="action_delete_record">حذف من السجل</string>
     <string name="action_delete_file">حذف الملف والسجل</string>
+    <string name="library_clear_all">مسح السجل</string>
+    <string name="library_clear_confirm_title">مسح سجل الروابط؟</string>
+    <string name="library_clear_confirm_body">سيتم مسح جميع الروابط المكتملة والفاشلة من السجل دون حذف الملفات من تخزين الجهاز.</string>
+    <string name="status_redownloading">تمت إعادة الرابط إلى طابور التحميل ✓</string>
     <string name="copied_to_clipboard">تم نسخ الرابط</string>
     <string name="file_unavailable">الملف لم يعد موجوداً في تخزين الجهاز</string>
 
@@ -131,6 +137,15 @@
     <string name="settings_updating_engine">جارٍ تحديث محرك التحميل…</string>
     <string name="settings_clear_cache">مسح الملفات المؤقتة</string>
     <string name="settings_cache_cleared">تم مسح %s من الملفات المؤقتة</string>
+
+    <string name="settings_app_update_section">تحديثات التطبيق</string>
+    <string name="settings_app_version">الإصدار المثبّت</string>
+    <string name="settings_check_app_update">التحقق من تحديث التطبيق</string>
+    <string name="settings_checking_update">جارٍ فحص التحديثات…</string>
+    <string name="settings_update_available">يتوفر تحديث جديد: v%s</string>
+    <string name="settings_update_now">تحديث الآن</string>
+    <string name="settings_up_to_date">أنت على أحدث إصدار (v%s)</string>
+    <string name="settings_update_check_failed">تعذر فحص التحديثات: %s</string>
 
     <string name="settings_advanced_section">إعدادات يوتيوب المتقدمة</string>
     <string name="settings_advanced_sub">ملف الكوكيز و PO Token و Visitor Data</string>

@@ -10,29 +10,48 @@ android {
     namespace = "com.mediaarchiver"
     compileSdk = 35
 
+    val ciRunNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull()
+
     defaultConfig {
         applicationId = "com.mediaarchiver"
         minSdk = 29
         targetSdk = 34
-        versionCode = 2
-        versionName = "2.0"
+        versionCode = ciRunNumber ?: 2
+        versionName = if (ciRunNumber != null) "2.0.$ciRunNumber" else "2.0"
         ndk {
             abiFilters += listOf("arm64-v8a", "x86_64")
         }
+        buildConfigField("String", "GITHUB_REPO", "\"amrovich1/MediaArchiver\"")
     }
 
     signingConfigs {
         create("debugConfig") {
-            storeFile = file("${rootDir}/debug.keystore")
-            storePassword = "android"
-            keyAlias = "androiddebugkey"
-            keyPassword = "android"
+            val ciKeystore = file("contentslayer.jks")
+            val ciPass = System.getenv("KS_PASS")
+            val studioKeystore = file("${rootDir}/debug.keystore")
+
+            if (ciKeystore.exists() && !ciPass.isNullOrEmpty()) {
+                storeFile = ciKeystore
+                storePassword = ciPass
+                keyAlias = "contentslayer"
+                keyPassword = ciPass
+            } else if (studioKeystore.exists()) {
+                storeFile = studioKeystore
+                storePassword = "android"
+                keyAlias = "androiddebugkey"
+                keyPassword = "android"
+            }
         }
     }
 
     buildTypes {
         debug {
-            signingConfig = signingConfigs.getByName("debugConfig")
+            val ciKeystore = file("contentslayer.jks")
+            val ciPass = System.getenv("KS_PASS")
+            val studioKeystore = file("${rootDir}/debug.keystore")
+            if ((ciKeystore.exists() && !ciPass.isNullOrEmpty()) || studioKeystore.exists()) {
+                signingConfig = signingConfigs.getByName("debugConfig")
+            }
         }
     }
 
@@ -47,6 +66,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     packaging {

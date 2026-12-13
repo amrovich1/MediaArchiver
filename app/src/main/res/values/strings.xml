@@ -84,17 +84,23 @@
     <!-- Library Screen -->
     <string name="library_search_hint">Search downloads…</string>
     <string name="filter_all">All</string>
+    <string name="filter_completed">Completed</string>
     <string name="filter_video">Video</string>
     <string name="filter_audio">Audio</string>
     <string name="filter_clipped">Clipped</string>
     <string name="filter_failed">Failed</string>
     <string name="library_empty_title">Your vault is empty</string>
-    <string name="library_empty_subtitle">Completed videos, audio tracks, and failed retries will appear here.</string>
+    <string name="library_empty_subtitle">Completed videos, audio tracks, and failed links will appear here with quick re-download, copy, and delete controls.</string>
     <string name="action_play">Play</string>
+    <string name="action_redownload">Re-download</string>
     <string name="action_share">Share</string>
     <string name="action_copy_url">Copy Link</string>
     <string name="action_delete_record">Remove from History</string>
     <string name="action_delete_file">Delete File &amp; History</string>
+    <string name="library_clear_all">Clear History</string>
+    <string name="library_clear_confirm_title">Clear links archive?</string>
+    <string name="library_clear_confirm_body">This removes saved and failed link entries from history without deleting files from device storage.</string>
+    <string name="status_redownloading">Added back to download queue</string>
     <string name="copied_to_clipboard">Link copied</string>
     <string name="file_unavailable">File is no longer available on device storage</string>
 
@@ -131,6 +137,15 @@
     <string name="settings_updating_engine">Updating download engine…</string>
     <string name="settings_clear_cache">Clear Temporary Files</string>
     <string name="settings_cache_cleared">Cleared %s of temporary files</string>
+
+    <string name="settings_app_update_section">App Updates</string>
+    <string name="settings_app_version">Installed version</string>
+    <string name="settings_check_app_update">Check for App Update</string>
+    <string name="settings_checking_update">Checking for updates…</string>
+    <string name="settings_update_available">Update available: v%s</string>
+    <string name="settings_update_now">Update Now</string>
+    <string name="settings_up_to_date">You are on the latest version (v%s)</string>
+    <string name="settings_update_check_failed">Update check failed: %s</string>
 
     <string name="settings_advanced_section">Advanced YouTube Access</string>
     <string name="settings_advanced_sub">Cookies, PO Token &amp; Visitor Data</string>

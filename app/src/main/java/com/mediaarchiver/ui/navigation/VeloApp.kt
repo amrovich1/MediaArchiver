@@ -135,6 +135,8 @@ fun VeloApp(
     playerViewModel: PlayerViewModel = viewModel()
 ) {
     val prefs by settingsViewModel.preferences.collectAsStateWithLifecycle()
+    val settingsUiState by settingsViewModel.uiState.collectAsStateWithLifecycle()
+    val hasAppUpdate = settingsUiState.appUpdateResult is com.mediaarchiver.engine.UpdateCheckResult.UpdateAvailable
     val captureState by captureViewModel.uiState.collectAsStateWithLifecycle()
     val playerState by playerViewModel.uiState.collectAsStateWithLifecycle()
     val runningCount by QueueRuntimeState.activeRunningCount.collectAsStateWithLifecycle()
@@ -205,7 +207,8 @@ fun VeloApp(
                                                 TabIconWithBadge(
                                                     tab = tab,
                                                     selected = selected,
-                                                    queueCount = activeQueueCount
+                                                    queueCount = activeQueueCount,
+                                                    hasAppUpdate = hasAppUpdate
                                                 )
                                             },
                                             label = { Text(str(tab.labelRes)) },
@@ -243,7 +246,8 @@ fun VeloApp(
                                             TabIconWithBadge(
                                                 tab = tab,
                                                 selected = selected,
-                                                queueCount = activeQueueCount
+                                                queueCount = activeQueueCount,
+                                                hasAppUpdate = hasAppUpdate
                                             )
                                         },
                                         label = { Text(str(tab.labelRes)) },
@@ -325,7 +329,8 @@ fun VeloApp(
 private fun TabIconWithBadge(
     tab: NavTab,
     selected: Boolean,
-    queueCount: Int
+    queueCount: Int,
+    hasAppUpdate: Boolean
 ) {
     val icon = if (selected) tab.selectedIcon else tab.unselectedIcon
     val label = str(tab.labelRes)
@@ -338,6 +343,14 @@ private fun TabIconWithBadge(
                 ) {
                     Text(queueCount.toString())
                 }
+            }
+        ) {
+            Icon(imageVector = icon, contentDescription = label)
+        }
+    } else if (tab.route is VeloRoute.Settings && hasAppUpdate) {
+        BadgedBox(
+            badge = {
+                Badge(containerColor = MaterialTheme.colorScheme.primary)
             }
         ) {
             Icon(imageVector = icon, contentDescription = label)

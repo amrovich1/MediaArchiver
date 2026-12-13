@@ -27,11 +27,14 @@ import androidx.compose.material.icons.rounded.AudioFile
 import androidx.compose.material.icons.rounded.Clear
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.DeleteSweep
+import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.VideoLibrary
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -45,6 +48,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -88,9 +92,11 @@ fun LibraryScreen(
     val clipboard = LocalClipboardManager.current
 
     var deleteTarget by remember { mutableStateOf<DownloadTaskEntity?>(null) }
+    var showClearAllDialog by remember { mutableStateOf(false) }
 
     val copiedMsg = str(R.string.copied_to_clipboard)
     val unavailableMsg = str(R.string.file_unavailable)
+    val redownloadMsg = str(R.string.status_redownloading)
 
     Box(
         modifier = modifier.fillMaxSize(),
@@ -103,10 +109,34 @@ fun LibraryScreen(
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Text(
-                text = str(R.string.nav_library),
-                style = MaterialTheme.typography.headlineSmall
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = str(R.string.nav_library),
+                    style = MaterialTheme.typography.headlineSmall
+                )
+                if (tasks.isNotEmpty()) {
+                    TextButton(
+                        onClick = { showClearAllDialog = true },
+                        modifier = Modifier.testTag("library_clear_all_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.DeleteSweep,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                            tint = MaterialTheme.colorScheme.error
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = str(R.string.library_clear_all),
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+                }
+            }
 
             OutlinedTextField(
                 value = query,
@@ -137,10 +167,11 @@ fun LibraryScreen(
             ) {
                 val filterLabels = listOf(
                     LibraryFilter.ALL to str(R.string.filter_all),
+                    LibraryFilter.COMPLETED to str(R.string.filter_completed),
+                    LibraryFilter.FAILED to str(R.string.filter_failed),
                     LibraryFilter.VIDEO to str(R.string.filter_video),
                     LibraryFilter.AUDIO to str(R.string.filter_audio),
-                    LibraryFilter.CLIPPED to str(R.string.filter_clipped),
-                    LibraryFilter.FAILED to str(R.string.filter_failed)
+                    LibraryFilter.CLIPPED to str(R.string.filter_clipped)
                 )
                 filterLabels.forEach { (item, label) ->
                     FilterChip(
@@ -223,13 +254,43 @@ fun LibraryScreen(
                                 clipboard.setText(AnnotatedString(task.url))
                                 onShowMessage(copiedMsg)
                             },
-                            onRetry = { viewModel.retryTask(task.id) },
+                            onRedownload = {
+                                viewModel.redownloadTask(task)
+                                onShowMessage(redownloadMsg)
+                            },
                             onDeleteRequest = { deleteTarget = task }
                         )
                     }
                 }
             }
         }
+    }
+
+    if (showClearAllDialog) {
+        AlertDialog(
+            onDismissRequest = { showClearAllDialog = false },
+            title = { Text(str(R.string.library_clear_confirm_title)) },
+            text = { Text(str(R.string.library_clear_confirm_body)) },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.clearAllHistory()
+                        showClearAllDialog = false
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError
+                    )
+                ) {
+                    Text(str(R.string.library_clear_all))
+                }
+            },
+            dismissButton = {
+                OutlinedButton(onClick = { showClearAllDialog = false }) {
+                    Text(str(R.string.action_cancel))
+                }
+            }
+        )
     }
 
     deleteTarget?.let { target ->
@@ -286,10 +347,13 @@ private fun LibraryTaskCard(
     onPlay: () -> Unit,
     onShare: () -> Unit,
     onCopyLink: () -> Unit,
-    onRetry: () -> Unit,
+    onRedownload: () -> Unit,
     onDeleteRequest: () -> Unit
 ) {
     val isFailed = task.status == TaskStatus.FAILED
+    val statusColor = if (isFailed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+    val statusText = if (isFailed) str(R.string.phase_failed) else str(R.string.phase_completed)
+
     Surface(
         shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surfaceContainer,
@@ -330,7 +394,7 @@ private fun LibraryTaskCard(
                         Icon(
                             imageVector = if (task.isAudioOnly) Icons.Rounded.AudioFile else Icons.Rounded.VideoLibrary,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary
+                            tint = statusColor
                         )
                     }
                 }
@@ -345,16 +409,55 @@ private fun LibraryTaskCard(
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
-                    val metaParts = buildList {
-                        add(if (task.isAudioOnly) task.targetFormat.uppercase() else "${task.maxHeight}p")
-                        if (task.fileSizeBytes > 0) add(formatBytes(task.fileSizeBytes))
-                        if (task.hasClip) add("${formatTime(task.clipStartSec)}-${formatTime(task.clipEndSec)}")
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = statusColor.copy(alpha = 0.16f)
+                        ) {
+                            Text(
+                                text = statusText,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = statusColor,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
+                        val metaParts = buildList {
+                            add(if (task.isAudioOnly) task.targetFormat.uppercase() else "${task.maxHeight}p")
+                            if (task.fileSizeBytes > 0) add(formatBytes(task.fileSizeBytes))
+                            if (task.hasClip) add("${formatTime(task.clipStartSec)}-${formatTime(task.clipEndSec)}")
+                        }
+                        Text(
+                            text = metaParts.joinToString(" • "),
+                            style = VeloNumericStyle.copy(color = MaterialTheme.colorScheme.onSurfaceVariant),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
-                    Text(
-                        text = metaParts.joinToString(" • "),
-                        style = VeloNumericStyle.copy(color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    )
                 }
+            }
+
+            // Saved Link Row
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Link,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(14.dp)
+                )
+                Text(
+                    text = task.url,
+                    style = VeloNumericStyle.copy(color = MaterialTheme.colorScheme.onSurfaceVariant),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
             }
 
             if (isFailed && task.errorMessage.isNotBlank()) {
@@ -365,13 +468,6 @@ private fun LibraryTaskCard(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
-            } else if (task.displayPath.isNotBlank()) {
-                Text(
-                    text = task.displayPath,
-                    style = VeloNumericStyle.copy(color = MaterialTheme.colorScheme.primary),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
             }
 
             Row(
@@ -379,17 +475,7 @@ private fun LibraryTaskCard(
                 horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                if (isFailed) {
-                    FilledTonalButton(
-                        onClick = onRetry,
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                        modifier = Modifier.testTag("retry_task_${task.id}")
-                    ) {
-                        Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(str(R.string.action_retry))
-                    }
-                } else {
+                if (!isFailed) {
                     FilledTonalButton(
                         onClick = onPlay,
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
@@ -399,6 +485,19 @@ private fun LibraryTaskCard(
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(str(R.string.action_play))
                     }
+                }
+
+                FilledTonalButton(
+                    onClick = onRedownload,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                    modifier = Modifier.testTag("redownload_task_${task.id}")
+                ) {
+                    Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(str(R.string.action_redownload))
+                }
+
+                if (!isFailed) {
                     IconButton(onClick = onShare, modifier = Modifier.testTag("share_task_${task.id}")) {
                         Icon(Icons.Rounded.Share, contentDescription = str(R.string.action_share))
                     }

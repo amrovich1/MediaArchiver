@@ -33,7 +33,7 @@ jobs:
         run: |
           SDKMANAGER="/usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager"
           yes | "$SDKMANAGER" --sdk_root=/usr/local/lib/android/sdk --licenses > /dev/null || true
-          yes | "$SDKMANAGER" --sdk_root=/usr/local/lib/android/sdk "platform-tools" "platforms;android-34" "build-tools;34.0.0"
+          yes | "$SDKMANAGER" --sdk_root=/usr/local/lib/android/sdk "platform-tools" "platforms;android-35" "build-tools;35.0.0"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -46,7 +46,7 @@ jobs:
           if [ ! -f signing/keystore.b64 ]; then
             keytool -genkeypair -keystore /tmp/contentslayer.jks -storetype PKCS12 \
               -alias contentslayer -keyalg RSA -keysize 2048 -validity 36500 \
-              -storepass "$KS_PASS" -dname "CN=ContentSlayer, O=Personal, C=EG"
+              -storepass "$KS_PASS" -dname "CN=Velo, O=Personal, C=EG"
             base64 -w0 /tmp/contentslayer.jks > signing/keystore.b64
             echo "NEW_KEY=1" >> "$GITHUB_ENV"
             echo "A new signing key was created."
@@ -54,15 +54,6 @@ jobs:
             echo "Existing signing key found."
           fi
           base64 -d signing/keystore.b64 > app/contentslayer.jks
-
-      - name: Download fonts (Tajawal, OFL license)
-        run: |
-          mkdir -p app/src/main/assets/fonts
-          for w in Regular Medium Bold; do
-            f="app/src/main/assets/fonts/Tajawal-$w.ttf"
-            curl -fsSL --retry 3 -o "$f" "https://raw.githubusercontent.com/google/fonts/main/ofl/tajawal/Tajawal-$w.ttf" \
-              || { echo "Font $w download failed - the app will use the system font."; rm -f "$f"; }
-          done
 
       - name: Build debug APK
         run: gradle assembleDebug --stacktrace
@@ -73,15 +64,24 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add signing/keystore.b64
-          git commit -m "Add ContentSlayer signing key"
+          git commit -m "Add signing key"
           git push
 
       - name: Rename APK
-        run: cp app/build/outputs/apk/debug/*.apk ContentSlayer.apk
+        run: cp app/build/outputs/apk/debug/*.apk Velo.apk
 
-      - name: Upload APK
+      - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ContentSlayer-APK
-          path: ContentSlayer.apk
+          name: Velo-APK
+          path: Velo.apk
           if-no-files-found: error
+
+      - name: Publish GitHub Release for In-App Updates
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v2.0.${{ github.run_number }}
+          name: Velo v2.0.${{ github.run_number }}
+          body: "Automated build #${{ github.run_number }} from main branch."
+          files: Velo.apk
+          make_latest: true

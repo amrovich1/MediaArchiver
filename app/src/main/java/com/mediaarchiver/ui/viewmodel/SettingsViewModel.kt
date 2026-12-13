@@ -9,7 +9,9 @@ import com.mediaarchiver.data.prefs.AppLanguage
 import com.mediaarchiver.data.prefs.SettingsDataStore
 import com.mediaarchiver.data.prefs.ThemeMode
 import com.mediaarchiver.data.prefs.UserPreferences
+import com.mediaarchiver.engine.AppUpdater
 import com.mediaarchiver.engine.Downloader
+import com.mediaarchiver.engine.UpdateCheckResult
 import com.mediaarchiver.engine.formatBytes
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -27,6 +29,8 @@ data class SettingsUiState(
     val visitorData: String = "",
     val isUpdatingEngine: Boolean = false,
     val engineVersionText: String = "",
+    val isCheckingAppUpdate: Boolean = false,
+    val appUpdateResult: UpdateCheckResult? = null,
     val diagnosticMessage: String? = null
 )
 
@@ -57,6 +61,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                 _uiState.update { it.copy(engineVersionText = ver) }
             }
         }
+        checkForAppUpdate(silent = true)
     }
 
     fun setLanguage(lang: AppLanguage) {
@@ -148,6 +153,20 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                     isUpdatingEngine = false,
                     diagnosticMessage = result.first,
                     engineVersionText = result.second
+                )
+            }
+        }
+    }
+
+    fun checkForAppUpdate(silent: Boolean = false) {
+        if (_uiState.value.isCheckingAppUpdate) return
+        _uiState.update { it.copy(isCheckingAppUpdate = true) }
+        viewModelScope.launch {
+            val res = withContext(Dispatchers.IO) { AppUpdater.checkForUpdate() }
+            _uiState.update {
+                it.copy(
+                    isCheckingAppUpdate = false,
+                    appUpdateResult = if (silent && res is UpdateCheckResult.Error) it.appUpdateResult else res
                 )
             }
         }

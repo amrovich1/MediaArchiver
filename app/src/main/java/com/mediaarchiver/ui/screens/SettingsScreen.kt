@@ -1,5 +1,7 @@
 package com.mediaarchiver.ui.screens
 
+import android.content.Intent
+import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -25,8 +27,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.Cookie
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.NewReleases
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Tune
@@ -49,13 +53,16 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mediaarchiver.BuildConfig
 import com.mediaarchiver.R
 import com.mediaarchiver.data.db.AudioFormat
 import com.mediaarchiver.data.prefs.AppLanguage
 import com.mediaarchiver.data.prefs.ThemeMode
+import com.mediaarchiver.engine.UpdateCheckResult
 import com.mediaarchiver.ui.theme.LocalLocalizedContext
 import com.mediaarchiver.ui.theme.VeloNumericStyle
 import com.mediaarchiver.ui.theme.str
@@ -71,6 +78,7 @@ fun SettingsScreen(
     val prefs by viewModel.preferences.collectAsStateWithLifecycle()
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val localizedContext = LocalLocalizedContext.current
+    val activityContext = LocalContext.current
 
     var advancedExpanded by rememberSaveable { mutableStateOf(false) }
 
@@ -109,7 +117,105 @@ fun SettingsScreen(
                 style = MaterialTheme.typography.headlineSmall
             )
 
-            // 1. Appearance & Language
+            // 1. App Updates (One-Tap GitHub Releases)
+            SettingsSectionCard(
+                title = str(R.string.settings_app_update_section),
+                icon = Icons.Rounded.NewReleases
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = str(R.string.settings_app_version),
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    Text(
+                        text = "v${BuildConfig.VERSION_NAME}",
+                        style = VeloNumericStyle.copy(color = MaterialTheme.colorScheme.primary)
+                    )
+                }
+
+                when (val update = uiState.appUpdateResult) {
+                    is UpdateCheckResult.UpdateAvailable -> {
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = str(R.string.settings_update_available, update.latestVersion),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                if (update.releaseNotes.isNotBlank()) {
+                                    Text(
+                                        text = update.releaseNotes,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 3
+                                    )
+                                }
+                                Button(
+                                    onClick = {
+                                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(update.downloadUrl))
+                                        activityContext.startActivity(intent)
+                                    },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("app_update_now_button")
+                                ) {
+                                    Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(str(R.string.settings_update_now))
+                                }
+                            }
+                        }
+                    }
+                    is UpdateCheckResult.UpToDate -> {
+                        Text(
+                            text = str(R.string.settings_up_to_date, update.currentVersion),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    is UpdateCheckResult.Error -> {
+                        Text(
+                            text = str(R.string.settings_update_check_failed, update.message),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+                    null -> Unit
+                }
+
+                OutlinedButton(
+                    onClick = { viewModel.checkForAppUpdate(silent = false) },
+                    enabled = !uiState.isCheckingAppUpdate,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("check_app_update_button")
+                ) {
+                    if (uiState.isCheckingAppUpdate) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2.dp
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                    }
+                    Text(
+                        if (uiState.isCheckingAppUpdate) str(R.string.settings_checking_update)
+                        else str(R.string.settings_check_app_update)
+                    )
+                }
+            }
+
+            // 2. Appearance & Language
             SettingsSectionCard(
                 title = str(R.string.settings_appearance_section),
                 icon = Icons.Rounded.Palette
@@ -163,7 +269,7 @@ fun SettingsScreen(
                 }
             }
 
-            // 2. Download Behavior
+            // 3. Download Behavior
             SettingsSectionCard(
                 title = str(R.string.settings_download_section),
                 icon = Icons.Rounded.Tune
@@ -233,7 +339,7 @@ fun SettingsScreen(
                 )
             }
 
-            // 3. Engine & Diagnostics
+            // 4. Engine & Diagnostics
             SettingsSectionCard(
                 title = str(R.string.settings_engine_section),
                 icon = Icons.Rounded.SystemUpdate
@@ -295,7 +401,7 @@ fun SettingsScreen(
                 }
             }
 
-            // 4. Collapsible Advanced YouTube Access
+            // 5. Collapsible Advanced YouTube Access
             Surface(
                 shape = RoundedCornerShape(18.dp),
                 color = MaterialTheme.colorScheme.surfaceContainer,
