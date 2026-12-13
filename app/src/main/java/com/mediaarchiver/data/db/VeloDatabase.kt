@@ -173,14 +173,28 @@ abstract class VeloDatabase : RoomDatabase() {
 
         fun getInstance(context: Context): VeloDatabase {
             return INSTANCE ?: synchronized(this) {
-                INSTANCE ?: Room.databaseBuilder(
-                    context.applicationContext,
-                    VeloDatabase::class.java,
-                    "velo_archive.db"
-                )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
-                    .build()
-                    .also { INSTANCE = it }
+                INSTANCE ?: run {
+                    try {
+                        Room.databaseBuilder(
+                            context.applicationContext,
+                            VeloDatabase::class.java,
+                            "velo_archive.db"
+                        )
+                            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                            .fallbackToDestructiveMigration()
+                            .build()
+                            .also { INSTANCE = it }
+                    } catch (e: Exception) {
+                        Room.databaseBuilder(
+                            context.applicationContext,
+                            VeloDatabase::class.java,
+                            "velo_archive.db"
+                        )
+                            .fallbackToDestructiveMigration()
+                            .build()
+                            .also { INSTANCE = it }
+                    }
+                }
             }
         }
     }

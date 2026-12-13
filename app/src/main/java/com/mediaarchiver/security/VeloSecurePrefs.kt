@@ -60,8 +60,10 @@ object VeloSecurePrefs {
                     EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
                     EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
                 )
-            } catch (_: Exception) {
-                // Safe fallback only if AndroidKeyStore is unavailable (e.g., Robolectric JVM environment)
+            } catch (e: Exception) {
+                try {
+                    appCtx.deleteSharedPreferences(PREF_FILE)
+                } catch (_: Exception) {}
                 appCtx.getSharedPreferences(PREF_FILE, Context.MODE_PRIVATE)
             }
             migrateLegacyTokensIfNeeded(appCtx, created)
