@@ -19,22 +19,18 @@ android {
         }
     }
 
-    // A fixed signing key (created once by the GitHub workflow) so that new
-    // versions can always be installed over the old one.
     signingConfigs {
-        create("contentslayer") {
-            storeFile = file("contentslayer.jks")
-            storePassword = System.getenv("KS_PASS")
-            keyAlias = "contentslayer"
-            keyPassword = System.getenv("KS_PASS")
+        create("debugConfig") {
+            storeFile = file("${rootDir}/debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
         }
     }
 
     buildTypes {
         debug {
-            if (file("contentslayer.jks").exists()) {
-                signingConfig = signingConfigs.getByName("contentslayer")
-            }
+            signingConfig = signingConfigs.getByName("debugConfig")
         }
     }
 
