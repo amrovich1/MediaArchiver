@@ -30,6 +30,12 @@
     <string name="playlist_select_all">تحديد الكل</string>
     <string name="playlist_clear_all">إلغاء التحديد</string>
     <string name="playlist_selected_count">تم تحديد %d</string>
+    <string name="playlist_mode_global">جودة عامة للكل</string>
+    <string name="playlist_mode_per_video">جودة لكل فيديو</string>
+    <string name="playlist_per_video_hint">اضغط على شارة الجودة بجانب أي فيديو لاختيار دقته أو تحويله لصوت بشكل مستقل.</string>
+    <string name="playlist_global_quality_title">الجودة العامة لقائمة التشغيل</string>
+    <string name="supported_platforms_title">منصات التواصل والمواقع المدعومة</string>
+    <string name="supported_platforms_more">+ أكثر من 1000 موقع</string>
     <string name="clip_enable">قص جزء محدد من المقطع</string>
     <string name="clip_from">من (د:ث)</string>
     <string name="clip_to">إلى (د:ث)</string>
@@ -63,6 +69,10 @@
     <string name="queue_empty_subtitle">الصق رابطاً أو شاركه من أي تطبيق لبدء التحميل في الخلفية.</string>
     <string name="queue_pause_all">إيقاف الكل</string>
     <string name="queue_resume_all">استئناف الكل</string>
+    <string name="queue_delete_all">حذف الكل</string>
+    <string name="queue_delete_all_title">حذف جميع التحميلات؟</string>
+    <string name="queue_delete_all_body">سيتم إلغاء وحذف جميع المهام (%d) الجارية والمتوقفة وفي قائمة الانتظار مع ملفاتها المؤقتة نهائياً.</string>
+    <string name="queue_delete_all_confirm">نعم، احذف الكل</string>
     <string name="queue_clear_finished">مسح المكتمل</string>
     <string name="queue_wifi_waiting">بانتظار شبكة Wi-Fi</string>
     <string name="action_pause">إيقاف</string>
@@ -82,13 +92,37 @@
     <string name="phase_cancelled">ملغى</string>
 
     <!-- Library Screen -->
-    <string name="library_search_hint">ابحث في المحفوظات…</string>
+    <string name="library_search_hint">ابحث باسم الفيديو أو القائمة أو المنصة…</string>
+    <string name="library_filters_button">الفلاتر</string>
+    <string name="library_filters_title">خيارات البحث والفلاتر</string>
+    <string name="filter_reset_all">إعادة ضبط</string>
+    <string name="filter_section_type">النوع والحالة</string>
     <string name="filter_all">الكل</string>
     <string name="filter_completed">مكتمل</string>
     <string name="filter_video">فيديو</string>
     <string name="filter_audio">صوت</string>
     <string name="filter_clipped">مقصوص</string>
     <string name="filter_failed">فاشل</string>
+    <string name="filter_playlists_only">قوائم التشغيل فقط</string>
+    <string name="filter_section_platform">المنصة المصدر</string>
+    <string name="filter_platform_all">كل المنصات</string>
+    <string name="filter_section_date">البحث بالتاريخ</string>
+    <string name="filter_date_any">أي وقت</string>
+    <string name="filter_date_24h">آخر 24 ساعة</string>
+    <string name="filter_date_7d">آخر 7 أيام</string>
+    <string name="filter_date_30d">آخر 30 يوماً</string>
+    <string name="filter_date_1y">آخر سنة</string>
+    <string name="filter_date_custom">مدى مخصص</string>
+    <string name="filter_date_last_n">آخر</string>
+    <string name="date_unit_days">أيام</string>
+    <string name="date_unit_months">شهور</string>
+    <string name="date_unit_years">سنوات</string>
+    <string name="filter_section_sort">ترتيب العرض</string>
+    <string name="sort_newest">الأحدث</string>
+    <string name="sort_oldest">الأقدم</string>
+    <string name="sort_largest">الأكبر حجماً</string>
+    <string name="sort_title">الاسم (أ-ي)</string>
+    <string name="action_apply_filters">عرض النتائج</string>
     <string name="library_empty_title">سجل الروابط والمكتبة فارغ</string>
     <string name="library_empty_subtitle">ستظهر هنا جميع الروابط المكتملة والفاشلة مع أزرار إعادة التحميل والنسخ والحذف.</string>
     <string name="action_play">تشغيل</string>
@@ -123,8 +157,11 @@
 
     <string name="settings_download_section">سلوك التحميل</string>
     <string name="settings_concurrent">الحد الأقصى للتحميلات المتزامنة</string>
+    <string name="settings_default_mode">وضع التحميل الافتراضي</string>
     <string name="settings_default_quality">الجودة الافتراضية القصوى</string>
     <string name="settings_default_audio">صيغة الصوت الافتراضية</string>
+    <string name="settings_remember_choices">حفظ اختيارات الالتقاط تلقائياً</string>
+    <string name="settings_remember_choices_sub">تُحفظ آخر جودة وصيغة ونوع (فيديو/صوت) وترجمة تلقائياً بمجرد تعديلها</string>
     <string name="settings_wifi_only">التحميل عبر Wi-Fi فقط</string>
     <string name="settings_wifi_only_sub">إيقاف الطابور تلقائياً عند استخدام بيانات الهاتف</string>
     <string name="settings_confirm_size">تأكيد الحجم قبل التحميل</string>

@@ -60,6 +60,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mediaarchiver.BuildConfig
 import com.mediaarchiver.R
 import com.mediaarchiver.data.db.AudioFormat
+import com.mediaarchiver.data.db.MediaType
 import com.mediaarchiver.data.prefs.AppLanguage
 import com.mediaarchiver.data.prefs.ThemeMode
 import com.mediaarchiver.engine.UpdateCheckResult
@@ -290,6 +291,25 @@ fun SettingsScreen(
                 }
 
                 Text(
+                    text = str(R.string.settings_default_mode),
+                    style = MaterialTheme.typography.titleSmall
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(
+                        selected = prefs.defaultMediaType == MediaType.VIDEO,
+                        onClick = { viewModel.setDefaultMediaType(MediaType.VIDEO) },
+                        label = { Text(str(R.string.mode_video)) },
+                        modifier = Modifier.testTag("default_mode_video")
+                    )
+                    FilterChip(
+                        selected = prefs.defaultMediaType == MediaType.AUDIO,
+                        onClick = { viewModel.setDefaultMediaType(MediaType.AUDIO) },
+                        label = { Text(str(R.string.mode_audio)) },
+                        modifier = Modifier.testTag("default_mode_audio")
+                    )
+                }
+
+                Text(
                     text = str(R.string.settings_default_quality),
                     style = MaterialTheme.typography.titleSmall
                 )
@@ -297,7 +317,7 @@ fun SettingsScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    listOf(480, 720, 1080, 1440).forEach { h ->
+                    listOf(360, 480, 720, 1080, 1440, 2160).forEach { h ->
                         FilterChip(
                             selected = prefs.defaultMaxHeight == h,
                             onClick = { viewModel.setDefaultQuality(h) },
@@ -321,6 +341,14 @@ fun SettingsScreen(
                 }
 
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+
+                SettingsSwitchRow(
+                    title = str(R.string.settings_remember_choices),
+                    subtitle = str(R.string.settings_remember_choices_sub),
+                    checked = prefs.rememberCaptureChoices,
+                    onCheckedChange = viewModel::setRememberCaptureChoices,
+                    testTag = "switch_remember_choices"
+                )
 
                 SettingsSwitchRow(
                     title = str(R.string.settings_wifi_only),

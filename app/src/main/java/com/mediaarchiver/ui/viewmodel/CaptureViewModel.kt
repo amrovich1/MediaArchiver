@@ -14,6 +14,7 @@ import com.mediaarchiver.engine.DownloadCancelledException
 import com.mediaarchiver.engine.Downloader
 import com.mediaarchiver.engine.MediaInfo
 import com.mediaarchiver.engine.cleanUrl
+import com.mediaarchiver.engine.detectPlatform
 import com.mediaarchiver.engine.formatTime
 import com.mediaarchiver.engine.isPlausibleUrl
 import com.mediaarchiver.engine.parseClockText
@@ -68,6 +69,8 @@ data class CaptureUiState(
     val selectedHeight: Int = 720,
     val selectedSubtitleLang: String? = null,
     val selectedPlaylistIds: Set<String> = emptySet(),
+    val playlistPerVideoMode: Boolean = false,
+    val playlistItemQualities: Map<String, Int> = emptyMap(),
     val clipEnabled: Boolean = false,
     val fromText: String = "",
     val toText: String = "",
@@ -99,8 +102,10 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
                 _uiState.update { state ->
                     if (state.inspect is InspectUi.Idle) {
                         state.copy(
+                            audioOnly = prefs.defaultMediaType == MediaType.AUDIO,
                             selectedHeight = prefs.defaultMaxHeight,
-                            audioFormat = prefs.defaultAudioFormat
+                            audioFormat = prefs.defaultAudioFormat,
+                            selectedSubtitleLang = if (prefs.rememberCaptureChoices) prefs.preferredSubtitleLang else null
                         )
                     } else state
                 }
@@ -159,6 +164,7 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
         inspectJob?.cancel()
         Downloader.cancelInspect()
         lastInspectedUrl = null
+        val prefs = preferences.value
         _uiState.update {
             it.copy(
                 urlInput = "",
@@ -167,7 +173,9 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
                 fromText = "",
                 toText = "",
                 selectedPlaylistIds = emptySet(),
-                selectedSubtitleLang = null,
+                playlistPerVideoMode = false,
+                playlistItemQualities = emptyMap(),
+                selectedSubtitleLang = if (prefs.rememberCaptureChoices) prefs.preferredSubtitleLang else null,
                 feedbackKey = null
             )
         }
@@ -175,18 +183,51 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
 
     fun setAudioOnly(audioOnly: Boolean) {
         _uiState.update { it.copy(audioOnly = audioOnly) }
+        if (preferences.value.rememberCaptureChoices) {
+            viewModelScope.launch {
+                settingsStore.setDefaultMediaType(if (audioOnly) MediaType.AUDIO else MediaType.VIDEO)
+            }
+        }
     }
 
     fun setAudioFormat(format: AudioFormat) {
         _uiState.update { it.copy(audioFormat = format) }
+        if (preferences.value.rememberCaptureChoices) {
+            viewModelScope.launch {
+                settingsStore.setDefaultAudioFormat(format)
+            }
+        }
     }
 
     fun setSelectedHeight(height: Int) {
         _uiState.update { it.copy(selectedHeight = height) }
+        if (preferences.value.rememberCaptureChoices) {
+            viewModelScope.launch {
+                settingsStore.setDefaultMaxHeight(height)
+            }
+        }
     }
 
     fun setSelectedSubtitle(langCode: String?) {
         _uiState.update { it.copy(selectedSubtitleLang = langCode) }
+        if (preferences.value.rememberCaptureChoices) {
+            viewModelScope.launch {
+                settingsStore.setPreferredSubtitleLang(langCode)
+            }
+        }
+    }
+
+    fun setPlaylistPerVideoMode(perVideo: Boolean) {
+        _uiState.update { it.copy(playlistPerVideoMode = perVideo) }
+    }
+
+    fun setPlaylistItemQuality(entryId: String, heightOrZero: Int) {
+        _uiState.update { state ->
+            state.copy(
+                playlistPerVideoMode = true,
+                playlistItemQualities = state.playlistItemQualities + (entryId to heightOrZero)
+            )
+        }
     }
 
     fun togglePlaylistItem(id: String) {
@@ -376,21 +417,32 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
         val mediaType = if (state.audioOnly) MediaType.AUDIO else MediaType.VIDEO
         val formatStr = if (state.audioOnly) state.audioFormat.ext else "mp4"
         val maxH = if (state.audioOnly) 0 else state.selectedHeight
+        val detectedPlatform = info?.platform ?: detectPlatform(targetUrl)
 
         if (info != null && info.isPlaylist && info.playlistEntries.isNotEmpty()) {
             val chosen = info.playlistEntries.filter { it.id in state.selectedPlaylistIds }
             val list = chosen.ifEmpty { info.playlistEntries }
             return list.mapIndexed { idx, entry ->
+                val itemOverride = if (state.playlistPerVideoMode) {
+                    state.playlistItemQualities[entry.id] ?: if (state.audioOnly) 0 else state.selectedHeight
+                } else null
+                val itemAudio = if (itemOverride != null) itemOverride <= 0 else state.audioOnly
+                val itemMediaType = if (itemAudio) MediaType.AUDIO else MediaType.VIDEO
+                val itemFormat = if (itemAudio) state.audioFormat.ext else "mp4"
+                val itemMaxH = if (itemAudio) 0 else (itemOverride ?: state.selectedHeight)
+
                 DownloadTaskEntity(
                     url = entry.url,
                     title = entry.title,
                     channelName = info.uploader,
+                    playlistTitle = info.title,
+                    platform = info.platform,
                     thumbnailUrl = entry.thumbnailUrl.ifBlank { info.thumbnailUrl },
                     durationSec = entry.durationSec,
-                    mediaType = mediaType,
-                    targetFormat = formatStr,
-                    maxHeight = maxH,
-                    subtitleLang = if (state.audioOnly) null else state.selectedSubtitleLang,
+                    mediaType = itemMediaType,
+                    targetFormat = itemFormat,
+                    maxHeight = itemMaxH,
+                    subtitleLang = if (itemAudio) null else state.selectedSubtitleLang,
                     preferredClient = info.bestClient,
                     preferredCookies = info.bestUsedCookies,
                     hasPreferred = true,
@@ -407,6 +459,7 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
                 url = targetUrl,
                 title = info?.title ?: targetUrl,
                 channelName = info?.uploader ?: "",
+                platform = detectedPlatform,
                 thumbnailUrl = info?.thumbnailUrl ?: "",
                 durationSec = info?.durationSec ?: 0,
                 mediaType = mediaType,
@@ -452,15 +505,24 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
             val found = result.getOrNull()
             if (found != null) {
                 lastInspectedUrl = link
-                val preferredCap = preferences.value.defaultMaxHeight
-                val defaultHeight = found.qualities.firstOrNull { it.height <= preferredCap }?.height
+                val prefs = preferences.value
+                val preferredCap = prefs.defaultMaxHeight
+                val defaultHeight = found.qualities.firstOrNull { it.height == preferredCap }?.height
+                    ?: found.qualities.firstOrNull { it.height <= preferredCap }?.height
                     ?: found.qualities.lastOrNull()?.height
                     ?: preferredCap
+                val matchedSub = if (prefs.rememberCaptureChoices) {
+                    prefs.preferredSubtitleLang?.takeIf { lang ->
+                        found.subtitles.any { it.langCode.equals(lang, ignoreCase = true) }
+                    }
+                } else null
                 _uiState.update {
                     it.copy(
                         inspect = InspectUi.Ready(found),
                         selectedHeight = defaultHeight,
-                        selectedSubtitleLang = null,
+                        selectedSubtitleLang = matchedSub,
+                        playlistPerVideoMode = false,
+                        playlistItemQualities = emptyMap(),
                         selectedPlaylistIds = if (found.isPlaylist) {
                             found.playlistEntries.map { e -> e.id }.toSet()
                         } else emptySet(),

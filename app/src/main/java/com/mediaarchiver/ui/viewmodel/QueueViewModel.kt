@@ -28,6 +28,9 @@ class QueueViewModel(application: Application) : AndroidViewModel(application) {
     private val _taskPendingCancel = MutableStateFlow<DownloadTaskEntity?>(null)
     val taskPendingCancel: StateFlow<DownloadTaskEntity?> = _taskPendingCancel.asStateFlow()
 
+    private val _showClearAllConfirm = MutableStateFlow(false)
+    val showClearAllConfirm: StateFlow<Boolean> = _showClearAllConfirm.asStateFlow()
+
     fun pauseTask(taskId: Long) = repository.pauseTask(taskId)
 
     fun resumeTask(taskId: Long) = repository.resumeTask(taskId)
@@ -54,5 +57,18 @@ class QueueViewModel(application: Application) : AndroidViewModel(application) {
         val target = _taskPendingCancel.value ?: return
         _taskPendingCancel.value = null
         repository.cancelTask(target.id)
+    }
+
+    fun requestCancelAll() {
+        _showClearAllConfirm.value = true
+    }
+
+    fun dismissCancelAll() {
+        _showClearAllConfirm.value = false
+    }
+
+    fun confirmCancelAll() {
+        _showClearAllConfirm.value = false
+        repository.cancelAllActive()
     }
 }

@@ -106,6 +106,7 @@ class DownloadService : Service() {
             }
             ACTION_PAUSE_ALL -> scope.launch { handlePauseAll() }
             ACTION_RESUME_ALL -> scope.launch { handleResumeAll() }
+            ACTION_CANCEL_ALL -> scope.launch { handleCancelAll() }
             else -> scope.launch { dispatchNextTasks() }
         }
         return START_NOT_STICKY
@@ -324,6 +325,20 @@ class DownloadService : Service() {
             }
         }
         dispatchNextTasks()
+    }
+
+    private suspend fun handleCancelAll() {
+        val activeQueue = dao.getAllActiveQueueTasks()
+        sessions.values.forEach { it.cancel() }
+        sessions.clear()
+        for (task in activeQueue) {
+            Downloader.taskDir(applicationContext, task.id).deleteRecursively()
+        }
+        dao.deleteAllActiveQueue()
+        QueueRuntimeState.waitingForWifi.value = false
+        QueueRuntimeState.activeRunningCount.value = 0
+        releaseWakeLock()
+        stopForegroundAndSelf()
     }
 
     private suspend fun updateActiveStateAndNotification() {
@@ -557,6 +572,7 @@ class DownloadService : Service() {
         const val ACTION_CANCEL_TASK = "com.mediaarchiver.CANCEL_TASK"
         const val ACTION_PAUSE_ALL = "com.mediaarchiver.PAUSE_ALL"
         const val ACTION_RESUME_ALL = "com.mediaarchiver.RESUME_ALL"
+        const val ACTION_CANCEL_ALL = "com.mediaarchiver.CANCEL_ALL"
 
         private const val EXTRA_TASK_ID = "task_id"
         private const val CHANNEL_PROGRESS = "velo_download_progress"
@@ -590,6 +606,11 @@ class DownloadService : Service() {
 
         fun resumeAll(ctx: Context) {
             val intent = Intent(ctx, DownloadService::class.java).setAction(ACTION_RESUME_ALL)
+            runCatching { ContextCompat.startForegroundService(ctx, intent) }
+        }
+
+        fun cancelAll(ctx: Context) {
+            val intent = Intent(ctx, DownloadService::class.java).setAction(ACTION_CANCEL_ALL)
             runCatching { ContextCompat.startForegroundService(ctx, intent) }
         }
 

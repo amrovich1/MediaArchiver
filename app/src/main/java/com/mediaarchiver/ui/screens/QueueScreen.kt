@@ -5,12 +5,13 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -22,18 +23,19 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.AudioFile
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.VideoFile
 import androidx.compose.material.icons.rounded.WifiOff
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -54,13 +56,15 @@ import coil.compose.AsyncImage
 import com.mediaarchiver.R
 import com.mediaarchiver.data.db.DownloadTaskEntity
 import com.mediaarchiver.data.db.TaskStatus
+import com.mediaarchiver.engine.detectPlatform
 import com.mediaarchiver.engine.formatBytes
 import com.mediaarchiver.engine.formatTime
+import com.mediaarchiver.ui.components.VeloNeonProgressBar
 import com.mediaarchiver.ui.theme.VeloNumericStyle
 import com.mediaarchiver.ui.theme.str
 import com.mediaarchiver.ui.viewmodel.QueueViewModel
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun QueueScreen(
     viewModel: QueueViewModel,
@@ -69,6 +73,7 @@ fun QueueScreen(
     val tasks by viewModel.queueTasks.collectAsStateWithLifecycle()
     val waitingForWifi by viewModel.waitingForWifi.collectAsStateWithLifecycle()
     val pendingCancel by viewModel.taskPendingCancel.collectAsStateWithLifecycle()
+    val showClearAllConfirm by viewModel.showClearAllConfirm.collectAsStateWithLifecycle()
 
     Box(
         modifier = modifier.fillMaxSize(),
@@ -81,17 +86,40 @@ fun QueueScreen(
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Row(
+            Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text(
-                    text = str(R.string.nav_queue),
-                    style = MaterialTheme.typography.headlineSmall
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = str(R.string.nav_queue),
+                        style = MaterialTheme.typography.headlineSmall
+                    )
+                    if (tasks.isNotEmpty()) {
+                        OutlinedButton(
+                            onClick = viewModel::requestCancelAll,
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                contentColor = MaterialTheme.colorScheme.error
+                            ),
+                            modifier = Modifier.testTag("queue_clear_all_button")
+                        ) {
+                            Icon(Icons.Rounded.DeleteSweep, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(str(R.string.queue_delete_all), style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
+                }
                 if (tasks.isNotEmpty()) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
                         FilledTonalButton(
                             onClick = viewModel::pauseAll,
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
@@ -195,6 +223,31 @@ fun QueueScreen(
                 }
             }
         }
+    }
+
+    if (showClearAllConfirm) {
+        AlertDialog(
+            onDismissRequest = viewModel::dismissCancelAll,
+            title = { Text(str(R.string.queue_delete_all_title)) },
+            text = { Text(str(R.string.queue_delete_all_body, tasks.size)) },
+            confirmButton = {
+                Button(
+                    onClick = viewModel::confirmCancelAll,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError
+                    ),
+                    modifier = Modifier.testTag("confirm_cancel_all_button")
+                ) {
+                    Text(str(R.string.queue_delete_all_confirm))
+                }
+            },
+            dismissButton = {
+                OutlinedButton(onClick = viewModel::dismissCancelAll) {
+                    Text(str(R.string.action_cancel))
+                }
+            }
+        )
     }
 
     pendingCancel?.let { target ->
@@ -340,6 +393,18 @@ private fun QueueTaskCard(
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                             )
                         }
+                        val platformName = task.platform.ifBlank { detectPlatform(task.url) }
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.14f)
+                        ) {
+                            Text(
+                                text = platformName,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.secondary,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
                         val formatBadge = if (task.isAudioOnly) {
                             task.targetFormat.uppercase()
                         } else if (task.maxHeight > 0) {
@@ -352,28 +417,29 @@ private fun QueueTaskCard(
                             style = VeloNumericStyle.copy(color = MaterialTheme.colorScheme.onSurfaceVariant)
                         )
                     }
+                    if (task.isFromPlaylist) {
+                        Text(
+                            text = task.playlistTitle,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
 
             if (task.status == TaskStatus.DOWNLOADING || task.status == TaskStatus.PAUSED) {
-                if (task.progress > 0f || task.status == TaskStatus.PAUSED) {
-                    LinearProgressIndicator(
-                        progress = { task.progress.coerceIn(0f, 1f) },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(6.dp)
-                            .clip(RoundedCornerShape(3.dp)),
-                        color = badgeColor
-                    )
+                val progressValue = if (task.progress > 0f || task.status == TaskStatus.PAUSED) {
+                    task.progress.coerceIn(0f, 1f)
                 } else {
-                    LinearProgressIndicator(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(6.dp)
-                            .clip(RoundedCornerShape(3.dp)),
-                        color = badgeColor
-                    )
+                    null
                 }
+                VeloNeonProgressBar(
+                    progress = progressValue,
+                    accentColor = badgeColor,
+                    secondaryAccent = MaterialTheme.colorScheme.secondary
+                )
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),

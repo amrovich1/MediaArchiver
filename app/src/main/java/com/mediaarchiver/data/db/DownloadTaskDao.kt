@@ -33,6 +33,9 @@ interface DownloadTaskDao {
     @Query("SELECT * FROM download_tasks WHERE status = 'PAUSED'")
     suspend fun getPausedTasks(): List<DownloadTaskEntity>
 
+    @Query("SELECT * FROM download_tasks WHERE status IN ('QUEUED', 'DOWNLOADING', 'PAUSED')")
+    suspend fun getAllActiveQueueTasks(): List<DownloadTaskEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(task: DownloadTaskEntity): Long
 
@@ -81,6 +84,9 @@ interface DownloadTaskDao {
 
     @Query("DELETE FROM download_tasks WHERE id = :id")
     suspend fun deleteById(id: Long)
+
+    @Query("DELETE FROM download_tasks WHERE status IN ('QUEUED', 'DOWNLOADING', 'PAUSED')")
+    suspend fun deleteAllActiveQueue()
 
     @Query("DELETE FROM download_tasks WHERE status IN ('COMPLETED', 'FAILED', 'CANCELLED')")
     suspend fun clearFinishedHistory()

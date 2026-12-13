@@ -9,11 +9,14 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -21,7 +24,10 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AudioFile
 import androidx.compose.material.icons.rounded.Clear
@@ -30,9 +36,11 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.PlaylistPlay
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -40,6 +48,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -62,6 +71,8 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -70,14 +81,21 @@ import coil.compose.AsyncImage
 import com.mediaarchiver.R
 import com.mediaarchiver.data.db.DownloadTaskEntity
 import com.mediaarchiver.data.db.TaskStatus
+import com.mediaarchiver.engine.detectPlatform
 import com.mediaarchiver.engine.formatBytes
 import com.mediaarchiver.engine.formatTime
 import com.mediaarchiver.ui.theme.VeloNumericStyle
 import com.mediaarchiver.ui.theme.str
+import com.mediaarchiver.ui.viewmodel.DateFilterPreset
+import com.mediaarchiver.ui.viewmodel.DateUnit
 import com.mediaarchiver.ui.viewmodel.LibraryFilter
+import com.mediaarchiver.ui.viewmodel.LibraryFilterState
+import com.mediaarchiver.ui.viewmodel.LibrarySort
 import com.mediaarchiver.ui.viewmodel.LibraryViewModel
+import java.text.DateFormat
+import java.util.Date
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun LibraryScreen(
     viewModel: LibraryViewModel,
@@ -87,12 +105,14 @@ fun LibraryScreen(
 ) {
     val tasks by viewModel.filteredTasks.collectAsStateWithLifecycle()
     val query by viewModel.searchQuery.collectAsStateWithLifecycle()
-    val filter by viewModel.filter.collectAsStateWithLifecycle()
+    val filterState by viewModel.filterState.collectAsStateWithLifecycle()
+    val availablePlatforms by viewModel.availablePlatforms.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
 
     var deleteTarget by remember { mutableStateOf<DownloadTaskEntity?>(null) }
     var showClearAllDialog by remember { mutableStateOf(false) }
+    var showFiltersSheet by remember { mutableStateOf(false) }
 
     val copiedMsg = str(R.string.copied_to_clipboard)
     val unavailableMsg = str(R.string.file_unavailable)
@@ -138,32 +158,92 @@ fun LibraryScreen(
                 }
             }
 
-            OutlinedTextField(
-                value = query,
-                onValueChange = viewModel::onSearchQueryChange,
-                placeholder = { Text(str(R.string.library_search_hint)) },
-                singleLine = true,
-                leadingIcon = {
-                    Icon(Icons.Rounded.Search, contentDescription = null)
-                },
-                trailingIcon = {
-                    if (query.isNotEmpty()) {
-                        IconButton(onClick = { viewModel.onSearchQueryChange("") }) {
-                            Icon(Icons.Rounded.Clear, contentDescription = str(R.string.action_clear))
+            // Search bar + Calm-Neon Filters button
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = viewModel::onSearchQueryChange,
+                    placeholder = { Text(str(R.string.library_search_hint)) },
+                    singleLine = true,
+                    leadingIcon = {
+                        Icon(Icons.Rounded.Search, contentDescription = null)
+                    },
+                    trailingIcon = {
+                        if (query.isNotEmpty()) {
+                            IconButton(onClick = { viewModel.onSearchQueryChange("") }) {
+                                Icon(Icons.Rounded.Clear, contentDescription = str(R.string.action_clear))
+                            }
+                        }
+                    },
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("library_search_field")
+                )
+
+                val hasActiveFilters = filterState.activeFilterCount > 0
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = if (hasActiveFilters) {
+                        MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainerHigh
+                    },
+                    modifier = Modifier
+                        .heightIn(min = 54.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .border(
+                            1.dp,
+                            if (hasActiveFilters) MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
+                            else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+                            RoundedCornerShape(14.dp)
+                        )
+                        .clickable { showFiltersSheet = true }
+                        .testTag("library_open_filters_button")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Tune,
+                            contentDescription = str(R.string.library_filters_button),
+                            tint = if (hasActiveFilters) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        if (hasActiveFilters) {
+                            Box(
+                                modifier = Modifier
+                                    .size(20.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.primary),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = filterState.activeFilterCount.toString(),
+                                    style = VeloNumericStyle.copy(
+                                        color = MaterialTheme.colorScheme.onPrimary,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                )
+                            }
                         }
                     }
-                },
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("library_search_field")
-            )
+                }
+            }
 
+            // Quick Filter Chips Row (existing filters preserved + Reset pill when advanced active)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 val filterLabels = listOf(
                     LibraryFilter.ALL to str(R.string.filter_all),
@@ -175,11 +255,19 @@ fun LibraryScreen(
                 )
                 filterLabels.forEach { (item, label) ->
                     FilterChip(
-                        selected = filter == item,
+                        selected = filterState.statusFilter == item,
                         onClick = { viewModel.onFilterChange(item) },
                         label = { Text(label) },
                         modifier = Modifier.testTag("library_filter_${item.name.lowercase()}")
                     )
+                }
+                if (filterState.activeFilterCount > 0) {
+                    TextButton(
+                        onClick = viewModel::resetFilters,
+                        modifier = Modifier.testTag("library_reset_filters_quick")
+                    ) {
+                        Text(str(R.string.filter_reset_all))
+                    }
                 }
             }
 
@@ -266,6 +354,22 @@ fun LibraryScreen(
         }
     }
 
+    if (showFiltersSheet) {
+        LibraryFiltersBottomSheet(
+            filterState = filterState,
+            availablePlatforms = availablePlatforms,
+            onDismiss = { showFiltersSheet = false },
+            onStatusChange = viewModel::onFilterChange,
+            onPlaylistOnlyChange = viewModel::onPlaylistOnlyChange,
+            onPlatformChange = viewModel::onPlatformFilterChange,
+            onDatePresetChange = viewModel::onDatePresetChange,
+            onCustomDateAmountChange = viewModel::onCustomDateAmountChange,
+            onCustomDateUnitChange = viewModel::onCustomDateUnitChange,
+            onSortChange = viewModel::onSortChange,
+            onReset = viewModel::resetFilters
+        )
+    }
+
     if (showClearAllDialog) {
         AlertDialog(
             onDismissRequest = { showClearAllDialog = false },
@@ -341,6 +445,224 @@ fun LibraryScreen(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+private fun LibraryFiltersBottomSheet(
+    filterState: LibraryFilterState,
+    availablePlatforms: List<String>,
+    onDismiss: () -> Unit,
+    onStatusChange: (LibraryFilter) -> Unit,
+    onPlaylistOnlyChange: (Boolean) -> Unit,
+    onPlatformChange: (String?) -> Unit,
+    onDatePresetChange: (DateFilterPreset) -> Unit,
+    onCustomDateAmountChange: (Int) -> Unit,
+    onCustomDateUnitChange: (DateUnit) -> Unit,
+    onSortChange: (LibrarySort) -> Unit,
+    onReset: () -> Unit
+) {
+    var customAmountText by remember(filterState.customDateAmount) {
+        mutableStateOf(filterState.customDateAmount.toString())
+    }
+
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = str(R.string.library_filters_title),
+                    style = MaterialTheme.typography.titleLarge
+                )
+                TextButton(
+                    onClick = onReset,
+                    modifier = Modifier.testTag("sheet_reset_filters")
+                ) {
+                    Text(str(R.string.filter_reset_all))
+                }
+            }
+
+            // 1. Status & Type
+            Text(
+                text = str(R.string.filter_section_type),
+                style = MaterialTheme.typography.titleSmall
+            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                val statusItems = listOf(
+                    LibraryFilter.ALL to str(R.string.filter_all),
+                    LibraryFilter.COMPLETED to str(R.string.filter_completed),
+                    LibraryFilter.FAILED to str(R.string.filter_failed),
+                    LibraryFilter.VIDEO to str(R.string.filter_video),
+                    LibraryFilter.AUDIO to str(R.string.filter_audio),
+                    LibraryFilter.CLIPPED to str(R.string.filter_clipped)
+                )
+                statusItems.forEach { (item, label) ->
+                    FilterChip(
+                        selected = filterState.statusFilter == item,
+                        onClick = { onStatusChange(item) },
+                        label = { Text(label) }
+                    )
+                }
+                FilterChip(
+                    selected = filterState.playlistOnly,
+                    onClick = { onPlaylistOnlyChange(!filterState.playlistOnly) },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Rounded.PlaylistPlay,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    },
+                    label = { Text(str(R.string.filter_playlists_only)) },
+                    modifier = Modifier.testTag("filter_playlists_only")
+                )
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+
+            // 2. Source Platform
+            Text(
+                text = str(R.string.filter_section_platform),
+                style = MaterialTheme.typography.titleSmall
+            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                FilterChip(
+                    selected = filterState.selectedPlatform == null,
+                    onClick = { onPlatformChange(null) },
+                    label = { Text(str(R.string.filter_platform_all)) },
+                    modifier = Modifier.testTag("filter_platform_all")
+                )
+                availablePlatforms.forEach { platform ->
+                    FilterChip(
+                        selected = filterState.selectedPlatform.equals(platform, ignoreCase = true),
+                        onClick = { onPlatformChange(platform) },
+                        label = { Text(platform, style = VeloNumericStyle) },
+                        modifier = Modifier.testTag("filter_platform_$platform")
+                    )
+                }
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+
+            // 3. Date Range (Days / Months / Years)
+            Text(
+                text = str(R.string.filter_section_date),
+                style = MaterialTheme.typography.titleSmall
+            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                val dateItems = listOf(
+                    DateFilterPreset.ALL to str(R.string.filter_date_any),
+                    DateFilterPreset.LAST_24H to str(R.string.filter_date_24h),
+                    DateFilterPreset.LAST_7D to str(R.string.filter_date_7d),
+                    DateFilterPreset.LAST_30D to str(R.string.filter_date_30d),
+                    DateFilterPreset.LAST_YEAR to str(R.string.filter_date_1y),
+                    DateFilterPreset.CUSTOM to str(R.string.filter_date_custom)
+                )
+                dateItems.forEach { (preset, label) ->
+                    FilterChip(
+                        selected = filterState.datePreset == preset,
+                        onClick = { onDatePresetChange(preset) },
+                        label = { Text(label) },
+                        modifier = Modifier.testTag("filter_date_${preset.name.lowercase()}")
+                    )
+                }
+            }
+
+            if (filterState.datePreset == DateFilterPreset.CUSTOM) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedTextField(
+                        value = customAmountText,
+                        onValueChange = { raw ->
+                            val digits = raw.filter { it.isDigit() }.take(4)
+                            customAmountText = digits
+                            val parsed = digits.toIntOrNull()
+                            if (parsed != null && parsed > 0) {
+                                onCustomDateAmountChange(parsed)
+                            }
+                        },
+                        label = { Text(str(R.string.filter_date_last_n)) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier
+                            .width(96.dp)
+                            .testTag("filter_custom_date_amount")
+                    )
+                    val unitItems = listOf(
+                        DateUnit.DAYS to str(R.string.date_unit_days),
+                        DateUnit.MONTHS to str(R.string.date_unit_months),
+                        DateUnit.YEARS to str(R.string.date_unit_years)
+                    )
+                    unitItems.forEach { (unit, label) ->
+                        FilterChip(
+                            selected = filterState.customDateUnit == unit,
+                            onClick = { onCustomDateUnitChange(unit) },
+                            label = { Text(label) },
+                            modifier = Modifier.testTag("filter_date_unit_${unit.name.lowercase()}")
+                        )
+                    }
+                }
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+
+            // 4. Sort Order
+            Text(
+                text = str(R.string.filter_section_sort),
+                style = MaterialTheme.typography.titleSmall
+            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                val sortItems = listOf(
+                    LibrarySort.NEWEST to str(R.string.sort_newest),
+                    LibrarySort.OLDEST to str(R.string.sort_oldest),
+                    LibrarySort.LARGEST to str(R.string.sort_largest),
+                    LibrarySort.TITLE to str(R.string.sort_title)
+                )
+                sortItems.forEach { (sort, label) ->
+                    FilterChip(
+                        selected = filterState.sort == sort,
+                        onClick = { onSortChange(sort) },
+                        label = { Text(label) },
+                        modifier = Modifier.testTag("filter_sort_${sort.name.lowercase()}")
+                    )
+                }
+            }
+
+            Button(
+                onClick = onDismiss,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 4.dp, bottom = 20.dp)
+                    .testTag("filters_sheet_apply_button")
+            ) {
+                Text(str(R.string.action_apply_filters))
+            }
+        }
+    }
+}
+
 @Composable
 private fun LibraryTaskCard(
     task: DownloadTaskEntity,
@@ -353,6 +675,11 @@ private fun LibraryTaskCard(
     val isFailed = task.status == TaskStatus.FAILED
     val statusColor = if (isFailed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
     val statusText = if (isFailed) str(R.string.phase_failed) else str(R.string.phase_completed)
+    val platformName = task.platform.ifBlank { detectPlatform(task.url) }
+    val timestamp = if (task.completedAt > 0L) task.completedAt else task.createdAt
+    val dateLabel = remember(timestamp) {
+        DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(timestamp))
+    }
 
     Surface(
         shape = RoundedCornerShape(18.dp),
@@ -424,6 +751,17 @@ private fun LibraryTaskCard(
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                             )
                         }
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.16f)
+                        ) {
+                            Text(
+                                text = platformName,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.secondary,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
                         val metaParts = buildList {
                             add(if (task.isAudioOnly) task.targetFormat.uppercase() else "${task.maxHeight}p")
                             if (task.fileSizeBytes > 0) add(formatBytes(task.fileSizeBytes))
@@ -435,6 +773,25 @@ private fun LibraryTaskCard(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
+                    }
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = dateLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        if (task.isFromPlaylist) {
+                            Text(
+                                text = "• ${task.playlistTitle}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 }
             }

@@ -11,6 +11,8 @@ import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLRequest
 import org.json.JSONObject
 import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.locks.ReentrantLock
@@ -38,6 +40,8 @@ object Downloader {
 
     private const val TASK_ID_PREFIX = "velo-dl-"
     private const val INSPECT_ID_PREFIX = "velo-inspect-"
+    private const val BROWSER_UA =
+        "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
 
     @Volatile
     private var ready = false
@@ -154,12 +158,17 @@ object Downloader {
         return file.listFiles()?.sumOf { dirSize(it) } ?: 0L
     }
 
-    // ---------- Attempts ----------
+    // ---------- Platform & Attempts ----------
 
     internal fun isYoutube(url: String): Boolean {
         val host = (Uri.parse(url).host ?: "").lowercase()
         return host.endsWith("youtube.com") || host.endsWith("youtu.be") ||
             host.endsWith("youtube-nocookie.com")
+    }
+
+    internal fun isTelegram(url: String): Boolean {
+        val host = (Uri.parse(url).host ?: "").lowercase()
+        return host == "t.me" || host.endsWith("telegram.me") || host.endsWith("telegram.dog")
     }
 
     internal fun buildAttempts(url: String, haveCookies: Boolean, preferred: Attempt?): List<Attempt> {
@@ -198,7 +207,8 @@ object Downloader {
         attempt: Attempt,
         youtube: Boolean
     ) {
-        request.addOption("--socket-timeout", "20")
+        request.addOption("--socket-timeout", "25")
+        request.addOption("--geo-bypass")
 
         if (attempt.useCookies) {
             request.addOption("--cookies", cookiesFile(ctx).absolutePath)
@@ -221,6 +231,103 @@ object Downloader {
             if (args.isNotEmpty()) {
                 request.addOption("--extractor-args", "youtube:${args.joinToString(";")}")
             }
+        } else {
+            request.addOption("--user-agent", BROWSER_UA)
+            request.addOption("--add-header", "Accept-Language:en-US,en;q=0.9")
+        }
+    }
+
+    // ---------- Telegram Public Post Fallback ----------
+
+    internal fun inspectTelegramEmbed(url: String): MediaInfo? {
+        if (!isTelegram(url)) return null
+        return try {
+            val base = url.substringBefore("?")
+            val embedUrl = "$base?embed=1&mode=tme"
+            val conn = (URL(embedUrl).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 12_000
+                readTimeout = 12_000
+                setRequestProperty("User-Agent", BROWSER_UA)
+            }
+            if (conn.responseCode !in 200..299) return null
+            val html = conn.inputStream.bufferedReader().use { it.readText() }
+
+            val videoSrc = Regex("""<video[^>]+src=["']([^"']+)["']""", RegexOption.IGNORE_CASE)
+                .find(html)?.groupValues?.getOrNull(1)?.replace("&amp;", "&")
+                ?: Regex("""<meta[^>]+property=["']og:video["'][^>]+content=["']([^"']+)["']""", RegexOption.IGNORE_CASE)
+                    .find(html)?.groupValues?.getOrNull(1)?.replace("&amp;", "&")
+
+            if (videoSrc.isNullOrBlank()) return null
+
+            val thumb = Regex("""<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)["']""", RegexOption.IGNORE_CASE)
+                .find(html)?.groupValues?.getOrNull(1)?.replace("&amp;", "&")
+                ?: Regex("""background-image:url\(['"]?([^'")]+)['"]?\)""", RegexOption.IGNORE_CASE)
+                    .find(html)?.groupValues?.getOrNull(1).orEmpty()
+
+            val author = Regex("""<a[^>]+class=["'][^"']*tgme_widget_message_owner_name[^"']*["'][^>]*>([^<]+)</a>""", RegexOption.IGNORE_CASE)
+                .find(html)?.groupValues?.getOrNull(1)?.trim().orEmpty()
+
+            val titleMatch = Regex("""<div[^>]+class=["'][^"']*tgme_widget_message_text[^"']*["'][^>]*>(.*?)</div>""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+                .find(html)?.groupValues?.getOrNull(1)
+                ?.replace(Regex("<[^>]+>"), " ")
+                ?.replace("&amp;", "&")
+                ?.replace("&quot;", "\"")
+                ?.replace("&#39;", "'")
+                ?.trim()
+                ?.take(90)
+
+            val title = titleMatch?.takeIf { it.isNotBlank() } ?: author.ifBlank { "Telegram Media" }
+
+            MediaInfo(
+                url = url,
+                title = title,
+                uploader = author,
+                platform = "Telegram",
+                thumbnailUrl = thumb,
+                durationSec = 0,
+                qualities = listOf(QualityOption(720)),
+                audioBytes = 0L,
+                subtitles = emptyList(),
+                isPlaylist = false,
+                playlistEntries = emptyList(),
+                bestClient = null,
+                bestUsedCookies = false,
+                directMediaUrl = videoSrc
+            )
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    internal fun downloadDirectToFile(
+        directUrl: String,
+        destFile: File,
+        onProgress: (Long, Long) -> Unit
+    ): Boolean {
+        return try {
+            val conn = (URL(directUrl).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 20_000
+                readTimeout = 30_000
+                setRequestProperty("User-Agent", BROWSER_UA)
+            }
+            if (conn.responseCode !in 200..299) return false
+            val total = conn.contentLengthLong.coerceAtLeast(0L)
+            var downloaded = 0L
+            conn.inputStream.use { input ->
+                destFile.outputStream().use { output ->
+                    val buf = ByteArray(16 * 1024)
+                    while (true) {
+                        val read = input.read(buf)
+                        if (read <= 0) break
+                        output.write(buf, 0, read)
+                        downloaded += read
+                        onProgress(downloaded, total)
+                    }
+                }
+            }
+            destFile.exists() && destFile.length() > 0L
+        } catch (_: Exception) {
+            false
         }
     }
 
@@ -299,6 +406,14 @@ object Downloader {
             errors.add("${attempt.label()}: $reason")
             if (isTerminal(reason)) break
         }
+
+        // Telegram public channel/post embed fallback if yt-dlp couldn't extract directly
+        if (isTelegram(url)) {
+            if (inspectGeneration.get() != generation) throw DownloadCancelledException()
+            val tgInfo = inspectTelegramEmbed(url)
+            if (tgInfo != null) return tgInfo
+        }
+
         throw DownloadFailedException(summarize(errors, attempts.size))
     }
 
@@ -345,6 +460,8 @@ object Downloader {
             ?: jsonStr(root, "channel")
             ?: jsonStr(root, "extractor_key")
             ?: ""
+        val extractorKey = jsonStr(root, "extractor_key")
+        val platform = detectPlatform(url, extractorKey)
         val thumb = jsonStr(root, "thumbnail") ?: extractBestThumb(root)
 
         val entriesArray = root.optJSONArray("entries")
@@ -370,6 +487,7 @@ object Downloader {
                     url = url,
                     title = title,
                     uploader = uploader,
+                    platform = platform,
                     thumbnailUrl = playlistThumb,
                     durationSec = 0,
                     qualities = defaultPlaylistQualities(),
@@ -440,6 +558,7 @@ object Downloader {
             url = url,
             title = title,
             uploader = uploader,
+            platform = platform,
             thumbnailUrl = thumb,
             durationSec = duration,
             qualities = qualities,
@@ -499,20 +618,13 @@ object Downloader {
     }
 
     private fun defaultPlaylistQualities(): List<QualityOption> = listOf(
+        QualityOption(2160),
+        QualityOption(1440),
         QualityOption(1080),
         QualityOption(720),
         QualityOption(480),
         QualityOption(360)
     )
-
-    internal fun killStrayFfmpeg() {
-        try {
-            Runtime.getRuntime().exec(arrayOf("sh", "-c", "pkill -f 'libffmpe[g]\\.so'"))
-        } catch (_: Exception) {
-        }
-    }
-
-    // ---------- Saving to Movies / Music ----------
 
     internal fun saveToDevice(ctx: Context, file: File, audio: Boolean): SavedMediaResult {
         val ext = file.extension.lowercase()
@@ -792,7 +904,6 @@ class DownloadSession(
         val attempts = Downloader.buildAttempts(spec.url, Downloader.hasCookies(ctx), preferred)
         val errors = ArrayList<String>()
 
-        var keepTempForPause = false
         try {
             var index = 0
             while (index < attempts.size) {
@@ -833,12 +944,29 @@ class DownloadSession(
                 if (Downloader.isTerminal(reason)) break
                 index++
             }
+
+            // Telegram public post fallback download
+            if (Downloader.isTelegram(spec.url) && !spec.audioOnly && !cancelled) {
+                val tgInfo = Downloader.inspectTelegramEmbed(spec.url)
+                val direct = tgInfo?.directMediaUrl
+                if (!direct.isNullOrBlank()) {
+                    val safeName = tgInfo.title.replace(Regex("[\\\\/:*?\"<>|]"), "_").take(45).ifBlank { "telegram_video" }
+                    val dest = File(dir, "$safeName.mp4")
+                    val ok = Downloader.downloadDirectToFile(direct, dest) { dl, tot ->
+                        val frac = if (tot > 0) (dl.toFloat() / tot.toFloat()).coerceIn(0f, 1f) else 0f
+                        listener.onProgress(ProgressUpdate(frac, dl, tot, "", ""))
+                    }
+                    if (cancelled) throw DownloadCancelledException()
+                    if (ok) {
+                        finishing = true
+                        return Downloader.saveToDevice(ctx, dest, false)
+                    }
+                }
+            }
+
             throw DownloadFailedException(Downloader.summarize(errors, attempts.size))
-        } catch (e: DownloadCancelledException) {
-            keepTempForPause = false
-            throw e
         } finally {
-            if (!keepTempForPause && !paused) {
+            if (!paused) {
                 dir.deleteRecursively()
             }
         }

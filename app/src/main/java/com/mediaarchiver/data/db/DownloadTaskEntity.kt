@@ -35,6 +35,8 @@ data class DownloadTaskEntity(
     val url: String,
     val title: String,
     val channelName: String = "",
+    val playlistTitle: String = "",
+    val platform: String = "",
     val thumbnailUrl: String = "",
     val durationSec: Int = 0,
     val mediaType: MediaType = MediaType.VIDEO,
@@ -67,4 +69,7 @@ data class DownloadTaskEntity(
 
     val isAudioOnly: Boolean
         get() = mediaType == MediaType.AUDIO
+
+    val isFromPlaylist: Boolean
+        get() = playlistTitle.isNotBlank()
 }

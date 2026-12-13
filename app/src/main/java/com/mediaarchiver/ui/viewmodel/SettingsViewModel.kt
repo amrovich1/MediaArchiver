@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.mediaarchiver.data.db.AudioFormat
+import com.mediaarchiver.data.db.MediaType
 import com.mediaarchiver.data.prefs.AppLanguage
 import com.mediaarchiver.data.prefs.SettingsDataStore
 import com.mediaarchiver.data.prefs.ThemeMode
@@ -82,12 +83,20 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch { settingsStore.setMaxConcurrentDownloads(count) }
     }
 
+    fun setDefaultMediaType(type: MediaType) {
+        viewModelScope.launch { settingsStore.setDefaultMediaType(type) }
+    }
+
     fun setDefaultQuality(height: Int) {
         viewModelScope.launch { settingsStore.setDefaultMaxHeight(height) }
     }
 
     fun setDefaultAudioFormat(format: AudioFormat) {
         viewModelScope.launch { settingsStore.setDefaultAudioFormat(format) }
+    }
+
+    fun setRememberCaptureChoices(enabled: Boolean) {
+        viewModelScope.launch { settingsStore.setRememberCaptureChoices(enabled) }
     }
 
     fun setWifiOnly(enabled: Boolean) {

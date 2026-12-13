@@ -57,6 +57,10 @@ class DownloadRepository(
         DownloadService.resumeAll(context)
     }
 
+    fun cancelAllActive() {
+        DownloadService.cancelAll(context)
+    }
+
     suspend fun moveToTop(taskId: Long) {
         val currentMin = -System.currentTimeMillis()
         dao.updatePriority(taskId, currentMin)

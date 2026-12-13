@@ -166,13 +166,9 @@ fun MiniPlayerBar(
                 }
             }
 
-            LinearProgressIndicator(
-                progress = { fraction },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(2.5.dp),
-                color = MaterialTheme.colorScheme.primary,
-                trackColor = MaterialTheme.colorScheme.surfaceVariant
+            VeloNeonProgressBar(
+                progress = fraction,
+                height = 3.dp
             )
         }
     }

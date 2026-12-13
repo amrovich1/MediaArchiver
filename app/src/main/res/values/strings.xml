@@ -30,6 +30,12 @@
     <string name="playlist_select_all">Select All</string>
     <string name="playlist_clear_all">Clear</string>
     <string name="playlist_selected_count">%d selected</string>
+    <string name="playlist_mode_global">Global Quality</string>
+    <string name="playlist_mode_per_video">Per-Video Quality</string>
+    <string name="playlist_per_video_hint">Tap the quality badge on any item to customize its resolution or audio.</string>
+    <string name="playlist_global_quality_title">Global Playlist Quality</string>
+    <string name="supported_platforms_title">Supported Social Platforms</string>
+    <string name="supported_platforms_more">+ 1000+ more sites</string>
     <string name="clip_enable">Trim specific clip</string>
     <string name="clip_from">From (m:ss)</string>
     <string name="clip_to">To (m:ss)</string>
@@ -63,6 +69,10 @@
     <string name="queue_empty_subtitle">Paste or share a link from Capture to start downloading in the background.</string>
     <string name="queue_pause_all">Pause All</string>
     <string name="queue_resume_all">Resume All</string>
+    <string name="queue_delete_all">Delete All</string>
+    <string name="queue_delete_all_title">Delete all queue downloads?</string>
+    <string name="queue_delete_all_body">This will cancel and permanently remove all %d active, paused, and queued downloads along with temporary files.</string>
+    <string name="queue_delete_all_confirm">Delete All</string>
     <string name="queue_clear_finished">Clear Finished</string>
     <string name="queue_wifi_waiting">Waiting for Wi-Fi</string>
     <string name="action_pause">Pause</string>
@@ -82,13 +92,37 @@
     <string name="phase_cancelled">Cancelled</string>
 
     <!-- Library Screen -->
-    <string name="library_search_hint">Search downloads…</string>
+    <string name="library_search_hint">Search video, playlist, platform…</string>
+    <string name="library_filters_button">Filters</string>
+    <string name="library_filters_title">Search &amp; Filters</string>
+    <string name="filter_reset_all">Reset</string>
+    <string name="filter_section_type">Type &amp; Status</string>
     <string name="filter_all">All</string>
     <string name="filter_completed">Completed</string>
     <string name="filter_video">Video</string>
     <string name="filter_audio">Audio</string>
     <string name="filter_clipped">Clipped</string>
     <string name="filter_failed">Failed</string>
+    <string name="filter_playlists_only">Playlists Only</string>
+    <string name="filter_section_platform">Source Platform</string>
+    <string name="filter_platform_all">All Platforms</string>
+    <string name="filter_section_date">Date Range</string>
+    <string name="filter_date_any">Any Time</string>
+    <string name="filter_date_24h">Last 24h</string>
+    <string name="filter_date_7d">Last 7 Days</string>
+    <string name="filter_date_30d">Last 30 Days</string>
+    <string name="filter_date_1y">Last Year</string>
+    <string name="filter_date_custom">Custom Range</string>
+    <string name="filter_date_last_n">Last</string>
+    <string name="date_unit_days">Days</string>
+    <string name="date_unit_months">Months</string>
+    <string name="date_unit_years">Years</string>
+    <string name="filter_section_sort">Sort Order</string>
+    <string name="sort_newest">Newest</string>
+    <string name="sort_oldest">Oldest</string>
+    <string name="sort_largest">Largest</string>
+    <string name="sort_title">Title A–Z</string>
+    <string name="action_apply_filters">Show Results</string>
     <string name="library_empty_title">Your vault is empty</string>
     <string name="library_empty_subtitle">Completed videos, audio tracks, and failed links will appear here with quick re-download, copy, and delete controls.</string>
     <string name="action_play">Play</string>
@@ -123,8 +157,11 @@
 
     <string name="settings_download_section">Download Behavior</string>
     <string name="settings_concurrent">Max concurrent downloads</string>
+    <string name="settings_default_mode">Default download mode</string>
     <string name="settings_default_quality">Default quality cap</string>
     <string name="settings_default_audio">Default audio format</string>
+    <string name="settings_remember_choices">Auto-save Capture choices</string>
+    <string name="settings_remember_choices_sub">Remember your last Video/Audio mode, quality, format &amp; subtitle across sessions</string>
     <string name="settings_wifi_only">Wi-Fi only downloads</string>
     <string name="settings_wifi_only_sub">Pause queue automatically when on mobile data</string>
     <string name="settings_confirm_size">Confirm size before download</string>

@@ -33,6 +33,7 @@ data class MediaInfo(
     val url: String,
     val title: String,
     val uploader: String,
+    val platform: String,
     val thumbnailUrl: String,
     val durationSec: Int,
     val qualities: List<QualityOption>,
@@ -41,7 +42,8 @@ data class MediaInfo(
     val isPlaylist: Boolean = false,
     val playlistEntries: List<PlaylistEntry> = emptyList(),
     val bestClient: String?,
-    val bestUsedCookies: Boolean
+    val bestUsedCookies: Boolean,
+    val directMediaUrl: String? = null
 )
 
 data class DownloadSpec(
@@ -74,6 +76,50 @@ data class ProgressUpdate(
     val speedText: String,
     val etaText: String
 )
+
+val SUPPORTED_PLATFORMS = listOf(
+    "YouTube",
+    "Telegram",
+    "TikTok",
+    "Instagram",
+    "X / Twitter",
+    "Facebook",
+    "Threads",
+    "Reddit",
+    "Snapchat",
+    "Pinterest",
+    "Twitch",
+    "SoundCloud",
+    "Vimeo"
+)
+
+fun detectPlatform(url: String, extractorHint: String? = null): String {
+    val host = (Uri.parse(url).host ?: "").lowercase(Locale.US).removePrefix("www.").removePrefix("m.")
+    return when {
+        host.endsWith("youtube.com") || host.endsWith("youtu.be") || host.endsWith("youtube-nocookie.com") -> "YouTube"
+        host == "t.me" || host.endsWith("telegram.me") || host.endsWith("telegram.dog") -> "Telegram"
+        host.endsWith("tiktok.com") -> "TikTok"
+        host.endsWith("instagram.com") || host == "instagr.am" -> "Instagram"
+        host == "x.com" || host.endsWith(".x.com") || host.endsWith("twitter.com") || host == "t.co" -> "X / Twitter"
+        host.endsWith("facebook.com") || host == "fb.watch" || host == "fb.com" -> "Facebook"
+        host.endsWith("threads.net") -> "Threads"
+        host.endsWith("reddit.com") || host == "redd.it" || host == "v.redd.it" -> "Reddit"
+        host.endsWith("snapchat.com") -> "Snapchat"
+        host.endsWith("pinterest.com") || host == "pin.it" -> "Pinterest"
+        host.endsWith("twitch.tv") -> "Twitch"
+        host.endsWith("soundcloud.com") -> "SoundCloud"
+        host.endsWith("vimeo.com") -> "Vimeo"
+        host.endsWith("dailymotion.com") || host == "dai.ly" -> "Dailymotion"
+        host.endsWith("vk.com") || host.endsWith("vkvideo.ru") -> "VK"
+        host.endsWith("bilibili.com") -> "Bilibili"
+        host.endsWith("kick.com") -> "Kick"
+        host.endsWith("rumble.com") -> "Rumble"
+        host.endsWith("linkedin.com") -> "LinkedIn"
+        !extractorHint.isNullOrBlank() && extractorHint != "generic" -> extractorHint
+        host.isNotBlank() -> host.substringBefore('.').replaceFirstChar { it.uppercase(Locale.US) }
+        else -> "Web"
+    }
+}
 
 fun cleanUrl(raw: String?): String? {
     if (raw == null) return null

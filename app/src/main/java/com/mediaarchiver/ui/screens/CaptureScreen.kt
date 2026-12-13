@@ -34,6 +34,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.AudioFile
 import androidx.compose.material.icons.rounded.Clear
 import androidx.compose.material.icons.rounded.ContentCut
@@ -41,12 +42,16 @@ import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.PlaylistPlay
+import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Subtitles
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
@@ -63,6 +68,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -79,10 +87,12 @@ import coil.compose.AsyncImage
 import com.mediaarchiver.R
 import com.mediaarchiver.data.db.AudioFormat
 import com.mediaarchiver.engine.MediaInfo
+import com.mediaarchiver.engine.SUPPORTED_PLATFORMS
 import com.mediaarchiver.engine.formatBytes
 import com.mediaarchiver.engine.formatTime
 import com.mediaarchiver.engine.qualityLabel
 import com.mediaarchiver.ui.components.VeloBrandHeader
+import com.mediaarchiver.ui.components.VeloNeonProgressBar
 import com.mediaarchiver.ui.theme.VeloNumericStyle
 import com.mediaarchiver.ui.theme.str
 import com.mediaarchiver.ui.viewmodel.CaptureUiState
@@ -206,7 +216,7 @@ fun CaptureScreen(
                 }
             }
 
-            // URL Input Card
+            // URL Input Card with gentle calm-neon border
             Surface(
                 shape = RoundedCornerShape(20.dp),
                 color = MaterialTheme.colorScheme.surfaceContainer,
@@ -215,7 +225,12 @@ fun CaptureScreen(
                     .fillMaxWidth()
                     .border(
                         1.dp,
-                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+                        Brush.horizontalGradient(
+                            colors = listOf(
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.32f),
+                                MaterialTheme.colorScheme.secondary.copy(alpha = 0.28f)
+                            )
+                        ),
                         RoundedCornerShape(20.dp)
                     )
             ) {
@@ -306,9 +321,13 @@ fun CaptureScreen(
                 }
             }
 
-            // Inspection State: Shimmer Loading / Preview Card / Fallback Message
+            // Inspection State: Supported Platforms Strip / Shimmer Loading / Preview Card / Fallback Message
             when (val inspect = state.inspect) {
-                is InspectUi.Idle -> Unit
+                is InspectUi.Idle -> {
+                    if (state.urlInput.isBlank()) {
+                        SupportedPlatformsCard()
+                    }
+                }
                 is InspectUi.Loading -> {
                     InspectShimmerCard()
                 }
@@ -346,6 +365,13 @@ fun CaptureScreen(
                         PlaylistSelectionCard(
                             info = inspect.info,
                             selectedIds = state.selectedPlaylistIds,
+                            perVideoMode = state.playlistPerVideoMode,
+                            itemQualities = state.playlistItemQualities,
+                            globalHeight = state.selectedHeight,
+                            globalAudioOnly = state.audioOnly,
+                            audioFormatLabel = state.audioFormat.label,
+                            onSetPerVideoMode = viewModel::setPlaylistPerVideoMode,
+                            onSetItemQuality = viewModel::setPlaylistItemQuality,
                             onToggle = viewModel::togglePlaylistItem,
                             onSelectAll = viewModel::selectAllPlaylist
                         )
@@ -391,7 +417,7 @@ fun CaptureScreen(
                         }
                     }
                 }
-            } else if (info != null) {
+            } else if (info != null && !(info.isPlaylist && state.playlistPerVideoMode && info.subtitles.isEmpty())) {
                 Surface(
                     shape = RoundedCornerShape(18.dp),
                     color = MaterialTheme.colorScheme.surfaceContainer,
@@ -401,34 +427,46 @@ fun CaptureScreen(
                         modifier = Modifier.padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Text(
-                            text = str(R.string.quality_title),
-                            style = MaterialTheme.typography.titleSmall
-                        )
-                        if (info.qualities.isEmpty()) {
+                        if (!(info.isPlaylist && state.playlistPerVideoMode)) {
                             Text(
-                                text = str(R.string.no_video_qualities),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                text = if (info.isPlaylist) str(R.string.playlist_global_quality_title)
+                                else str(R.string.quality_title),
+                                style = MaterialTheme.typography.titleSmall
                             )
-                        } else {
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                info.qualities.forEach { q ->
-                                    val sizeHint = if (q.bytes > 0) " • ${formatBytes(q.bytes)}" else ""
-                                    FilterChip(
-                                        selected = state.selectedHeight == q.height,
-                                        onClick = { viewModel.setSelectedHeight(q.height) },
-                                        label = {
-                                            Text(
-                                                text = qualityLabel(q) + sizeHint,
-                                                style = VeloNumericStyle
-                                            )
-                                        },
-                                        modifier = Modifier.testTag("quality_${q.height}")
-                                    )
+                            val displayQualities = if (info.qualities.isNotEmpty()) {
+                                info.qualities
+                            } else if (info.isPlaylist) {
+                                listOf(2160, 1440, 1080, 720, 480, 360).map {
+                                    com.mediaarchiver.engine.QualityOption(height = it)
+                                }
+                            } else {
+                                emptyList()
+                            }
+                            if (displayQualities.isEmpty()) {
+                                Text(
+                                    text = str(R.string.no_video_qualities),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            } else {
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    displayQualities.forEach { q ->
+                                        val sizeHint = if (q.bytes > 0) " • ${formatBytes(q.bytes)}" else ""
+                                        FilterChip(
+                                            selected = state.selectedHeight == q.height,
+                                            onClick = { viewModel.setSelectedHeight(q.height) },
+                                            label = {
+                                                Text(
+                                                    text = qualityLabel(q) + sizeHint,
+                                                    style = VeloNumericStyle
+                                                )
+                                            },
+                                            modifier = Modifier.testTag("quality_${q.height}")
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -760,6 +798,79 @@ fun CaptureScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SupportedPlatformsCard() {
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(
+                1.dp,
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                RoundedCornerShape(18.dp)
+            )
+            .testTag("supported_platforms_card")
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Public,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp)
+                )
+                Text(
+                    text = str(R.string.supported_platforms_title),
+                    style = MaterialTheme.typography.titleSmall
+                )
+            }
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                SUPPORTED_PLATFORMS.forEach { platform ->
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        modifier = Modifier.border(
+                            0.75.dp,
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
+                            RoundedCornerShape(10.dp)
+                        )
+                    ) {
+                        Text(
+                            text = platform,
+                            style = VeloNumericStyle.copy(
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            ),
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                        )
+                    }
+                }
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.14f)
+                ) {
+                    Text(
+                        text = str(R.string.supported_platforms_more),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.secondary,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun InspectShimmerCard() {
     val infinite = rememberInfiniteTransition(label = "shimmer")
@@ -772,43 +883,54 @@ private fun InspectShimmerCard() {
     Surface(
         shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surfaceContainer,
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Row(
-            modifier = Modifier.padding(14.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(width = 110.dp, height = 64.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = alpha))
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(
+                1.dp,
+                MaterialTheme.colorScheme.primary.copy(alpha = 0.28f),
+                RoundedCornerShape(18.dp)
             )
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(
                     modifier = Modifier
-                        .fillMaxWidth(0.9f)
-                        .height(14.dp)
-                        .clip(RoundedCornerShape(6.dp))
+                        .size(width = 110.dp, height = 64.dp)
+                        .clip(RoundedCornerShape(12.dp))
                         .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = alpha))
                 )
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(0.55f)
-                        .height(12.dp)
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = alpha))
-                )
-                Text(
-                    text = str(R.string.inspect_loading),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary
-                )
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(0.9f)
+                            .height(14.dp)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = alpha))
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(0.55f)
+                            .height(12.dp)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = alpha))
+                    )
+                    Text(
+                        text = str(R.string.inspect_loading),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
             }
+            VeloNeonProgressBar(progress = null)
         }
     }
 }
@@ -822,7 +944,12 @@ private fun MediaPreviewCard(info: MediaInfo) {
             .fillMaxWidth()
             .border(
                 1.dp,
-                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                Brush.horizontalGradient(
+                    colors = listOf(
+                        MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
+                        MaterialTheme.colorScheme.secondary.copy(alpha = 0.30f)
+                    )
+                ),
                 RoundedCornerShape(20.dp)
             )
             .testTag("media_preview_card")
@@ -850,6 +977,24 @@ private fun MediaPreviewCard(info: MediaInfo) {
                                 )
                             )
                     )
+                    if (info.platform.isNotBlank()) {
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.85f),
+                            modifier = Modifier
+                                .align(Alignment.TopStart)
+                                .padding(10.dp)
+                        ) {
+                            Text(
+                                text = info.platform,
+                                style = VeloNumericStyle.copy(
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontWeight = FontWeight.SemiBold
+                                ),
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                            )
+                        }
+                    }
                     if (info.durationSec > 0) {
                         Surface(
                             shape = RoundedCornerShape(8.dp),
@@ -871,6 +1016,19 @@ private fun MediaPreviewCard(info: MediaInfo) {
                 modifier = Modifier.padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
+                if (info.thumbnailUrl.isBlank() && info.platform.isNotBlank()) {
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+                    ) {
+                        Text(
+                            text = info.platform,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                    }
+                }
                 Text(
                     text = info.title,
                     style = MaterialTheme.typography.titleMedium,
@@ -891,21 +1049,41 @@ private fun MediaPreviewCard(info: MediaInfo) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PlaylistSelectionCard(
     info: MediaInfo,
     selectedIds: Set<String>,
+    perVideoMode: Boolean,
+    itemQualities: Map<String, Int>,
+    globalHeight: Int,
+    globalAudioOnly: Boolean,
+    audioFormatLabel: String,
+    onSetPerVideoMode: (Boolean) -> Unit,
+    onSetItemQuality: (String, Int) -> Unit,
     onToggle: (String) -> Unit,
     onSelectAll: (Boolean) -> Unit
 ) {
+    val qualityPresets = remember(info.qualities) {
+        val fromInspect = info.qualities.map { it.height }.filter { it > 0 }
+        val defaults = listOf(2160, 1440, 1080, 720, 480, 360)
+        (fromInspect + defaults).distinct().sortedDescending()
+    }
+
     Surface(
         shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surfaceContainer,
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(
+                1.dp,
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                RoundedCornerShape(18.dp)
+            )
     ) {
         Column(
             modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -926,14 +1104,60 @@ private fun PlaylistSelectionCard(
                 }
             }
 
+            // Global Quality vs Per-Video Quality toggle
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                FilterChip(
+                    selected = !perVideoMode,
+                    onClick = { onSetPerVideoMode(false) },
+                    label = { Text(str(R.string.playlist_mode_global)) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("playlist_global_quality_chip")
+                )
+                FilterChip(
+                    selected = perVideoMode,
+                    onClick = { onSetPerVideoMode(true) },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Rounded.Tune,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    },
+                    label = { Text(str(R.string.playlist_mode_per_video)) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("playlist_per_video_quality_chip")
+                )
+            }
+
+            if (perVideoMode) {
+                Text(
+                    text = str(R.string.playlist_per_video_hint),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+
             LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 260.dp),
+                    .heightIn(max = 300.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 items(info.playlistEntries, key = { it.id }) { entry ->
                     val checked = entry.id in selectedIds
+                    val itemChoice = itemQualities[entry.id] ?: if (globalAudioOnly) 0 else globalHeight
+                    val itemLabel = if (itemChoice <= 0) {
+                        "${str(R.string.mode_audio)} ($audioFormatLabel)"
+                    } else {
+                        "${itemChoice}p"
+                    }
+                    var menuExpanded by remember(entry.id) { mutableStateOf(false) }
+
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -959,6 +1183,66 @@ private fun PlaylistSelectionCard(
                                     text = formatTime(entry.durationSec),
                                     style = VeloNumericStyle.copy(color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 )
+                            }
+                        }
+
+                        if (perVideoMode) {
+                            Box {
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .border(
+                                            0.75.dp,
+                                            MaterialTheme.colorScheme.primary.copy(alpha = 0.4f),
+                                            RoundedCornerShape(10.dp)
+                                        )
+                                        .clickable { menuExpanded = true }
+                                        .testTag("playlist_item_quality_${entry.id}")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                    ) {
+                                        Text(
+                                            text = itemLabel,
+                                            style = VeloNumericStyle.copy(
+                                                color = MaterialTheme.colorScheme.primary,
+                                                fontWeight = FontWeight.SemiBold
+                                            )
+                                        )
+                                        Icon(
+                                            imageVector = Icons.Rounded.ArrowDropDown,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                }
+                                DropdownMenu(
+                                    expanded = menuExpanded,
+                                    onDismissRequest = { menuExpanded = false }
+                                ) {
+                                    qualityPresets.forEach { h ->
+                                        DropdownMenuItem(
+                                            text = { Text(qualityLabel(h), style = VeloNumericStyle) },
+                                            onClick = {
+                                                onSetItemQuality(entry.id, h)
+                                                menuExpanded = false
+                                            }
+                                        )
+                                    }
+                                    HorizontalDivider()
+                                    DropdownMenuItem(
+                                        text = { Text("${str(R.string.mode_audio)} ($audioFormatLabel)") },
+                                        onClick = {
+                                            onSetItemQuality(entry.id, 0)
+                                            menuExpanded = false
+                                        }
+                                    )
+                                }
                             }
                         }
                     }
