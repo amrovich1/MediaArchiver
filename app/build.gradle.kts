@@ -36,50 +36,21 @@ android {
     }
 
     signingConfigs {
-        create("debugConfig") {
-            val ciKeystore = file("contentslayer.jks")
-            val ciPass = System.getenv("KS_PASS")
-            val studioKeystore = file("${rootDir}/debug.keystore")
-
-            if (ciKeystore.exists() && !ciPass.isNullOrEmpty()) {
-                storeFile = ciKeystore
-                storePassword = ciPass
-                keyAlias = System.getenv("KEY_ALIAS")?.takeIf { it.isNotBlank() } ?: "contentslayer"
-                keyPassword = System.getenv("KEY_PASSWORD")?.takeIf { it.isNotBlank() } ?: ciPass
-            } else if (studioKeystore.exists()) {
-                storeFile = studioKeystore
-                storePassword = "android"
-                keyAlias = "androiddebugkey"
-                keyPassword = "android"
-            }
-        }
-
         create("release") {
             val ciKeystore = file("contentslayer.jks")
             val ciPass = System.getenv("KS_PASS")
-            val studioKeystore = file("${rootDir}/debug.keystore")
             if (ciKeystore.exists() && !ciPass.isNullOrEmpty()) {
                 storeFile = ciKeystore
                 storePassword = ciPass
                 keyAlias = System.getenv("KEY_ALIAS")?.takeIf { it.isNotBlank() } ?: "contentslayer"
                 keyPassword = System.getenv("KEY_PASSWORD")?.takeIf { it.isNotBlank() } ?: ciPass
-            } else if (studioKeystore.exists()) {
-                storeFile = studioKeystore
-                storePassword = "android"
-                keyAlias = "androiddebugkey"
-                keyPassword = "android"
             }
         }
     }
 
     buildTypes {
         debug {
-            val ciKeystore = file("contentslayer.jks")
-            val ciPass = System.getenv("KS_PASS")
-            val studioKeystore = file("${rootDir}/debug.keystore")
-            if ((ciKeystore.exists() && !ciPass.isNullOrEmpty()) || studioKeystore.exists()) {
-                signingConfig = signingConfigs.getByName("debugConfig")
-            }
+            signingConfig = signingConfigs.getByName("debug")
         }
 
         release {
@@ -89,7 +60,13 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            signingConfig = signingConfigs.getByName("release")
+            val ciKeystore = file("contentslayer.jks")
+            val ciPass = System.getenv("KS_PASS")
+            if (ciKeystore.exists() && !ciPass.isNullOrEmpty()) {
+                signingConfig = signingConfigs.getByName("release")
+            } else {
+                signingConfig = signingConfigs.getByName("debug")
+            }
         }
     }
 
