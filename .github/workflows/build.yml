@@ -46,11 +46,12 @@ jobs:
         env:
           KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
         run: |
-          if [ -z "$KEYSTORE_B64" ] || [ -z "$KS_PASS" ]; then
-            echo "::error::Missing KEYSTORE_B64 or KS_PASS GitHub Secrets. Add KEYSTORE_B64, KS_PASS, KEY_ALIAS, and KEY_PASSWORD in Repository Settings -> Secrets and variables -> Actions."
-            exit 1
+          if [ -n "$KEYSTORE_B64" ] && [ -n "$KS_PASS" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > app/contentslayer.jks
+            echo "Using custom release keystore from secrets."
+          else
+            echo "No custom keystore secrets provided. Falling back to default built-in signing config."
           fi
-          echo "$KEYSTORE_B64" | base64 -d > app/contentslayer.jks
 
       - name: Build Release Split APKs (R8 Enabled)
         run: gradle assembleRelease --stacktrace

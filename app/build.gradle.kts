@@ -57,11 +57,17 @@ android {
         create("release") {
             val ciKeystore = file("contentslayer.jks")
             val ciPass = System.getenv("KS_PASS")
+            val studioKeystore = file("${rootDir}/debug.keystore")
             if (ciKeystore.exists() && !ciPass.isNullOrEmpty()) {
                 storeFile = ciKeystore
                 storePassword = ciPass
                 keyAlias = System.getenv("KEY_ALIAS")?.takeIf { it.isNotBlank() } ?: "contentslayer"
                 keyPassword = System.getenv("KEY_PASSWORD")?.takeIf { it.isNotBlank() } ?: ciPass
+            } else if (studioKeystore.exists()) {
+                storeFile = studioKeystore
+                storePassword = "android"
+                keyAlias = "androiddebugkey"
+                keyPassword = "android"
             }
         }
     }
@@ -83,11 +89,7 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            val ciKeystore = file("contentslayer.jks")
-            val ciPass = System.getenv("KS_PASS")
-            if (ciKeystore.exists() && !ciPass.isNullOrEmpty()) {
-                signingConfig = signingConfigs.getByName("release")
-            }
+            signingConfig = signingConfigs.getByName("release")
         }
     }
 
