@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "MediaArchiver"
+rootProject.name = "Velo"
 include(":app")

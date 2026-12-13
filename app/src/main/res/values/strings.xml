@@ -1,0 +1,157 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Velo</string>
+    <string name="app_tagline">Media Vault &amp; Downloader</string>
+
+    <!-- Navigation -->
+    <string name="nav_capture">Capture</string>
+    <string name="nav_queue">Queue</string>
+    <string name="nav_library">Library</string>
+    <string name="nav_settings">Settings</string>
+
+    <!-- Capture Screen -->
+    <string name="capture_url_label">Video, audio, or playlist link</string>
+    <string name="capture_url_placeholder">https://...</string>
+    <string name="action_paste">Paste</string>
+    <string name="action_clear">Clear</string>
+    <string name="clipboard_detected_title">Link detected in clipboard</string>
+    <string name="clipboard_use_link">Use Link</string>
+    <string name="clipboard_dismiss">Dismiss</string>
+    <string name="inspect_loading">Analyzing link, qualities &amp; subtitles…</string>
+    <string name="inspect_failed_fallback">Could not inspect details. Best compatible quality up to %dp will be used.</string>
+    <string name="mode_video">Video</string>
+    <string name="mode_audio">Audio</string>
+    <string name="quality_title">Quality</string>
+    <string name="no_video_qualities">No separate video streams found; audio or default format will be used.</string>
+    <string name="audio_format_title">Audio Format</string>
+    <string name="subtitles_title">Subtitles</string>
+    <string name="subtitles_none">None</string>
+    <string name="playlist_title">Playlist (%d items)</string>
+    <string name="playlist_select_all">Select All</string>
+    <string name="playlist_clear_all">Clear</string>
+    <string name="playlist_selected_count">%d selected</string>
+    <string name="clip_enable">Trim specific clip</string>
+    <string name="clip_from">From (m:ss)</string>
+    <string name="clip_to">To (m:ss)</string>
+    <string name="clip_duration">Total duration: %s</string>
+    <string name="clip_selected_range">Clip length: %s</string>
+    <string name="clip_error_format">Invalid time format. Use e.g. 1:30</string>
+    <string name="clip_error_need_end">Enter end time</string>
+    <string name="clip_error_order">End time must be after start time</string>
+    <string name="clip_error_start_bounds">Start exceeds file duration (%s)</string>
+    <string name="clip_error_end_bounds">End exceeds file duration (%s)</string>
+    <string name="action_download_now">Download Now</string>
+    <string name="action_add_to_queue">Add to Queue</string>
+    <string name="action_add_playlist_to_queue">Queue %d Items</string>
+    <string name="status_invalid_url">Invalid link. Make sure it starts with http or https.</string>
+    <string name="status_check_clip">Check the clip start and end times.</string>
+    <string name="status_added_to_queue">Added to queue</string>
+    <string name="status_playlist_queued">Added %d items to queue</string>
+    <string name="status_shared_received">Link received from Share. Ready to configure.</string>
+    <string name="status_shared_no_url">No valid link found in shared text.</string>
+    <string name="confirm_download_title">Confirm Download</string>
+    <string name="confirm_download_type">Type: %s</string>
+    <string name="confirm_download_size">Estimated size: %s</string>
+    <string name="confirm_download_clip">Clip: %1$s → %2$s</string>
+    <string name="confirm_download_note">Size is approximate and may vary slightly after muxing.</string>
+    <string name="confirm_download_unknown_size">Size could not be estimated in advance.</string>
+    <string name="action_start">Start</string>
+    <string name="action_cancel">Cancel</string>
+
+    <!-- Queue Screen -->
+    <string name="queue_empty_title">Queue is clear</string>
+    <string name="queue_empty_subtitle">Paste or share a link from Capture to start downloading in the background.</string>
+    <string name="queue_pause_all">Pause All</string>
+    <string name="queue_resume_all">Resume All</string>
+    <string name="queue_clear_finished">Clear Finished</string>
+    <string name="queue_wifi_waiting">Waiting for Wi-Fi</string>
+    <string name="action_pause">Pause</string>
+    <string name="action_resume">Resume</string>
+    <string name="action_retry">Retry</string>
+    <string name="action_move_top">Move to Top</string>
+    <string name="action_remove">Remove</string>
+    <string name="cancel_sheet_title">Cancel download?</string>
+    <string name="cancel_sheet_body">Cancelling permanently deletes partial temporary files for this task.</string>
+    <string name="cancel_sheet_confirm">Delete &amp; Cancel</string>
+    <string name="cancel_sheet_keep">Keep Task</string>
+    <string name="phase_queued">Queued</string>
+    <string name="phase_downloading">Downloading</string>
+    <string name="phase_paused">Paused</string>
+    <string name="phase_completed">Completed</string>
+    <string name="phase_failed">Failed</string>
+    <string name="phase_cancelled">Cancelled</string>
+
+    <!-- Library Screen -->
+    <string name="library_search_hint">Search downloads…</string>
+    <string name="filter_all">All</string>
+    <string name="filter_video">Video</string>
+    <string name="filter_audio">Audio</string>
+    <string name="filter_clipped">Clipped</string>
+    <string name="filter_failed">Failed</string>
+    <string name="library_empty_title">Your vault is empty</string>
+    <string name="library_empty_subtitle">Completed videos, audio tracks, and failed retries will appear here.</string>
+    <string name="action_play">Play</string>
+    <string name="action_share">Share</string>
+    <string name="action_copy_url">Copy Link</string>
+    <string name="action_delete_record">Remove from History</string>
+    <string name="action_delete_file">Delete File &amp; History</string>
+    <string name="copied_to_clipboard">Link copied</string>
+    <string name="file_unavailable">File is no longer available on device storage</string>
+
+    <!-- Player -->
+    <string name="player_now_playing">Now Playing</string>
+    <string name="player_expand">Expand player</string>
+    <string name="player_collapse">Minimize player</string>
+    <string name="player_close">Close player</string>
+
+    <!-- Settings Screen -->
+    <string name="settings_appearance_section">Appearance &amp; Language</string>
+    <string name="settings_language">App Language</string>
+    <string name="lang_arabic">العربية</string>
+    <string name="lang_english">English</string>
+    <string name="lang_system">System</string>
+    <string name="settings_theme">Visual Theme</string>
+    <string name="theme_calm_dark">Calm Neon Dark</string>
+    <string name="theme_light">Clean Light</string>
+    <string name="theme_system">System</string>
+
+    <string name="settings_download_section">Download Behavior</string>
+    <string name="settings_concurrent">Max concurrent downloads</string>
+    <string name="settings_default_quality">Default quality cap</string>
+    <string name="settings_default_audio">Default audio format</string>
+    <string name="settings_wifi_only">Wi-Fi only downloads</string>
+    <string name="settings_wifi_only_sub">Pause queue automatically when on mobile data</string>
+    <string name="settings_confirm_size">Confirm size before download</string>
+    <string name="settings_confirm_size_sub">Show summary dialog before starting each download</string>
+
+    <string name="settings_engine_section">Engine &amp; Diagnostics</string>
+    <string name="settings_engine_version">Engine version</string>
+    <string name="settings_engine_unknown">Ready (tap update to check)</string>
+    <string name="settings_update_engine">Update yt-dlp Engine</string>
+    <string name="settings_updating_engine">Updating download engine…</string>
+    <string name="settings_clear_cache">Clear Temporary Files</string>
+    <string name="settings_cache_cleared">Cleared %s of temporary files</string>
+
+    <string name="settings_advanced_section">Advanced YouTube Access</string>
+    <string name="settings_advanced_sub">Cookies, PO Token &amp; Visitor Data</string>
+    <string name="settings_import_cookies">Import cookies.txt</string>
+    <string name="settings_replace_cookies">Replace cookies.txt (Loaded)</string>
+    <string name="settings_delete_cookies">Delete Cookies</string>
+    <string name="settings_cookies_imported">Cookies imported successfully</string>
+    <string name="settings_cookies_failed">Could not read cookies file</string>
+    <string name="settings_cookies_deleted">Cookies removed</string>
+    <string name="settings_po_token">PO Token</string>
+    <string name="settings_visitor_data">Visitor Data</string>
+    <string name="settings_save_advanced">Save Advanced Tokens</string>
+    <string name="settings_advanced_saved">Advanced YouTube settings saved</string>
+    <string name="settings_po_hint">Format: web.gvs+TOKEN. Useful when YouTube returns 403 or bot checks.</string>
+
+    <!-- Notifications -->
+    <string name="notif_channel_progress">Download Progress</string>
+    <string name="notif_channel_result">Download Results</string>
+    <string name="notif_preparing">Preparing…</string>
+    <string name="notif_downloading">Downloading %1$d%% • %2$s</string>
+    <string name="notif_paused">Paused • %d%%</string>
+    <string name="notif_completed_title">Saved to Vault</string>
+    <string name="notif_failed_title">Download Failed</string>
+</resources>

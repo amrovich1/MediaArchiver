@@ -1,0 +1,157 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Velo</string>
+    <string name="app_tagline">حفظ وأرشفة الوسائط</string>
+
+    <!-- Navigation -->
+    <string name="nav_capture">الالتقاط</string>
+    <string name="nav_queue">الطابور</string>
+    <string name="nav_library">المكتبة</string>
+    <string name="nav_settings">الإعدادات</string>
+
+    <!-- Capture Screen -->
+    <string name="capture_url_label">رابط الفيديو أو الصوت أو قائمة التشغيل</string>
+    <string name="capture_url_placeholder">https://...</string>
+    <string name="action_paste">لصق</string>
+    <string name="action_clear">مسح</string>
+    <string name="clipboard_detected_title">تم اكتشاف رابط في الحافظة</string>
+    <string name="clipboard_use_link">استخدام الرابط</string>
+    <string name="clipboard_dismiss">تجاهل</string>
+    <string name="inspect_loading">جارٍ تحليل الرابط والجودات والترجمات…</string>
+    <string name="inspect_failed_fallback">تعذر فحص التفاصيل. سيُستخدم أفضل خيار متوافق حتى %dp.</string>
+    <string name="mode_video">فيديو</string>
+    <string name="mode_audio">صوت</string>
+    <string name="quality_title">الجودة المتاحة</string>
+    <string name="no_video_qualities">لا توجد جودات فيديو منفصلة؛ سيتم استخدام الصيغة الافتراضية أو الصوت.</string>
+    <string name="audio_format_title">صيغة الصوت</string>
+    <string name="subtitles_title">الترجمة (Subtitles)</string>
+    <string name="subtitles_none">بدون ترجمة</string>
+    <string name="playlist_title">قائمة تشغيل (%d عنصر)</string>
+    <string name="playlist_select_all">تحديد الكل</string>
+    <string name="playlist_clear_all">إلغاء التحديد</string>
+    <string name="playlist_selected_count">تم تحديد %d</string>
+    <string name="clip_enable">قص جزء محدد من المقطع</string>
+    <string name="clip_from">من (د:ث)</string>
+    <string name="clip_to">إلى (د:ث)</string>
+    <string name="clip_duration">المدة الكلية: %s</string>
+    <string name="clip_selected_range">طول المقطع: %s</string>
+    <string name="clip_error_format">صيغة الوقت غير صحيحة. اكتب مثلاً 1:30</string>
+    <string name="clip_error_need_end">اكتب وقت النهاية</string>
+    <string name="clip_error_order">وقت النهاية يجب أن يكون بعد البداية</string>
+    <string name="clip_error_start_bounds">البداية تتجاوز مدة الملف (%s)</string>
+    <string name="clip_error_end_bounds">النهاية تتجاوز مدة الملف (%s)</string>
+    <string name="action_download_now">تحميل الآن</string>
+    <string name="action_add_to_queue">إضافة للطابور</string>
+    <string name="action_add_playlist_to_queue">إضافة %d عنصر للطابور</string>
+    <string name="status_invalid_url">الرابط غير صالح. تأكد أنه يبدأ بـ http أو https.</string>
+    <string name="status_check_clip">تحقق من وقت بداية ونهاية المقطع.</string>
+    <string name="status_added_to_queue">تمت الإضافة إلى الطابور ✓</string>
+    <string name="status_playlist_queued">تمت إضافة %d عنصر إلى الطابور ✓</string>
+    <string name="status_shared_received">تم استلام الرابط من المشاركة ✓ اختر الإعدادات واضغط تحميل.</string>
+    <string name="status_shared_no_url">لم أجد رابطاً صالحاً في النص المشترك.</string>
+    <string name="confirm_download_title">تأكيد التحميل</string>
+    <string name="confirm_download_type">النوع: %s</string>
+    <string name="confirm_download_size">الحجم المتوقع: %s</string>
+    <string name="confirm_download_clip">المقطع: %1$s ← %2$s</string>
+    <string name="confirm_download_note">الحجم تقديري وقد يختلف قليلاً بعد الدمج.</string>
+    <string name="confirm_download_unknown_size">تعذر معرفة الحجم مسبقاً.</string>
+    <string name="action_start">بدء</string>
+    <string name="action_cancel">إلغاء</string>
+
+    <!-- Queue Screen -->
+    <string name="queue_empty_title">الطابور فارغ</string>
+    <string name="queue_empty_subtitle">الصق رابطاً أو شاركه من أي تطبيق لبدء التحميل في الخلفية.</string>
+    <string name="queue_pause_all">إيقاف الكل</string>
+    <string name="queue_resume_all">استئناف الكل</string>
+    <string name="queue_clear_finished">مسح المكتمل</string>
+    <string name="queue_wifi_waiting">بانتظار شبكة Wi-Fi</string>
+    <string name="action_pause">إيقاف</string>
+    <string name="action_resume">استئناف</string>
+    <string name="action_retry">إعادة المحاولة</string>
+    <string name="action_move_top">تقديم للأول</string>
+    <string name="action_remove">حذف</string>
+    <string name="cancel_sheet_title">إلغاء التحميل؟</string>
+    <string name="cancel_sheet_body">سيتم حذف الملفات المؤقتة الجزئية لهذه المهمة نهائياً.</string>
+    <string name="cancel_sheet_confirm">نعم، احذف وألغِ</string>
+    <string name="cancel_sheet_keep">إبقاء المهمة</string>
+    <string name="phase_queued">في الانتظار</string>
+    <string name="phase_downloading">جارٍ التحميل</string>
+    <string name="phase_paused">متوقف مؤقتاً</string>
+    <string name="phase_completed">مكتمل</string>
+    <string name="phase_failed">فشل</string>
+    <string name="phase_cancelled">ملغى</string>
+
+    <!-- Library Screen -->
+    <string name="library_search_hint">ابحث في المحفوظات…</string>
+    <string name="filter_all">الكل</string>
+    <string name="filter_video">فيديو</string>
+    <string name="filter_audio">صوت</string>
+    <string name="filter_clipped">مقصوص</string>
+    <string name="filter_failed">فاشل</string>
+    <string name="library_empty_title">مكتبتك فارغة</string>
+    <string name="library_empty_subtitle">ستظهر هنا جميع الفيديوهات والصوتيات المحفوظة والمهام الفاشلة لإعادة المحاولة.</string>
+    <string name="action_play">تشغيل</string>
+    <string name="action_share">مشاركة</string>
+    <string name="action_copy_url">نسخ الرابط</string>
+    <string name="action_delete_record">حذف من السجل</string>
+    <string name="action_delete_file">حذف الملف والسجل</string>
+    <string name="copied_to_clipboard">تم نسخ الرابط</string>
+    <string name="file_unavailable">الملف لم يعد موجوداً في تخزين الجهاز</string>
+
+    <!-- Player -->
+    <string name="player_now_playing">قيد التشغيل</string>
+    <string name="player_expand">تكبير المشغل</string>
+    <string name="player_collapse">تصغير المشغل</string>
+    <string name="player_close">إغلاق المشغل</string>
+
+    <!-- Settings Screen -->
+    <string name="settings_appearance_section">المظهر واللغة</string>
+    <string name="settings_language">لغة التطبيق</string>
+    <string name="lang_arabic">العربية</string>
+    <string name="lang_english">English</string>
+    <string name="lang_system">حسب النظام</string>
+    <string name="settings_theme">النمط البصري</string>
+    <string name="theme_calm_dark">داكن نيون هادئ</string>
+    <string name="theme_light">فاتح نقي</string>
+    <string name="theme_system">حسب النظام</string>
+
+    <string name="settings_download_section">سلوك التحميل</string>
+    <string name="settings_concurrent">الحد الأقصى للتحميلات المتزامنة</string>
+    <string name="settings_default_quality">الجودة الافتراضية القصوى</string>
+    <string name="settings_default_audio">صيغة الصوت الافتراضية</string>
+    <string name="settings_wifi_only">التحميل عبر Wi-Fi فقط</string>
+    <string name="settings_wifi_only_sub">إيقاف الطابور تلقائياً عند استخدام بيانات الهاتف</string>
+    <string name="settings_confirm_size">تأكيد الحجم قبل التحميل</string>
+    <string name="settings_confirm_size_sub">إظهار ملخص الحجم قبل بدء كل مهمة</string>
+
+    <string name="settings_engine_section">المحرك والتشخيص</string>
+    <string name="settings_engine_version">إصدار المحرك</string>
+    <string name="settings_engine_unknown">جاهز (اضغط تحديث للفحص)</string>
+    <string name="settings_update_engine">تحديث محرك yt-dlp</string>
+    <string name="settings_updating_engine">جارٍ تحديث محرك التحميل…</string>
+    <string name="settings_clear_cache">مسح الملفات المؤقتة</string>
+    <string name="settings_cache_cleared">تم مسح %s من الملفات المؤقتة</string>
+
+    <string name="settings_advanced_section">إعدادات يوتيوب المتقدمة</string>
+    <string name="settings_advanced_sub">ملف الكوكيز و PO Token و Visitor Data</string>
+    <string name="settings_import_cookies">استيراد ملف cookies.txt</string>
+    <string name="settings_replace_cookies">استبدال ملف الكوكيز (محمّل)</string>
+    <string name="settings_delete_cookies">حذف ملف الكوكيز</string>
+    <string name="settings_cookies_imported">تم استيراد ملف الكوكيز بنجاح ✓</string>
+    <string name="settings_cookies_failed">تعذر قراءة ملف الكوكيز</string>
+    <string name="settings_cookies_deleted">تم حذف ملف الكوكيز</string>
+    <string name="settings_po_token">PO Token</string>
+    <string name="settings_visitor_data">Visitor Data</string>
+    <string name="settings_save_advanced">حفظ الإعدادات المتقدمة</string>
+    <string name="settings_advanced_saved">تم حفظ إعدادات يوتيوب المتقدمة ✓</string>
+    <string name="settings_po_hint">الصيغة: web.gvs+TOKEN. يفيد عند ظهور خطأ 403 أو التحقق.</string>
+
+    <!-- Notifications -->
+    <string name="notif_channel_progress">تقدم التحميل</string>
+    <string name="notif_channel_result">نتيجة التحميل</string>
+    <string name="notif_preparing">جارٍ التحضير…</string>
+    <string name="notif_downloading">جارٍ التحميل %1$d%% • %2$s</string>
+    <string name="notif_paused">متوقف مؤقتاً • %d%%</string>
+    <string name="notif_completed_title">تم الحفظ في المكتبة</string>
+    <string name="notif_failed_title">فشل التحميل</string>
+</resources>

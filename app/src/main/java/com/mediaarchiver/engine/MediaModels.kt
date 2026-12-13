@@ -1,0 +1,163 @@
+package com.mediaarchiver.engine
+
+import android.net.Uri
+import com.mediaarchiver.data.db.AudioFormat
+import java.util.Locale
+
+class DownloadFailedException(message: String) : Exception(message)
+
+class DownloadCancelledException : Exception("cancelled")
+
+data class QualityOption(
+    val height: Int,
+    val fps: Int = 0,
+    val bytes: Long = 0L,
+    val isHdr: Boolean = false
+)
+
+data class SubtitleOption(
+    val langCode: String,
+    val label: String,
+    val isAuto: Boolean = false
+)
+
+data class PlaylistEntry(
+    val id: String,
+    val title: String,
+    val url: String,
+    val durationSec: Int = 0,
+    val thumbnailUrl: String = ""
+)
+
+data class MediaInfo(
+    val url: String,
+    val title: String,
+    val uploader: String,
+    val thumbnailUrl: String,
+    val durationSec: Int,
+    val qualities: List<QualityOption>,
+    val audioBytes: Long,
+    val subtitles: List<SubtitleOption>,
+    val isPlaylist: Boolean = false,
+    val playlistEntries: List<PlaylistEntry> = emptyList(),
+    val bestClient: String?,
+    val bestUsedCookies: Boolean
+)
+
+data class DownloadSpec(
+    val taskId: Long,
+    val url: String,
+    val audioOnly: Boolean,
+    val audioFormat: AudioFormat = AudioFormat.M4A,
+    val maxHeight: Int,
+    val subtitleLang: String? = null,
+    val clipStart: Int = -1,
+    val clipEnd: Int = -1,
+    val estimatedBytes: Long = 0L,
+    val hasPreferred: Boolean = false,
+    val preferredClient: String? = null,
+    val preferredCookies: Boolean = false
+) {
+    val hasClip: Boolean get() = clipStart >= 0 && clipEnd > clipStart
+}
+
+data class SavedMediaResult(
+    val displayPath: String,
+    val contentUri: String,
+    val fileSizeBytes: Long
+)
+
+data class ProgressUpdate(
+    val fraction: Float,
+    val downloadedBytes: Long,
+    val totalBytes: Long,
+    val speedText: String,
+    val etaText: String
+)
+
+fun cleanUrl(raw: String?): String? {
+    if (raw == null) return null
+    val match = Regex("https?://\\S+", RegexOption.IGNORE_CASE).find(raw) ?: return null
+    val junk = "-–—.,;!?\"'()[]{}<>،؛"
+    val cleaned = match.value.trim { ch ->
+        ch.isWhitespace() || ch.category == CharCategory.FORMAT || junk.indexOf(ch) >= 0
+    }
+    return if (cleaned.length > 8) cleaned else null
+}
+
+fun isPlausibleUrl(url: String): Boolean {
+    val host = Uri.parse(url).host ?: return false
+    return host.contains(".") && host.length >= 4
+}
+
+fun parseClockText(text: String): Int? {
+    val t = text.trim()
+    if (t.isEmpty()) return null
+    val parts = t.split(":")
+    if (parts.size > 3) return null
+    val nums = ArrayList<Int>()
+    for (part in parts) {
+        val n = part.trim().toIntOrNull() ?: return null
+        if (n < 0) return null
+        nums.add(n)
+    }
+    return when (nums.size) {
+        1 -> nums[0]
+        2 -> {
+            if (nums[1] > 59) return null
+            nums[0] * 60 + nums[1]
+        }
+        else -> {
+            if (nums[1] > 59 || nums[2] > 59) return null
+            nums[0] * 3600 + nums[1] * 60 + nums[2]
+        }
+    }
+}
+
+fun formatBytes(bytes: Long): String {
+    if (bytes <= 0L) return "0 MB"
+    val mb = bytes / 1048576.0
+    return if (mb >= 1024.0) {
+        String.format(Locale.US, "%.2f GB", mb / 1024.0)
+    } else if (mb >= 0.1) {
+        String.format(Locale.US, "%.1f MB", mb)
+    } else {
+        String.format(Locale.US, "%.0f KB", bytes / 1024.0)
+    }
+}
+
+fun formatTime(totalSec: Int): String {
+    val safe = totalSec.coerceAtLeast(0)
+    val h = safe / 3600
+    val m = (safe % 3600) / 60
+    val s = safe % 60
+    return if (h > 0) {
+        String.format(Locale.US, "%d:%02d:%02d", h, m, s)
+    } else {
+        String.format(Locale.US, "%d:%02d", m, s)
+    }
+}
+
+fun clockString(totalSec: Int): String {
+    val safe = totalSec.coerceAtLeast(0)
+    return String.format(
+        Locale.US, "%d:%02d:%02d",
+        safe / 3600, (safe % 3600) / 60, safe % 60
+    )
+}
+
+fun qualityLabel(option: QualityOption): String {
+    val base = qualityLabel(option.height)
+    val fpsSuffix = if (option.fps >= 50) "${option.fps}" else ""
+    val hdrSuffix = if (option.isHdr) " HDR" else ""
+    return if (fpsSuffix.isNotEmpty()) "$base$fpsSuffix$hdrSuffix" else "$base$hdrSuffix"
+}
+
+fun qualityLabel(height: Int): String {
+    return when {
+        height >= 4320 -> "${height}p (8K)"
+        height >= 2160 -> "${height}p (4K)"
+        height >= 1440 -> "${height}p (2K)"
+        else -> "${height}p"
+    }
+}

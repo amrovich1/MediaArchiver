@@ -1,0 +1,97 @@
+package com.mediaarchiver.data.repository
+
+import android.content.Context
+import android.net.Uri
+import com.mediaarchiver.DownloadService
+import com.mediaarchiver.data.db.DownloadTaskDao
+import com.mediaarchiver.data.db.DownloadTaskEntity
+import com.mediaarchiver.data.db.TaskStatus
+import com.mediaarchiver.data.db.VeloDatabase
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.withContext
+
+class DownloadRepository(
+    private val context: Context,
+    private val dao: DownloadTaskDao = VeloDatabase.getInstance(context).downloadTaskDao()
+) {
+    val queueTasks: Flow<List<DownloadTaskEntity>> = dao.observeQueueTasks()
+    val libraryTasks: Flow<List<DownloadTaskEntity>> = dao.observeLibraryTasks()
+    val activeQueueCount: Flow<Int> = dao.observeActiveQueueCount()
+    val runningCount: Flow<Int> = dao.observeRunningCount()
+
+    suspend fun enqueue(task: DownloadTaskEntity, prioritize: Boolean = false): Long {
+        val item = if (prioritize) {
+            task.copy(priorityOrder = -System.currentTimeMillis())
+        } else {
+            task
+        }
+        val id = dao.insert(item)
+        DownloadService.wakeQueue(context)
+        return id
+    }
+
+    suspend fun enqueueBatch(tasks: List<DownloadTaskEntity>) {
+        if (tasks.isEmpty()) return
+        dao.insertAll(tasks)
+        DownloadService.wakeQueue(context)
+    }
+
+    fun pauseTask(taskId: Long) {
+        DownloadService.pauseTask(context, taskId)
+    }
+
+    fun resumeTask(taskId: Long) {
+        DownloadService.resumeTask(context, taskId)
+    }
+
+    fun cancelTask(taskId: Long) {
+        DownloadService.cancelTask(context, taskId)
+    }
+
+    fun pauseAll() {
+        DownloadService.pauseAll(context)
+    }
+
+    fun resumeAll() {
+        DownloadService.resumeAll(context)
+    }
+
+    suspend fun moveToTop(taskId: Long) {
+        val currentMin = -System.currentTimeMillis()
+        dao.updatePriority(taskId, currentMin)
+    }
+
+    suspend fun retryTask(taskId: Long) {
+        dao.resetForRetry(taskId)
+        DownloadService.wakeQueue(context)
+    }
+
+    suspend fun deleteHistoryItem(task: DownloadTaskEntity, deleteMediaFile: Boolean) {
+        if (deleteMediaFile && !task.outputUri.isNullOrBlank()) {
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    context.contentResolver.delete(Uri.parse(task.outputUri), null, null)
+                }
+            }
+        }
+        dao.deleteById(task.id)
+    }
+
+    suspend fun clearFinishedFromQueue() {
+        val running = dao.getRunningTasks()
+        if (running.isEmpty()) {
+            // Cancelled tasks are already excluded from observeQueueTasks, clean any stray records
+        }
+    }
+
+    suspend fun clearAllHistory() {
+        dao.clearFinishedHistory()
+    }
+
+    suspend fun getById(id: Long): DownloadTaskEntity? = dao.getById(id)
+
+    suspend fun markStatus(id: Long, status: TaskStatus, message: String) {
+        dao.updateStatus(id, status, message)
+    }
+}

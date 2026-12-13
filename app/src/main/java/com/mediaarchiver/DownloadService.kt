@@ -8,261 +8,390 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.os.IBinder
 import android.os.PowerManager
 import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
+import com.mediaarchiver.data.db.AudioFormat
+import com.mediaarchiver.data.db.DownloadTaskDao
+import com.mediaarchiver.data.db.DownloadTaskEntity
+import com.mediaarchiver.data.db.TaskStatus
+import com.mediaarchiver.data.db.VeloDatabase
+import com.mediaarchiver.data.prefs.SettingsDataStore
+import com.mediaarchiver.data.prefs.UserPreferences
+import com.mediaarchiver.engine.DownloadCancelledException
+import com.mediaarchiver.engine.DownloadFailedException
+import com.mediaarchiver.engine.DownloadSession
+import com.mediaarchiver.engine.DownloadSpec
+import com.mediaarchiver.engine.Downloader
+import com.mediaarchiver.engine.ProgressUpdate
+import com.mediaarchiver.engine.formatBytes
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.util.concurrent.ConcurrentHashMap
 
-/** The one and only download state. The UI and the notification both read from here. */
-enum class Phase { Idle, Downloading, Paused, Cancelled, Completed, Error }
-
-object DownloadState {
-    val phase = MutableStateFlow(Phase.Idle)
-    val progress = MutableStateFlow(0f)
-    val bytesText = MutableStateFlow("")
-    val status = MutableStateFlow("جاهز. الصق الرابط ثم اضغط ابدأ.")
-    val confirmCancel = MutableStateFlow(false)
+object QueueRuntimeState {
+    val waitingForWifi = MutableStateFlow(false)
+    val activeRunningCount = MutableStateFlow(0)
 }
 
-/**
- * Owns the download. Every state change (start, pause, resume, cancel, finish)
- * happens here, on the main thread, so the screen and the notification always agree.
- */
 class DownloadService : Service() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private lateinit var dao: DownloadTaskDao
+    private lateinit var settingsStore: SettingsDataStore
+
+    private val sessions = ConcurrentHashMap<Long, DownloadSession>()
+    private val dispatchMutex = Mutex()
 
     @Volatile
-    private var session: DownloadSession? = null
-    private var worker: Job? = null
+    private var currentPrefs = UserPreferences()
+
+    @Volatile
+    private var lastNotifyMs = 0L
+
+    @Volatile
+    private var foregroundStarted = false
+
     private var wakeLock: PowerManager.WakeLock? = null
-    private var resumeAfterNo = false
-    private var cancelling = false
-
-    @Volatile
-    private var lastNotify = 0L
-
-    private val listener = object : DownloadSession.Listener {
-        override fun onStatus(text: String) {
-            if (session == null) return
-            DownloadState.status.value = text
-            refreshNotification()
-        }
-
-        override fun onProgress(fraction: Float, bytesText: String) {
-            if (session == null) return
-            DownloadState.progress.value = fraction
-            DownloadState.bytesText.value = bytesText
-            val now = SystemClock.elapsedRealtime()
-            if (now - lastNotify >= 1000L) {
-                lastNotify = now
-                refreshNotification()
-            }
-        }
-    }
+    private var networkCallback: ConnectivityManager.NetworkCallback? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
         super.onCreate()
+        dao = VeloDatabase.getInstance(applicationContext).downloadTaskDao()
+        settingsStore = SettingsDataStore(applicationContext)
         createChannels()
+        registerWifiMonitor()
+
+        scope.launch {
+            dao.recoverInterruptedDownloads()
+            settingsStore.preferences.collect { prefs ->
+                currentPrefs = prefs
+                dispatchNextTasks()
+            }
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent == null) {
-            stopSelf()
-            return START_NOT_STICKY
-        }
-
-        when (intent.action) {
-            ACTION_START -> handleStart(intent)
-            ACTION_PAUSE -> handlePause()
-            ACTION_RESUME -> handleResume()
-            ACTION_REQUEST_CANCEL -> handleRequestCancel()
-            ACTION_CANCEL_NO -> handleCancelNo()
-            ACTION_CANCEL_YES -> handleCancelYes()
-            else -> Unit
-        }
-
-        if (session == null && intent.action != ACTION_START) {
-            stopSelf()
+        ensureForeground()
+        when (intent?.action) {
+            ACTION_WAKE_QUEUE -> scope.launch { dispatchNextTasks() }
+            ACTION_PAUSE_TASK -> {
+                val id = intent.getLongExtra(EXTRA_TASK_ID, -1L)
+                if (id > 0) scope.launch { handlePauseTask(id) }
+            }
+            ACTION_RESUME_TASK -> {
+                val id = intent.getLongExtra(EXTRA_TASK_ID, -1L)
+                if (id > 0) scope.launch { handleResumeTask(id) }
+            }
+            ACTION_CANCEL_TASK -> {
+                val id = intent.getLongExtra(EXTRA_TASK_ID, -1L)
+                if (id > 0) scope.launch { handleCancelTask(id) }
+            }
+            ACTION_PAUSE_ALL -> scope.launch { handlePauseAll() }
+            ACTION_RESUME_ALL -> scope.launch { handleResumeAll() }
+            else -> scope.launch { dispatchNextTasks() }
         }
         return START_NOT_STICKY
     }
 
-    // ---------- Commands ----------
+    private fun ensureForeground() {
+        if (foregroundStarted) return
+        foregroundStarted = true
+        ServiceCompat.startForeground(
+            this,
+            NOTIF_ID,
+            buildNotification(null),
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+        )
+    }
 
-    private fun handleStart(intent: Intent) {
-        // Must be called right away after startForegroundService().
-        startInForeground(buildNotification())
+    private suspend fun dispatchNextTasks() {
+        dispatchMutex.withLock {
+            currentPrefs = settingsStore.preferences.first()
 
-        if (session != null) return
+            if (currentPrefs.wifiOnly && !isOnWifi()) {
+                QueueRuntimeState.waitingForWifi.value = true
+                // Pause actively running sessions when Wi-Fi is lost under wifiOnly mode
+                val runningIds = sessions.keys.toList()
+                for (id in runningIds) {
+                    sessions[id]?.pause()
+                    dao.updateStatus(id, TaskStatus.PAUSED, getString(R.string.queue_wifi_waiting))
+                }
+                updateActiveStateAndNotification()
+                return
+            } else {
+                QueueRuntimeState.waitingForWifi.value = false
+            }
 
-        val spec = specFromIntent(intent)
-        if (spec == null) {
-            DownloadState.status.value = "الرابط غير صالح."
-            DownloadState.phase.value = Phase.Error
-            stopForeground(STOP_FOREGROUND_REMOVE)
-            stopSelf()
-            return
+            val activeRunning = sessions.values.count { !it.isPaused() }
+            val slots = (currentPrefs.maxConcurrentDownloads - activeRunning).coerceAtLeast(0)
+            if (slots > 0) {
+                val next = dao.getNextQueued(slots)
+                for (task in next) {
+                    launchTaskSession(task)
+                }
+            }
+            updateActiveStateAndNotification()
+
+            if (sessions.isEmpty()) {
+                val remaining = dao.getNextQueued(1)
+                if (remaining.isEmpty()) {
+                    stopForegroundAndSelf()
+                }
+            }
         }
+    }
 
-        val newSession = DownloadSession(applicationContext, spec, listener)
-        session = newSession
-        resumeAfterNo = false
-        cancelling = false
-        DownloadState.confirmCancel.value = false
-        DownloadState.progress.value = 0f
-        DownloadState.bytesText.value = ""
-        DownloadState.status.value = "جارٍ التحضير…"
-        DownloadState.phase.value = Phase.Downloading
+    private suspend fun launchTaskSession(task: DownloadTaskEntity) {
+        if (sessions.containsKey(task.id)) return
+
+        val audioFmt = AudioFormat.entries.firstOrNull {
+            it.ext.equals(task.targetFormat, ignoreCase = true)
+        } ?: AudioFormat.M4A
+
+        val spec = DownloadSpec(
+            taskId = task.id,
+            url = task.url,
+            audioOnly = task.isAudioOnly,
+            audioFormat = audioFmt,
+            maxHeight = task.maxHeight,
+            subtitleLang = task.subtitleLang,
+            clipStart = task.clipStartSec,
+            clipEnd = task.clipEndSec,
+            estimatedBytes = task.estimatedBytes,
+            hasPreferred = task.hasPreferred,
+            preferredClient = task.preferredClient,
+            preferredCookies = task.preferredCookies
+        )
+
+        dao.updateStatus(task.id, TaskStatus.DOWNLOADING, getString(R.string.notif_preparing))
         acquireWakeLock()
-        refreshNotification()
 
-        worker = scope.launch { runSession(newSession) }
-    }
+        val listener = object : DownloadSession.Listener {
+            override fun onStatus(text: String) {
+                scope.launch {
+                    val current = dao.getById(task.id)
+                    if (current?.status == TaskStatus.DOWNLOADING) {
+                        dao.updateStatus(task.id, TaskStatus.DOWNLOADING, text)
+                        throttledNotify(current)
+                    }
+                }
+            }
 
-    private fun handlePause() {
-        val s = session ?: return
-        if (cancelling) return
-        if (DownloadState.phase.value != Phase.Downloading) return
-        if (s.pause()) {
-            releaseWakeLock()
-            DownloadState.status.value = "تم الإيقاف مؤقتاً. اضغط استئناف للمتابعة."
-            DownloadState.phase.value = Phase.Paused
-            refreshNotification()
+            override fun onProgress(update: ProgressUpdate) {
+                scope.launch {
+                    dao.updateProgress(
+                        id = task.id,
+                        progress = update.fraction,
+                        downloaded = update.downloadedBytes,
+                        total = update.totalBytes,
+                        speed = update.speedText,
+                        eta = update.etaText
+                    )
+                    val now = SystemClock.elapsedRealtime()
+                    if (now - lastNotifyMs >= 900L) {
+                        lastNotifyMs = now
+                        val current = dao.getById(task.id)
+                        refreshNotification(current)
+                    }
+                }
+            }
+        }
+
+        val session = DownloadSession(applicationContext, spec, listener)
+        sessions[task.id] = session
+        QueueRuntimeState.activeRunningCount.value = sessions.size
+
+        scope.launch {
+            runSession(task, session)
         }
     }
 
-    private fun handleResume() {
-        val s = session ?: return
-        if (cancelling) return
-        DownloadState.confirmCancel.value = false
-        resumeAfterNo = false
-        if (DownloadState.phase.value != Phase.Paused) return
-        acquireWakeLock()
-        DownloadState.status.value = "جارٍ استئناف التحميل…"
-        DownloadState.phase.value = Phase.Downloading
-        s.resume()
-        refreshNotification()
-    }
+    private suspend fun runSession(task: DownloadTaskEntity, session: DownloadSession) {
+        var successMessage: String? = null
+        var cancelled = false
+        var errorText: String? = null
 
-    /** Cancel was pressed: stop temporarily and ask the user to confirm. */
-    private fun handleRequestCancel() {
-        val s = session ?: return
-        if (cancelling) return
-        val phase = DownloadState.phase.value
-        if (phase == Phase.Downloading) {
-            if (!s.pause()) return
-            resumeAfterNo = true
-            releaseWakeLock()
-            DownloadState.status.value = "تم الإيقاف مؤقتاً. هل تريد إلغاء التحميل؟"
-            DownloadState.phase.value = Phase.Paused
-        } else if (phase == Phase.Paused) {
-            resumeAfterNo = false
-        } else {
-            return
-        }
-        DownloadState.confirmCancel.value = true
-        refreshNotification()
-    }
-
-    /** "No": keep the download. It continues only if it was running before the question. */
-    private fun handleCancelNo() {
-        if (!DownloadState.confirmCancel.value) return
-        DownloadState.confirmCancel.value = false
-        if (resumeAfterNo) {
-            resumeAfterNo = false
-            handleResume()
-        }
-    }
-
-    /** "Yes": stop for good and delete the partial files. */
-    private fun handleCancelYes() {
-        val s = session ?: return
-        DownloadState.confirmCancel.value = false
-        resumeAfterNo = false
-        if (cancelling) return
-        cancelling = true
-        DownloadState.status.value = "جارٍ الإلغاء…"
-        s.cancel()
-        refreshNotification()
-    }
-
-    // ---------- Running the session ----------
-
-    private suspend fun runSession(s: DownloadSession) {
-        var phase: Phase
-        var message: String
         try {
-            val saved = s.run()
-            phase = Phase.Completed
-            message = "تم الحفظ ✓\n" + saved
-        } catch (e: DownloadCancelledException) {
-            phase = Phase.Cancelled
-            message = "تم إلغاء التحميل."
+            val saved = session.run()
+            dao.markCompleted(
+                id = task.id,
+                outputUri = saved.contentUri,
+                displayPath = saved.displayPath,
+                fileSize = saved.fileSizeBytes,
+                completedAt = System.currentTimeMillis(),
+                message = saved.displayPath
+            )
+            successMessage = "${task.title}\n${saved.displayPath}"
+        } catch (_: DownloadCancelledException) {
+            cancelled = true
+            dao.deleteById(task.id)
         } catch (e: Exception) {
-            phase = Phase.Error
-            message = "فشل: " + shortReason(e)
+            errorText = shortReason(e)
+            dao.markFailed(
+                id = task.id,
+                error = errorText,
+                message = errorText,
+                failedAt = System.currentTimeMillis()
+            )
+        } finally {
+            sessions.remove(task.id)
+            QueueRuntimeState.activeRunningCount.value = sessions.size
         }
 
         withContext(Dispatchers.Main) {
-            finish(phase, message)
+            if (successMessage != null) {
+                showResultNotification(ok = true, text = successMessage, taskId = task.id.toInt())
+            } else if (!cancelled && errorText != null) {
+                showResultNotification(
+                    ok = false,
+                    text = "${task.title}\n$errorText",
+                    taskId = task.id.toInt()
+                )
+            }
+        }
+
+        dispatchNextTasks()
+    }
+
+    private suspend fun handlePauseTask(taskId: Long) {
+        val active = sessions[taskId]
+        if (active != null) {
+            active.pause()
+        }
+        dao.updateStatus(taskId, TaskStatus.PAUSED, getString(R.string.phase_paused))
+        updateActiveStateAndNotification()
+        dispatchNextTasks()
+    }
+
+    private suspend fun handleResumeTask(taskId: Long) {
+        val active = sessions[taskId]
+        if (active != null) {
+            dao.updateStatus(taskId, TaskStatus.DOWNLOADING, getString(R.string.phase_downloading))
+            active.resume()
+        } else {
+            dao.updateStatus(taskId, TaskStatus.QUEUED, getString(R.string.phase_queued))
+            dispatchNextTasks()
+        }
+        updateActiveStateAndNotification()
+    }
+
+    private suspend fun handleCancelTask(taskId: Long) {
+        val active = sessions[taskId]
+        if (active != null) {
+            active.cancel()
+        } else {
+            Downloader.taskDir(applicationContext, taskId).deleteRecursively()
+            dao.deleteById(taskId)
+        }
+        updateActiveStateAndNotification()
+        dispatchNextTasks()
+    }
+
+    private suspend fun handlePauseAll() {
+        sessions.values.forEach { it.pause() }
+        dao.getRunningTasks().forEach {
+            dao.updateStatus(it.id, TaskStatus.PAUSED, getString(R.string.phase_paused))
+        }
+        updateActiveStateAndNotification()
+    }
+
+    private suspend fun handleResumeAll() {
+        dao.getPausedTasks().forEach { task ->
+            val active = sessions[task.id]
+            if (active != null) {
+                dao.updateStatus(task.id, TaskStatus.DOWNLOADING, getString(R.string.phase_downloading))
+                active.resume()
+            } else {
+                dao.updateStatus(task.id, TaskStatus.QUEUED, getString(R.string.phase_queued))
+            }
+        }
+        dispatchNextTasks()
+    }
+
+    private suspend fun updateActiveStateAndNotification() {
+        val running = dao.getRunningTasks()
+        QueueRuntimeState.activeRunningCount.value = running.size
+        if (running.isEmpty()) {
+            releaseWakeLock()
+        }
+        refreshNotification(running.firstOrNull())
+    }
+
+    private fun throttledNotify(task: DownloadTaskEntity?) {
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastNotifyMs >= 600L) {
+            lastNotifyMs = now
+            refreshNotification(task)
         }
     }
 
-    private fun finish(phase: Phase, message: String) {
-        session = null
-        worker = null
-        resumeAfterNo = false
-        cancelling = false
-        releaseWakeLock()
-
-        DownloadState.confirmCancel.value = false
-        DownloadState.status.value = message
-        DownloadState.progress.value = 0f
-        DownloadState.bytesText.value = ""
-        DownloadState.phase.value = phase
-
-        stopForeground(STOP_FOREGROUND_REMOVE)
-        if (phase == Phase.Completed || phase == Phase.Error) {
-            showResult(phase == Phase.Completed, message)
+    private suspend fun stopForegroundAndSelf() {
+        val running = dao.getRunningTasks()
+        val queued = dao.getNextQueued(1)
+        if (running.isEmpty() && queued.isEmpty() && sessions.isEmpty()) {
+            releaseWakeLock()
+            withContext(Dispatchers.Main) {
+                foregroundStarted = false
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                stopSelf()
+            }
         }
-        stopSelf()
     }
 
     private fun shortReason(e: Exception): String {
-        val text = e.message ?: "خطأ غير معروف"
-        if (e is DownloadFailedException) {
-            return text.take(1500)
-        }
-        val last = text.lines().lastOrNull { it.isNotBlank() } ?: "خطأ غير معروف"
-        return last.take(300)
+        val text = e.message ?: "Unknown error"
+        if (e is DownloadFailedException) return text.take(800)
+        return (text.lines().lastOrNull { it.isNotBlank() } ?: "Unknown error").take(300)
     }
 
-    private fun specFromIntent(intent: Intent): DownloadSpec? {
-        val url = intent.getStringExtra(EXTRA_URL) ?: return null
-        return DownloadSpec(
-            url = url,
-            audioOnly = intent.getBooleanExtra(EXTRA_AUDIO, false),
-            maxHeight = intent.getIntExtra(EXTRA_HEIGHT, 0),
-            clipStart = intent.getIntExtra(EXTRA_CLIP_START, -1),
-            clipEnd = intent.getIntExtra(EXTRA_CLIP_END, -1),
-            estimatedBytes = intent.getLongExtra(EXTRA_EST, 0L),
-            hasPreferred = intent.getBooleanExtra(EXTRA_HAS_PREF, false),
-            preferredClient = intent.getStringExtra(EXTRA_PREF_CLIENT),
-            preferredCookies = intent.getBooleanExtra(EXTRA_PREF_COOKIES, false)
-        )
+    // ---------- Connectivity ----------
+
+    private fun isOnWifi(): Boolean {
+        val cm = getSystemService(ConnectivityManager::class.java) ?: return false
+        val network = cm.activeNetwork ?: return false
+        val caps = cm.getNetworkCapabilities(network) ?: return false
+        return caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
+    }
+
+    private fun registerWifiMonitor() {
+        val cm = getSystemService(ConnectivityManager::class.java) ?: return
+        val request = NetworkRequest.Builder()
+            .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+            .build()
+        val cb = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                if (currentPrefs.wifiOnly) {
+                    scope.launch { handleResumeAll() }
+                }
+            }
+
+            override fun onLost(network: Network) {
+                if (currentPrefs.wifiOnly) {
+                    scope.launch { dispatchNextTasks() }
+                }
+            }
+        }
+        networkCallback = cb
+        runCatching { cm.registerNetworkCallback(request, cb) }
     }
 
     // ---------- Notifications ----------
@@ -270,96 +399,109 @@ class DownloadService : Service() {
     private fun createChannels() {
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(
-            NotificationChannel(CHANNEL_PROGRESS, "تقدم التحميل", NotificationManager.IMPORTANCE_LOW)
+            NotificationChannel(
+                CHANNEL_PROGRESS,
+                getString(R.string.notif_channel_progress),
+                NotificationManager.IMPORTANCE_LOW
+            )
         )
         nm.createNotificationChannel(
-            NotificationChannel(CHANNEL_RESULT, "نتيجة التحميل", NotificationManager.IMPORTANCE_DEFAULT)
+            NotificationChannel(
+                CHANNEL_RESULT,
+                getString(R.string.notif_channel_result),
+                NotificationManager.IMPORTANCE_DEFAULT
+            )
         )
     }
 
-    private fun startInForeground(notification: Notification) {
-        ServiceCompat.startForeground(
-            this,
-            NOTIF_ID,
-            notification,
-            ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
-        )
+    private fun refreshNotification(task: DownloadTaskEntity?) {
+        if (!foregroundStarted) return
+        getSystemService(NotificationManager::class.java)
+            .notify(NOTIF_ID, buildNotification(task))
     }
 
-    private fun refreshNotification() {
-        if (session == null) return
-        getSystemService(NotificationManager::class.java).notify(NOTIF_ID, buildNotification())
-    }
+    private fun buildNotification(task: DownloadTaskEntity?): Notification {
+        val waitingWifi = QueueRuntimeState.waitingForWifi.value
+        val activeCount = sessions.size
 
-    private fun buildNotification(): Notification {
-        val phase = DownloadState.phase.value
-        val paused = phase == Phase.Paused
-        val percent = (DownloadState.progress.value * 100f).toInt().coerceIn(0, 100)
-        val bytes = DownloadState.bytesText.value
-
-        val text = if (paused) {
-            var t = "متوقف مؤقتاً"
-            if (percent > 0) t += " • " + percent + "%"
-            if (bytes.isNotEmpty()) t += " • " + bytes
-            t
-        } else if (percent > 0) {
-            var t = "جارٍ التحميل: " + percent + "%"
-            if (bytes.isNotEmpty()) t += " • " + bytes
-            t
+        val percent = ((task?.progress ?: 0f) * 100f).toInt().coerceIn(0, 100)
+        val title = if (task != null) {
+            if (activeCount > 1) "${getString(R.string.app_name)} ($activeCount)" else task.title.take(40)
         } else {
-            DownloadState.status.value
+            getString(R.string.app_name)
+        }
+
+        val body = when {
+            waitingWifi -> getString(R.string.queue_wifi_waiting)
+            task == null -> getString(R.string.notif_preparing)
+            task.status == TaskStatus.PAUSED -> getString(R.string.notif_paused, percent)
+            percent > 0 -> {
+                val bytesInfo = if (task.totalBytes > 0) {
+                    "${formatBytes(task.downloadedBytes)} / ${formatBytes(task.totalBytes)}"
+                } else {
+                    task.statusMessage
+                }
+                getString(R.string.notif_downloading, percent, bytesInfo)
+            }
+            else -> task.statusMessage.ifBlank { getString(R.string.notif_preparing) }
         }
 
         val builder = NotificationCompat.Builder(this, CHANNEL_PROGRESS)
-            .setSmallIcon(if (paused) android.R.drawable.ic_media_pause else android.R.drawable.stat_sys_download)
-            .setContentTitle(getString(R.string.app_name))
-            .setContentText(text)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
-            .setProgress(100, percent, !paused && percent <= 0)
+            .setSmallIcon(R.drawable.ic_notif_download)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setProgress(100, percent, !waitingWifi && percent <= 0)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .setContentIntent(openAppIntent())
 
-        if (paused) {
-            builder.addAction(android.R.drawable.ic_media_play, "استئناف", serviceIntent(ACTION_RESUME, 12))
-        } else {
-            builder.addAction(android.R.drawable.ic_media_pause, "إيقاف", serviceIntent(ACTION_PAUSE, 11))
+        if (task != null) {
+            if (task.status == TaskStatus.PAUSED) {
+                builder.addAction(
+                    R.drawable.ic_notif_play,
+                    getString(R.string.action_resume),
+                    serviceIntent(ACTION_RESUME_TASK, task.id, 12)
+                )
+            } else {
+                builder.addAction(
+                    R.drawable.ic_notif_pause,
+                    getString(R.string.action_pause),
+                    serviceIntent(ACTION_PAUSE_TASK, task.id, 11)
+                )
+            }
+            builder.addAction(
+                R.drawable.ic_notif_cancel,
+                getString(R.string.action_cancel),
+                serviceIntent(ACTION_CANCEL_TASK, task.id, 13)
+            )
         }
-        // Cancel opens the app, which pauses the download and asks for confirmation.
-        builder.addAction(android.R.drawable.ic_menu_close_clear_cancel, "إلغاء", confirmCancelIntent())
-
         return builder.build()
     }
 
-    private fun showResult(ok: Boolean, text: String) {
+    private fun showResultNotification(ok: Boolean, text: String, taskId: Int) {
         val notification = NotificationCompat.Builder(this, CHANNEL_RESULT)
-            .setSmallIcon(
-                if (ok) android.R.drawable.stat_sys_download_done else android.R.drawable.stat_notify_error
+            .setSmallIcon(if (ok) R.drawable.ic_notif_done else R.drawable.ic_notif_error)
+            .setContentTitle(
+                getString(if (ok) R.string.notif_completed_title else R.string.notif_failed_title)
             )
-            .setContentTitle(if (ok) "اكتمل التحميل" else "فشل التحميل")
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setAutoCancel(true)
             .setContentIntent(openAppIntent())
             .build()
-        getSystemService(NotificationManager::class.java).notify(RESULT_ID, notification)
+        getSystemService(NotificationManager::class.java).notify(RESULT_ID_BASE + taskId, notification)
     }
 
-    private fun serviceIntent(action: String, requestCode: Int): PendingIntent {
-        val intent = Intent(this, DownloadService::class.java).setAction(action)
+    private fun serviceIntent(action: String, taskId: Long, requestCode: Int): PendingIntent {
+        val intent = Intent(this, DownloadService::class.java)
+            .setAction(action)
+            .putExtra(EXTRA_TASK_ID, taskId)
         return PendingIntent.getService(
-            this, requestCode, intent,
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-        )
-    }
-
-    private fun confirmCancelIntent(): PendingIntent {
-        val intent = Intent(this, MainActivity::class.java)
-            .putExtra(MainActivity.EXTRA_CONFIRM_CANCEL, true)
-            .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-        return PendingIntent.getActivity(
-            this, 13, intent,
+            this,
+            requestCode + taskId.toInt(),
+            intent,
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
     }
@@ -368,17 +510,19 @@ class DownloadService : Service() {
         val intent = Intent(this, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         return PendingIntent.getActivity(
-            this, 0, intent,
+            this,
+            0,
+            intent,
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
     }
 
-    // ---------- Wake lock (time-limited, released while paused and when finished) ----------
+    // ---------- WakeLock ----------
 
     private fun acquireWakeLock() {
         if (wakeLock?.isHeld == true) return
         val pm = getSystemService(PowerManager::class.java)
-        val lock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "MediaArchiver:download")
+        val lock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Velo:DownloadQueue")
         lock.setReferenceCounted(false)
         lock.acquire(2 * 60 * 60 * 1000L)
         wakeLock = lock
@@ -393,82 +537,66 @@ class DownloadService : Service() {
     }
 
     override fun onDestroy() {
-        val s = session
-        if (s != null) {
-            s.cancel()
-            session = null
-            DownloadState.confirmCancel.value = false
-            DownloadState.progress.value = 0f
-            DownloadState.bytesText.value = ""
-            DownloadState.status.value = "تم إيقاف التحميل."
-            DownloadState.phase.value = Phase.Cancelled
+        networkCallback?.let { cb ->
+            runCatching {
+                getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(cb)
+            }
         }
+        sessions.values.forEach { it.cancel() }
+        sessions.clear()
+        QueueRuntimeState.activeRunningCount.value = 0
         releaseWakeLock()
         scope.cancel()
         super.onDestroy()
     }
 
     companion object {
-        const val ACTION_START = "com.mediaarchiver.START"
-        const val ACTION_PAUSE = "com.mediaarchiver.PAUSE"
-        const val ACTION_RESUME = "com.mediaarchiver.RESUME"
-        const val ACTION_REQUEST_CANCEL = "com.mediaarchiver.REQUEST_CANCEL"
-        const val ACTION_CANCEL_NO = "com.mediaarchiver.CANCEL_NO"
-        const val ACTION_CANCEL_YES = "com.mediaarchiver.CANCEL_YES"
+        const val ACTION_WAKE_QUEUE = "com.mediaarchiver.WAKE_QUEUE"
+        const val ACTION_PAUSE_TASK = "com.mediaarchiver.PAUSE_TASK"
+        const val ACTION_RESUME_TASK = "com.mediaarchiver.RESUME_TASK"
+        const val ACTION_CANCEL_TASK = "com.mediaarchiver.CANCEL_TASK"
+        const val ACTION_PAUSE_ALL = "com.mediaarchiver.PAUSE_ALL"
+        const val ACTION_RESUME_ALL = "com.mediaarchiver.RESUME_ALL"
 
-        private const val EXTRA_URL = "url"
-        private const val EXTRA_AUDIO = "audio"
-        private const val EXTRA_HEIGHT = "height"
-        private const val EXTRA_CLIP_START = "clip_start"
-        private const val EXTRA_CLIP_END = "clip_end"
-        private const val EXTRA_EST = "estimated_bytes"
-        private const val EXTRA_HAS_PREF = "has_preferred"
-        private const val EXTRA_PREF_CLIENT = "preferred_client"
-        private const val EXTRA_PREF_COOKIES = "preferred_cookies"
+        private const val EXTRA_TASK_ID = "task_id"
+        private const val CHANNEL_PROGRESS = "velo_download_progress"
+        private const val CHANNEL_RESULT = "velo_download_result"
+        private const val NOTIF_ID = 1001
+        private const val RESULT_ID_BASE = 2000
 
-        private const val CHANNEL_PROGRESS = "download_progress"
-        private const val CHANNEL_RESULT = "download_result"
-        private const val NOTIF_ID = 1
-        private const val RESULT_ID = 2
+        fun wakeQueue(ctx: Context) {
+            val intent = Intent(ctx, DownloadService::class.java).setAction(ACTION_WAKE_QUEUE)
+            runCatching { ContextCompat.startForegroundService(ctx, intent) }
+        }
 
-        fun start(ctx: Context, spec: DownloadSpec) {
+        fun pauseTask(ctx: Context, taskId: Long) {
+            sendAction(ctx, ACTION_PAUSE_TASK, taskId)
+        }
+
+        fun resumeTask(ctx: Context, taskId: Long) {
             val intent = Intent(ctx, DownloadService::class.java)
-                .setAction(ACTION_START)
-                .putExtra(EXTRA_URL, spec.url)
-                .putExtra(EXTRA_AUDIO, spec.audioOnly)
-                .putExtra(EXTRA_HEIGHT, spec.maxHeight)
-                .putExtra(EXTRA_CLIP_START, spec.clipStart)
-                .putExtra(EXTRA_CLIP_END, spec.clipEnd)
-                .putExtra(EXTRA_EST, spec.estimatedBytes)
-                .putExtra(EXTRA_HAS_PREF, spec.hasPreferred)
-                .putExtra(EXTRA_PREF_CLIENT, spec.preferredClient)
-                .putExtra(EXTRA_PREF_COOKIES, spec.preferredCookies)
-
-            DownloadState.confirmCancel.value = false
-            DownloadState.progress.value = 0f
-            DownloadState.bytesText.value = ""
-            DownloadState.status.value = "جارٍ التحضير…"
-            DownloadState.phase.value = Phase.Downloading
-            try {
-                ContextCompat.startForegroundService(ctx, intent)
-            } catch (e: Exception) {
-                DownloadState.status.value = "تعذر بدء خدمة التحميل: " + (e.message ?: "")
-                DownloadState.phase.value = Phase.Error
-            }
+                .setAction(ACTION_RESUME_TASK)
+                .putExtra(EXTRA_TASK_ID, taskId)
+            runCatching { ContextCompat.startForegroundService(ctx, intent) }
         }
 
-        private fun send(ctx: Context, action: String) {
-            try {
-                ctx.startService(Intent(ctx, DownloadService::class.java).setAction(action))
-            } catch (e: Exception) {
-                // ignore
-            }
+        fun cancelTask(ctx: Context, taskId: Long) {
+            sendAction(ctx, ACTION_CANCEL_TASK, taskId)
         }
 
-        fun pause(ctx: Context) = send(ctx, ACTION_PAUSE)
-        fun resume(ctx: Context) = send(ctx, ACTION_RESUME)
-        fun requestCancel(ctx: Context) = send(ctx, ACTION_REQUEST_CANCEL)
-        fun cancelNo(ctx: Context) = send(ctx, ACTION_CANCEL_NO)
-        fun cancelYes(ctx: Context) = send(ctx, ACTION_CANCEL_YES)
+        fun pauseAll(ctx: Context) {
+            sendAction(ctx, ACTION_PAUSE_ALL, -1L)
+        }
+
+        fun resumeAll(ctx: Context) {
+            val intent = Intent(ctx, DownloadService::class.java).setAction(ACTION_RESUME_ALL)
+            runCatching { ContextCompat.startForegroundService(ctx, intent) }
+        }
+
+        private fun sendAction(ctx: Context, action: String, taskId: Long) {
+            val intent = Intent(ctx, DownloadService::class.java).setAction(action)
+            if (taskId > 0) intent.putExtra(EXTRA_TASK_ID, taskId)
+            runCatching { ctx.startService(intent) }
+        }
     }
 }
