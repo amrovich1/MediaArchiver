@@ -35,6 +35,7 @@ class MainActivity : FragmentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         requestNotificationPermissionIfNeeded()
+        checkAndShowCrashReport()
 
         if (savedInstanceState == null) {
             handleIncomingIntent(intent)
@@ -48,6 +49,29 @@ class MainActivity : FragmentActivity() {
                 widthSizeClass = windowSizeClass.widthSizeClass,
                 isInPipMode = isInPipMode.value
             )
+        }
+    }
+
+    private fun checkAndShowCrashReport() {
+        val crashFile = java.io.File(filesDir, "crash.txt")
+        if (crashFile.exists()) {
+            val content = runCatching { crashFile.readText() }.getOrNull()
+            if (!content.isNullOrBlank()) {
+                android.app.AlertDialog.Builder(this)
+                    .setTitle("App Crash Report")
+                    .setMessage(content)
+                    .setPositiveButton("نسخ") { _, _ ->
+                        val clipboard = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("CrashLog", content))
+                        Toast.makeText(this, "تم نسخ تقرير الخطأ", Toast.LENGTH_SHORT).show()
+                        crashFile.delete()
+                    }
+                    .setNegativeButton("حذف") { _, _ ->
+                        crashFile.delete()
+                    }
+                    .setCancelable(false)
+                    .show()
+            }
         }
     }
 
