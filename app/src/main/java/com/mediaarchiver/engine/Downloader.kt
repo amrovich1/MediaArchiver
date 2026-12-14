@@ -344,6 +344,9 @@ object Downloader {
         }
         customHeaders.forEach { (k, v) ->
             if (k.isNotBlank() && v.isNotBlank()) {
+                if (k.equals("User-Agent", ignoreCase = true) && !userAgentOverride.isNullOrBlank()) {
+                    return@forEach
+                }
                 request.addOption("--add-header", "$k:$v")
             }
         }

@@ -5,8 +5,14 @@ import com.mediaarchiver.data.db.MediaType
 import com.mediaarchiver.data.prefs.DownloadFileCategory
 import com.mediaarchiver.engine.LinkCategory
 import com.mediaarchiver.engine.LinkRouter
+import com.mediaarchiver.engine.SniffedMediaItem
 import com.mediaarchiver.engine.TwitterResolver
+import com.mediaarchiver.security.VeloSecurePrefs
 import com.mediaarchiver.security.VeloUrlSecurity
+import com.mediaarchiver.ui.screens.CapturedBrowserMedia
+import com.mediaarchiver.ui.screens.SniffMediaKind
+import com.mediaarchiver.ui.screens.UrlRouteDecision
+import com.mediaarchiver.ui.screens.VeloBrowserEngine
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -221,5 +227,69 @@ class VeloUnitTests {
             DownloadFileCategory.classify(engineKind = EngineKind.YTDLP, mediaType = MediaType.AUDIO)
         )
         assertTrue(VeloUrlSecurity.isExecutableOrPackage("installer.apk", ""))
+    }
+
+    @Test
+    fun `browserEngine routes schemes safely without crashing on intent`() {
+        assertEquals(UrlRouteDecision.LOAD_IN_WEBVIEW, VeloBrowserEngine.routeUrl("https://x.com/home"))
+        assertEquals(UrlRouteDecision.LOAD_IN_WEBVIEW, VeloBrowserEngine.routeUrl("http://example.com/video.mp4"))
+        assertEquals(UrlRouteDecision.SEND_MAGNET_TO_VELO, VeloBrowserEngine.routeUrl("magnet:?xt=urn:btih:012345"))
+        assertEquals(UrlRouteDecision.IGNORE_SAFELY, VeloBrowserEngine.routeUrl("intent://open#Intent;end"))
+        assertEquals(UrlRouteDecision.IGNORE_SAFELY, VeloBrowserEngine.routeUrl("javascript:void(0)"))
+    }
+
+    @Test
+    fun `browserEngine classifies media and suppresses segment noise`() {
+        assertEquals(
+            SniffMediaKind.HLS_MANIFEST,
+            VeloBrowserEngine.classifySniffUrl("https://cdn.example.com/live/master.m3u8?token=abc")
+        )
+        assertEquals(
+            SniffMediaKind.DASH_MANIFEST,
+            VeloBrowserEngine.classifySniffUrl("https://cdn.example.com/stream/manifest.mpd")
+        )
+        assertEquals(
+            SniffMediaKind.VIDEO,
+            VeloBrowserEngine.classifySniffUrl("https://cdn.example.com/videoplayback?mime=video&itag=22")
+        )
+        assertEquals(
+            SniffMediaKind.AUDIO,
+            VeloBrowserEngine.classifySniffUrl("https://cdn.example.com/audio/track.m4a")
+        )
+        assertEquals(
+            SniffMediaKind.ARCHIVE_OR_DOC,
+            VeloBrowserEngine.classifySniffUrl("https://cdn.example.com/release/app.apk")
+        )
+        assertNull(VeloBrowserEngine.classifySniffUrl("https://cdn.example.com/hls/seg-001.ts"))
+        assertNull(VeloBrowserEngine.classifySniffUrl("https://cdn.example.com/dash/chunk-004.m4s"))
+        assertNull(VeloBrowserEngine.classifySniffUrl("https://cdn.example.com/assets/style.css"))
+        assertNull(VeloBrowserEngine.classifySniffUrl("blob:https://example.com/1234-5678"))
+        assertTrue(VeloBrowserEngine.isBlobOrDataUrl("blob:https://example.com/abc"))
+    }
+
+    @Test
+    fun `browserEngine prioritizes manifests over regular items`() {
+        val mp4 = CapturedBrowserMedia(
+            item = SniffedMediaItem("https://cdn.example.com/clip.mp4", "clip.mp4", "video/mp4"),
+            kind = SniffMediaKind.VIDEO,
+            normalizedKey = "clip"
+        )
+        val hls = CapturedBrowserMedia(
+            item = SniffedMediaItem("https://cdn.example.com/master.m3u8", "master.m3u8", "application/x-mpegURL"),
+            kind = SniffMediaKind.HLS_MANIFEST,
+            normalizedKey = "hls"
+        )
+        val sorted = VeloBrowserEngine.prioritizeCapturedItems(listOf(mp4, hls))
+        assertEquals(SniffMediaKind.HLS_MANIFEST, sorted.first().kind)
+    }
+
+    @Test
+    fun `securePrefs validates known platform session cookies`() {
+        assertTrue(VeloSecurePrefs.hasRequiredSessionCookie("x.com", setOf("guest_id", "auth_token")))
+        assertFalse(VeloSecurePrefs.hasRequiredSessionCookie("x.com", setOf("guest_id", "ct0")))
+        assertTrue(VeloSecurePrefs.hasRequiredSessionCookie("instagram.com", setOf("mid", "sessionid")))
+        assertTrue(VeloSecurePrefs.hasRequiredSessionCookie("facebook.com", setOf("c_user", "xs")))
+        assertFalse(VeloSecurePrefs.hasRequiredSessionCookie("facebook.com", setOf("c_user")))
+        assertTrue(VeloSecurePrefs.hasRequiredSessionCookie("tiktok.com", setOf("sid_tt")))
     }
 }

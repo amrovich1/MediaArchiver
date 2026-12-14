@@ -54,6 +54,8 @@ import com.mediaarchiver.ui.viewmodel.SettingsViewModel
 fun SettingsScreen(
     viewModel: SettingsViewModel,
     onShowMessage: (String) -> Unit,
+    onOpenBrowser: (initialUrl: String, targetDomain: String) -> Unit = { _, _ -> },
+    accountsRefreshTick: Int = 0,
     modifier: Modifier = Modifier
 ) {
     val prefs by viewModel.preferences.collectAsStateWithLifecycle()
@@ -441,7 +443,9 @@ fun SettingsScreen(
                             onShowMessage = onShowMessage
                         )
                         SettingsSection.ACCOUNTS -> AccountsSettingsSubPage(
-                            onShowMessage = onShowMessage
+                            onShowMessage = onShowMessage,
+                            onOpenBrowser = onOpenBrowser,
+                            accountsRefreshTick = accountsRefreshTick
                         )
                         SettingsSection.ENGINE -> EngineSettingsSubPage(
                             prefs = prefs,

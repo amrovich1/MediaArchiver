@@ -570,4 +570,42 @@
     <string name="link_refreshed_toast">تم تحديث الرابط وإعادته للطابور ✓</string>
     <string name="link_refresh_failed_toast">تعذر تحديث الرابط المنتهي</string>
     <string name="apk_auto_open_blocked">تم تحميل حزمة APK. الفتح التلقائي معطّل لحمايتك.</string>
+    <string name="action_close">إغلاق</string>
+
+    <!-- Unified VeloBrowserScreen & Sniffer -->
+    <string name="browser_mode_desktop">كمبيوتر</string>
+    <string name="browser_mode_mobile">جوال</string>
+    <string name="browser_retry">إعادة المحاولة</string>
+    <string name="browser_go">انتقال</string>
+    <string name="browser_google_warning">جوجل يرفض غالباً تسجيل الدخول من المتصفح المدمج. استورد ملف cookies.txt أو الصق الكوكيز لو تعذّر الدخول.</string>
+    <string name="browser_paste_cookies_action">لصق الكوكيز</string>
+    <string name="browser_paste_cookies_title">لصق نص الكوكيز</string>
+    <string name="browser_paste_cookies_hint">ألصق سطور cookies.txt أو نص الكوكيز لنطاق %s:</string>
+    <string name="browser_save_cookies_cta">حفظ الكوكيز</string>
+    <string name="browser_session_detected_banner">تم رصد الجلسة (%s)، حفظ؟</string>
+    <string name="browser_save_now">حفظ</string>
+    <string name="browser_login_saved">تم حفظ %2$d كوكيز لحساب %1$s</string>
+    <string name="browser_login_not_found">ما لقيتش جلسة، كمّل الدخول</string>
+    <string name="browser_blob_hint">الفيديو يعمل ببث داخلي (blob)؛ جرّب تحميل هذه الصفحة بـ yt-dlp بالأسفل.</string>
+    <string name="browser_play_video_hint">شغّل الفيديو علشان يتلقط، أو حمّل الصفحة بـ yt-dlp.</string>
+    <string name="browser_nav_back_cd">رجوع في المتصفح</string>
+    <string name="browser_nav_forward_cd">للأمام في المتصفح</string>
+    <string name="browser_done_login">تم تسجيل الدخول</string>
+    <string name="browser_captured_button">الملتقط (%d)</string>
+    <string name="browser_download_page_ytdlp">تحميل هذه الصفحة بـ yt-dlp</string>
+    <string name="browser_oauth_popup_title">نافذة التحقق وتسجيل الدخول</string>
+    <string name="browser_error_title">تعذر فتح الصفحة</string>
+    <string name="browser_error_generic">تعذر تحميل الصفحة.</string>
+    <string name="browser_captured_sheet_title">الوسائط الملتقطة (%d)</string>
+    <string name="browser_captured_sheet_subtitle">افحص الحجم عند الطلب أو ابدأ التحميل مباشرة.</string>
+    <string name="browser_clear_captured">مسح</string>
+    <string name="browser_captured_empty_title">لم يتم التقاط وسائط بعد</string>
+    <string name="browser_captured_empty_sub">شغّل الفيديو داخل الصفحة لالتقاط رابطه، أو اضغط تحميل هذه الصفحة بـ yt-dlp.</string>
+    <string name="browser_download_all">تحميل الكل (%d)</string>
+    <string name="browser_routed_ytdlp">بث عبر yt-dlp</string>
+    <string name="browser_size_unknown">الحجم غير معروف</string>
+    <string name="browser_check_size">فحص الحجم</string>
+    <string name="browser_diag_title">تشخيص المتصفح</string>
+    <string name="browser_diag_copy">نسخ التقرير</string>
+    <string name="browser_diag_copied">تم نسخ تقرير التشخيص</string>
 </resources>

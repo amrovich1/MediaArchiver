@@ -1,16 +1,7 @@
 package com.mediaarchiver.ui.screens
 
-import android.annotation.SuppressLint
-import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
-import android.view.WindowManager
-import android.webkit.CookieManager
-import android.webkit.WebChromeClient
-import android.webkit.WebResourceRequest
-import android.webkit.WebSettings
-import android.webkit.WebView
-import android.webkit.WebViewClient
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -21,7 +12,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -29,11 +19,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -45,14 +33,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
-import androidx.compose.ui.window.DialogWindowProvider
 import androidx.fragment.app.FragmentActivity
 import com.mediaarchiver.R
 import com.mediaarchiver.security.AccountStatus
@@ -76,21 +59,22 @@ import kotlinx.coroutines.withContext
 
 @Composable
 internal fun AccountsSettingsSubPage(
-    onShowMessage: (String) -> Unit
+    onShowMessage: (String) -> Unit,
+    onOpenBrowser: (initialUrl: String, targetDomain: String) -> Unit,
+    accountsRefreshTick: Int = 0
 ) {
     val context = LocalContext.current
     val colors = VeloDS.colors
     val scope = rememberCoroutineScope()
 
     var refreshTick by remember { mutableIntStateOf(0) }
-    val accounts = remember(refreshTick) { VeloSecurePrefs.listPlatformAccounts(context) }
+    val accounts = remember(refreshTick, accountsRefreshTick) { VeloSecurePrefs.listPlatformAccounts(context) }
 
     var biometricLockEnabled by remember {
         mutableStateOf(VeloSecurePrefs.isAccountsBiometricLockEnabled(context))
     }
     var unlocked by remember { mutableStateOf(!biometricLockEnabled) }
     var verifyingDomain by remember { mutableStateOf<String?>(null) }
-    var loginTarget by remember { mutableStateOf<PlatformAccountItem?>(null) }
     var showAddCustomDialog by remember { mutableStateOf(false) }
     var customSiteInput by remember { mutableStateOf("") }
     var importTargetDomain by remember { mutableStateOf<String?>(null) }
@@ -291,7 +275,7 @@ internal fun AccountsSettingsSubPage(
                         text = if (item.status == AccountStatus.SIGNED_OUT) str(R.string.account_sign_in) else str(R.string.account_relogin),
                         leadingIcon = VeloIcons.Public,
                         variant = VeloButtonVariant.Primary,
-                        onClick = { loginTarget = item },
+                        onClick = { onOpenBrowser(item.loginUrl, item.domain) },
                         modifier = Modifier
                             .weight(1f)
                             .testTag("account_signin_${item.domain}")
@@ -382,16 +366,7 @@ internal fun AccountsSettingsSubPage(
                         showAddCustomDialog = false
                         customSiteInput = ""
                         if (normalized.isNotBlank()) {
-                            loginTarget = PlatformAccountItem(
-                                domain = normalized,
-                                displayName = normalized,
-                                loginUrl = "https://$normalized/",
-                                verifyUrl = "https://$normalized/",
-                                status = AccountStatus.SIGNED_OUT,
-                                cookieCount = 0,
-                                updatedAtMs = 0L,
-                                isCustom = true
-                            )
+                            onOpenBrowser("https://$normalized/", normalized)
                         }
                     }
                 ) {
@@ -404,157 +379,6 @@ internal fun AccountsSettingsSubPage(
                 }
             }
         )
-    }
-
-    loginTarget?.let { target ->
-        SecureAccountWebViewDialog(
-            account = target,
-            onSaved = { count ->
-                loginTarget = null
-                refreshTick++
-                onShowMessage("تم حفظ جلسة ${target.displayName} ($count ملفات تعريف مشفّرة)")
-            },
-            onFailed = {
-                loginTarget = null
-                onShowMessage("لم يتم العثور على كوكيز دخول صالحة لـ ${target.displayName}")
-            },
-            onDismiss = { loginTarget = null }
-        )
-    }
-}
-
-@SuppressLint("SetJavaScriptEnabled")
-@Composable
-private fun SecureAccountWebViewDialog(
-    account: PlatformAccountItem,
-    onSaved: (Int) -> Unit,
-    onFailed: () -> Unit,
-    onDismiss: () -> Unit
-) {
-    val context = LocalContext.current
-    val colors = VeloDS.colors
-    var currentUrl by remember { mutableStateOf(account.loginUrl) }
-    var progress by remember { mutableIntStateOf(15) }
-    var webViewRef by remember { mutableStateOf<WebView?>(null) }
-
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false)
-    ) {
-        val dialogWindow = (LocalView.current.parent as? DialogWindowProvider)?.window
-        val hostActivity = context.findFragmentActivity()
-
-        DisposableEffect(dialogWindow, hostActivity) {
-            dialogWindow?.setFlags(
-                WindowManager.LayoutParams.FLAG_SECURE,
-                WindowManager.LayoutParams.FLAG_SECURE
-            )
-            hostActivity?.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-            onDispose {
-                hostActivity?.window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
-                runCatching {
-                    CookieManager.getInstance().removeSessionCookies(null)
-                    webViewRef?.destroy()
-                }
-            }
-        }
-
-        Surface(
-            color = colors.background,
-            modifier = Modifier.fillMaxSize()
-        ) {
-            Column(modifier = Modifier.fillMaxSize()) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(colors.surface)
-                        .padding(horizontal = VeloSpacing.sm, vertical = VeloSpacing.xs),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    TextButton(onClick = onDismiss) {
-                        Text(str(R.string.action_cancel), color = colors.textSecondary)
-                    }
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Text(
-                            text = account.displayName,
-                            style = VeloDS.type.title,
-                            color = colors.textPrimary
-                        )
-                        Text(
-                            text = str(R.string.accounts_flag_secure_hint),
-                            style = VeloDS.type.caption,
-                            color = colors.accent
-                        )
-                    }
-                    VeloButton(
-                        text = str(R.string.account_save_session),
-                        leadingIcon = VeloIcons.Check,
-                        onClick = {
-                            val cm = CookieManager.getInstance()
-                            cm.flush()
-                            val cookieHeader = listOf(currentUrl, account.loginUrl, account.verifyUrl)
-                                .mapNotNull { cm.getCookie(it)?.takeIf { c -> c.isNotBlank() } }
-                                .distinct()
-                                .joinToString("; ")
-                            val savedCount = VeloSecurePrefs.saveWebViewCookiesAsNetscape(
-                                context,
-                                account.domain,
-                                cookieHeader
-                            )
-                            cm.removeAllCookies(null)
-                            cm.flush()
-                            if (savedCount > 0) onSaved(savedCount) else onFailed()
-                        },
-                        modifier = Modifier.testTag("save_account_cookies_button")
-                    )
-                }
-
-                if (progress in 1..99) {
-                    VeloLinearProgress(progress = progress / 100f)
-                }
-
-                AndroidView(
-                    factory = { ctx ->
-                        val wv = WebView(ctx)
-                        val cm = CookieManager.getInstance()
-                        cm.removeAllCookies(null)
-                        cm.setAcceptCookie(true)
-                        cm.setAcceptThirdPartyCookies(wv, true)
-                        wv.settings.apply {
-                            javaScriptEnabled = true
-                            domStorageEnabled = true
-                            useWideViewPort = true
-                            loadWithOverviewMode = true
-                            mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-                        }
-                        wv.webChromeClient = object : WebChromeClient() {
-                            override fun onProgressChanged(view: WebView?, newProgress: Int) {
-                                progress = newProgress
-                            }
-                        }
-                        wv.webViewClient = object : WebViewClient() {
-                            override fun shouldOverrideUrlLoading(
-                                view: WebView?,
-                                request: WebResourceRequest?
-                            ): Boolean = false
-
-                            override fun onPageFinished(view: WebView?, url: String?) {
-                                if (!url.isNullOrBlank()) currentUrl = url
-                                CookieManager.getInstance().flush()
-                            }
-                        }
-                        wv.loadUrl(account.loginUrl)
-                        webViewRef = wv
-                        wv
-                    },
-                    modifier = Modifier.weight(1f).fillMaxWidth()
-                )
-            }
-        }
     }
 }
 

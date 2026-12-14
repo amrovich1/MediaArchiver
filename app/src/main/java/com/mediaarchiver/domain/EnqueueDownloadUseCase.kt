@@ -499,26 +499,31 @@ class EnqueueDownloadUseCase(
             }.toString()
             val ext = item.fileName.substringAfterLast('.', "").lowercase(Locale.US).ifBlank { "bin" }
             val isAudio = item.mimeType.startsWith("audio/", ignoreCase = true)
-            val isHls = item.url.contains(".m3u8", true) || item.mimeType.contains("mpegurl", true)
+            val lowerUrl = item.url.lowercase(Locale.US)
+            val lowerMime = item.mimeType.lowercase(Locale.US)
+            val isAdaptiveStream = lowerUrl.contains(".m3u8") ||
+                lowerUrl.contains(".mpd") ||
+                lowerMime.contains("mpegurl") ||
+                lowerMime.contains("dash+xml")
             DownloadTaskEntity(
                 url = item.url,
                 title = item.fileName.ifBlank { item.url },
                 platform = detectPlatform(item.url),
                 mediaType = if (isAudio) MediaType.AUDIO else MediaType.VIDEO,
-                targetFormat = if (isHls) "mp4" else ext,
-                maxHeight = if (isHls) 1080 else 0,
+                targetFormat = if (isAdaptiveStream) "mp4" else ext,
+                maxHeight = if (isAdaptiveStream) 1080 else 0,
                 estimatedBytes = item.sizeBytes.coerceAtLeast(0L),
                 totalBytes = item.sizeBytes.coerceAtLeast(0L),
                 status = TaskStatus.QUEUED,
                 priorityOrder = if (prioritize && idx == 0) -now else (now + idx),
                 speedLimitKbps = speedLimitKbps.coerceAtLeast(0),
-                engineKind = if (isHls) EngineKind.YTDLP else EngineKind.DIRECT,
+                engineKind = if (isAdaptiveStream) EngineKind.YTDLP else EngineKind.DIRECT,
                 mimeType = item.mimeType,
                 refererUrl = item.referer,
                 profileCategory = cat.name,
                 customHeadersJson = hdrJson,
                 pageSourceUrl = item.referer,
-                resolutionTrace = "• [WebViewSniffer] OK: Captured from in-app browser"
+                resolutionTrace = "• [VeloBrowser] OK: Captured from in-app browser"
             )
         }
         if (tasks.size == 1) {
@@ -527,6 +532,40 @@ class EnqueueDownloadUseCase(
             repository.enqueueBatch(tasks)
         }
         return tasks.size
+    }
+
+    suspend fun enqueueBrowserPageForYtDlp(
+        pageUrl: String,
+        pageTitle: String,
+        userAgent: String,
+        cookieHeader: String,
+        speedLimitKbps: Int = 0
+    ): Int {
+        val cleanPageUrl = cleanUrl(pageUrl) ?: return 0
+        val now = System.currentTimeMillis()
+        val hdrJson = org.json.JSONObject().apply {
+            if (userAgent.isNotBlank()) put("User-Agent", userAgent)
+            if (cookieHeader.isNotBlank()) put("Cookie", cookieHeader)
+        }.toString()
+        val task = DownloadTaskEntity(
+            url = cleanPageUrl,
+            title = pageTitle.trim().ifBlank { cleanPageUrl },
+            platform = detectPlatform(cleanPageUrl),
+            mediaType = MediaType.VIDEO,
+            targetFormat = "mp4",
+            maxHeight = 1080,
+            status = TaskStatus.QUEUED,
+            priorityOrder = -now,
+            speedLimitKbps = speedLimitKbps.coerceAtLeast(0),
+            engineKind = EngineKind.YTDLP,
+            refererUrl = cleanPageUrl,
+            profileCategory = DownloadFileCategory.VIDEO.name,
+            customHeadersJson = hdrJson,
+            pageSourceUrl = cleanPageUrl,
+            resolutionTrace = "• [VeloBrowser] yt-dlp page fallback with live browser context"
+        )
+        repository.enqueue(task, prioritize = true)
+        return 1
     }
 
     private fun buildTasks(

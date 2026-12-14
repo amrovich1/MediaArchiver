@@ -20,6 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -38,6 +39,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.toRoute
 import com.mediaarchiver.QueueRuntimeState
 import com.mediaarchiver.R
 import com.mediaarchiver.data.repository.DownloadRepository
@@ -60,6 +62,7 @@ import com.mediaarchiver.ui.screens.LibraryScreen
 import com.mediaarchiver.ui.screens.OnboardingScreen
 import com.mediaarchiver.ui.screens.QueueScreen
 import com.mediaarchiver.ui.screens.SettingsScreen
+import com.mediaarchiver.ui.screens.VeloBrowserScreen
 import com.mediaarchiver.ui.theme.VeloTheme
 import com.mediaarchiver.ui.theme.str
 import com.mediaarchiver.ui.viewmodel.CaptureViewModel
@@ -83,6 +86,13 @@ sealed interface VeloRoute {
 
     @Serializable
     data object Settings : VeloRoute
+
+    @Serializable
+    data class Browser(
+        val initialUrl: String,
+        val targetDomain: String? = null,
+        val isLoginFocus: Boolean = false
+    ) : VeloRoute
 }
 
 private data class NavTab(
@@ -157,8 +167,10 @@ fun VeloApp(
         val navController = rememberNavController()
         val navBackStackEntry by navController.currentBackStackEntryAsState()
         val currentDestination = navBackStackEntry?.destination
+        val isBrowserRoute = currentDestination?.hasRoute<VeloRoute.Browser>() == true
         val toastState = rememberVeloToastState()
         var dockCollapsed by remember { mutableStateOf(false) }
+        var accountsRefreshTick by remember { mutableIntStateOf(0) }
 
         val dockScrollConnection = rememberVeloDockScrollConnection { shouldCollapse ->
             if (dockCollapsed != shouldCollapse) {
@@ -246,9 +258,9 @@ fun VeloApp(
             Box(modifier = Modifier.fillMaxSize()) {
                 Scaffold(
                     containerColor = Color.Transparent,
-                    contentWindowInsets = WindowInsets.safeDrawing,
+                    contentWindowInsets = if (isBrowserRoute) WindowInsets(0) else WindowInsets.safeDrawing,
                     bottomBar = {
-                        if (!useRail && !isInPipMode) {
+                        if (!useRail && !isInPipMode && !isBrowserRoute) {
                             Column {
                                 if (playerState.currentTask != null) {
                                     MiniPlayerBar(
@@ -273,7 +285,7 @@ fun VeloApp(
                             .fillMaxSize()
                             .padding(innerPadding)
                     ) {
-                        if (useRail && !isInPipMode) {
+                        if (useRail && !isInPipMode && !isBrowserRoute) {
                             VeloAdaptiveRail(
                                 items = dockItems,
                                 selectedId = selectedTabId,
@@ -334,6 +346,15 @@ fun VeloApp(
                                             onNavigateToAccounts = {
                                                 settingsViewModel.openSection(SettingsSection.ACCOUNTS)
                                                 navigateTo(VeloRoute.Settings)
+                                            },
+                                            onOpenBrowser = { targetUrl ->
+                                                navController.navigate(
+                                                    VeloRoute.Browser(
+                                                        initialUrl = targetUrl,
+                                                        targetDomain = null,
+                                                        isLoginFocus = false
+                                                    )
+                                                )
                                             }
                                         )
                                     }
@@ -357,13 +378,54 @@ fun VeloApp(
                                     composable<VeloRoute.Settings> {
                                         SettingsScreen(
                                             viewModel = settingsViewModel,
-                                            onShowMessage = { msg -> toastState.show(msg) }
+                                            onShowMessage = { msg -> toastState.show(msg) },
+                                            onOpenBrowser = { url, domain ->
+                                                navController.navigate(
+                                                    VeloRoute.Browser(
+                                                        initialUrl = url,
+                                                        targetDomain = domain,
+                                                        isLoginFocus = true
+                                                    )
+                                                )
+                                            },
+                                            accountsRefreshTick = accountsRefreshTick
+                                        )
+                                    }
+                                    composable<VeloRoute.Browser> { backStackEntry ->
+                                        val route = backStackEntry.toRoute<VeloRoute.Browser>()
+                                        VeloBrowserScreen(
+                                            initialUrl = route.initialUrl,
+                                            targetAccountDomain = route.targetDomain,
+                                            isLoginFocus = route.isLoginFocus,
+                                            onDownloadSniffed = { items ->
+                                                captureViewModel.enqueueSniffedItems(items)
+                                                navController.popBackStack()
+                                                navigateTo(VeloRoute.Queue)
+                                            },
+                                            onDownloadPageYtDlp = { url, title, ua, cookie ->
+                                                captureViewModel.enqueueBrowserPageWithYtDlp(url, title, ua, cookie)
+                                                navController.popBackStack()
+                                                navigateTo(VeloRoute.Queue)
+                                            },
+                                            onMagnetDetected = { magnet ->
+                                                captureViewModel.onSharedUrlReceived(magnet)
+                                                navController.popBackStack()
+                                                navigateTo(VeloRoute.Capture)
+                                            },
+                                            onAccountSaved = { _, _ ->
+                                                accountsRefreshTick++
+                                                captureViewModel.refreshSignedInAccounts()
+                                            },
+                                            onShowMessage = { msg, err ->
+                                                toastState.show(msg, error = err)
+                                            },
+                                            onBack = { navController.popBackStack() }
                                         )
                                     }
                                 }
                             }
 
-                            if (useRail && !isInPipMode && playerState.currentTask != null) {
+                            if (useRail && !isInPipMode && !isBrowserRoute && playerState.currentTask != null) {
                                 MiniPlayerBar(
                                     state = playerState,
                                     onTogglePlay = playerViewModel::togglePlayPause,

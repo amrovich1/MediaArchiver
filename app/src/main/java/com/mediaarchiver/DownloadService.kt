@@ -340,6 +340,12 @@ class DownloadService : Service() {
             .split(',')
             .mapNotNull { it.trim().toIntOrNull() }
 
+        val headerUserAgent = parsedHeaders.entries
+            .firstOrNull { it.key.equals("User-Agent", ignoreCase = true) }
+            ?.value
+            ?.trim()
+            .orEmpty()
+
         val spec = DownloadSpec(
             taskId = task.id,
             url = task.url,
@@ -388,7 +394,7 @@ class DownloadService : Service() {
             readTimeoutSec = currentPrefs.readTimeoutSec,
             maxRetries = currentPrefs.maxRetries,
             maxRedirects = currentPrefs.maxRedirects,
-            customUserAgent = currentPrefs.effectiveUserAgent(),
+            customUserAgent = headerUserAgent.ifBlank { currentPrefs.effectiveUserAgent() },
             torrentSelectedIndices = parsedTorrentIndices,
             torrentSequential = task.torrentSequential,
             torrentSeedAfterFinish = currentPrefs.torrentSeedAfterFinish,

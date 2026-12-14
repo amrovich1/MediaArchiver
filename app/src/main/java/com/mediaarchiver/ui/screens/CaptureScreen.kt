@@ -77,6 +77,7 @@ fun CaptureScreen(
     onDownloadStarted: (Boolean) -> Unit,
     onShowMessage: (String, Boolean) -> Unit,
     onNavigateToAccounts: () -> Unit = {},
+    onOpenBrowser: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val clipboard = LocalClipboardManager.current
@@ -235,7 +236,10 @@ fun CaptureScreen(
                             label = str(R.string.action_webview_sniffer),
                             selected = false,
                             leadingIcon = VeloIcons.Public,
-                            onClick = { viewModel.openWebViewSniffer(state.urlInput) },
+                            onClick = {
+                                viewModel.dismissSnifferPrompt()
+                                onOpenBrowser(com.mediaarchiver.engine.cleanUrl(state.urlInput) ?: "https://google.com")
+                            },
                             modifier = Modifier.testTag("open_webview_sniffer_button")
                         )
                         if (state.urlInput.isNotBlank() &&
@@ -342,7 +346,10 @@ fun CaptureScreen(
                                     text = str(R.string.action_webview_sniffer),
                                     leadingIcon = VeloIcons.Public,
                                     variant = VeloButtonVariant.Secondary,
-                                    onClick = { viewModel.openWebViewSniffer(state.urlInput) },
+                                    onClick = {
+                                        viewModel.dismissSnifferPrompt()
+                                        onOpenBrowser(com.mediaarchiver.engine.cleanUrl(state.urlInput) ?: "https://google.com")
+                                    },
                                     modifier = Modifier.weight(1f)
                                 )
                             }
@@ -815,16 +822,11 @@ fun CaptureScreen(
         onDismissDuplicate = viewModel::dismissDuplicateDownload,
         onDismissAuthPrompt = viewModel::dismissAuthPrompt,
         onNavigateToAccounts = onNavigateToAccounts,
-        onOpenSniffer = { url -> viewModel.openWebViewSniffer(url) },
+        onOpenSniffer = { url ->
+            viewModel.dismissSnifferPrompt()
+            onOpenBrowser(com.mediaarchiver.engine.cleanUrl(url) ?: "https://google.com")
+        },
         onDismissSnifferPrompt = viewModel::dismissSnifferPrompt,
         onForceDirect = viewModel::forceDirectDownload
     )
-
-    if (state.showSnifferDialog) {
-        WebViewSnifferDialog(
-            initialUrl = state.snifferInitialUrl,
-            onDownloadSniffed = viewModel::enqueueSniffedItems,
-            onDismiss = viewModel::closeWebViewSniffer
-        )
-    }
 }

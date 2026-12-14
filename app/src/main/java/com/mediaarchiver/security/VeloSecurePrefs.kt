@@ -219,6 +219,218 @@ object VeloSecurePrefs {
 
     // ---------- Per-Site Accounts & Cookies Manager ----------
 
+    data class WebViewCookieSaveResult(
+        val saved: Boolean,
+        val cookieCount: Int,
+        val missingSessionCookie: Boolean,
+        val targetDomain: String
+    )
+
+    data class SessionDetectionResult(
+        val domain: String,
+        val cookieCount: Int,
+        val hasSessionCookie: Boolean
+    )
+
+    data class ParsedCookieImport(
+        val valid: Boolean,
+        val count: Int,
+        val netscapeBody: String
+    )
+
+    fun relatedUrlsForDomain(rawDomainOrUrl: String, currentPageUrl: String? = null): List<String> {
+        val normalized = normalizeDomain(rawDomainOrUrl)
+        val urls = LinkedHashSet<String>()
+        currentPageUrl?.trim()?.takeIf {
+            it.startsWith("http://", true) || it.startsWith("https://", true)
+        }?.let { urls.add(it) }
+
+        when {
+            normalized == "x.com" || normalized.endsWith(".x.com") ||
+                normalized == "twitter.com" || normalized.endsWith(".twitter.com") -> {
+                urls.addAll(
+                    listOf(
+                        "https://x.com/",
+                        "https://www.x.com/",
+                        "https://mobile.x.com/",
+                        "https://twitter.com/",
+                        "https://mobile.twitter.com/"
+                    )
+                )
+            }
+            normalized == "instagram.com" || normalized.endsWith(".instagram.com") || normalized == "instagr.am" -> {
+                urls.addAll(
+                    listOf(
+                        "https://www.instagram.com/",
+                        "https://instagram.com/",
+                        "https://i.instagram.com/"
+                    )
+                )
+            }
+            normalized == "facebook.com" || normalized.endsWith(".facebook.com") || normalized == "fb.com" -> {
+                urls.addAll(
+                    listOf(
+                        "https://m.facebook.com/",
+                        "https://www.facebook.com/",
+                        "https://facebook.com/",
+                        "https://mbasic.facebook.com/",
+                        "https://fb.com/"
+                    )
+                )
+            }
+            normalized == "tiktok.com" || normalized.endsWith(".tiktok.com") -> {
+                urls.addAll(
+                    listOf(
+                        "https://www.tiktok.com/",
+                        "https://tiktok.com/",
+                        "https://m.tiktok.com/"
+                    )
+                )
+            }
+            normalized == "reddit.com" || normalized.endsWith(".reddit.com") -> {
+                urls.addAll(
+                    listOf(
+                        "https://www.reddit.com/",
+                        "https://reddit.com/",
+                        "https://old.reddit.com/",
+                        "https://oauth.reddit.com/"
+                    )
+                )
+            }
+            normalized == "t.me" || normalized.endsWith("telegram.org") || normalized.endsWith("telegram.me") -> {
+                urls.addAll(
+                    listOf(
+                        "https://web.telegram.org/",
+                        "https://t.me/",
+                        "https://telegram.org/"
+                    )
+                )
+            }
+            normalized == "twitch.tv" || normalized.endsWith(".twitch.tv") -> {
+                urls.addAll(
+                    listOf(
+                        "https://www.twitch.tv/",
+                        "https://twitch.tv/",
+                        "https://id.twitch.tv/"
+                    )
+                )
+            }
+            normalized == "bilibili.com" || normalized.endsWith(".bilibili.com") -> {
+                urls.addAll(
+                    listOf(
+                        "https://www.bilibili.com/",
+                        "https://bilibili.com/",
+                        "https://passport.bilibili.com/"
+                    )
+                )
+            }
+            normalized == "pinterest.com" || normalized.endsWith(".pinterest.com") -> {
+                urls.addAll(
+                    listOf(
+                        "https://www.pinterest.com/",
+                        "https://pinterest.com/"
+                    )
+                )
+            }
+            normalized == "vimeo.com" || normalized.endsWith(".vimeo.com") -> {
+                urls.addAll(
+                    listOf(
+                        "https://vimeo.com/",
+                        "https://www.vimeo.com/"
+                    )
+                )
+            }
+            normalized == "soundcloud.com" || normalized.endsWith(".soundcloud.com") -> {
+                urls.addAll(
+                    listOf(
+                        "https://soundcloud.com/",
+                        "https://www.soundcloud.com/"
+                    )
+                )
+            }
+            normalized.isNotBlank() -> {
+                urls.add("https://$normalized/")
+                urls.add("https://www.$normalized/")
+            }
+        }
+        return urls.toList()
+    }
+
+    fun canonicalPlatformDomain(rawDomainOrUrl: String): String {
+        val d = normalizeDomain(rawDomainOrUrl)
+        return when {
+            d == "twitter.com" || d.endsWith(".twitter.com") || d.endsWith(".x.com") -> "x.com"
+            d == "instagr.am" || d.endsWith(".instagram.com") -> "instagram.com"
+            d == "fb.com" || d.endsWith(".facebook.com") -> "facebook.com"
+            d.endsWith(".tiktok.com") -> "tiktok.com"
+            d.endsWith(".reddit.com") -> "reddit.com"
+            d.endsWith("telegram.org") || d.endsWith("telegram.me") || d.endsWith("telegram.dog") -> "t.me"
+            d.endsWith(".twitch.tv") -> "twitch.tv"
+            d.endsWith(".bilibili.com") -> "bilibili.com"
+            d.endsWith(".pinterest.com") -> "pinterest.com"
+            d.endsWith(".vimeo.com") -> "vimeo.com"
+            d.endsWith(".soundcloud.com") -> "soundcloud.com"
+            d == "youtu.be" || d.endsWith("youtube.com") || d == "accounts.google.com" -> "youtube.com"
+            else -> d
+        }
+    }
+
+    fun isGoogleOrYoutubeUrl(url: String): Boolean {
+        val host = runCatching { Uri.parse(url).host.orEmpty().lowercase(Locale.US) }.getOrDefault("")
+        return host == "accounts.google.com" ||
+            host.endsWith("youtube.com") ||
+            host == "youtu.be" ||
+            host.endsWith("youtube-nocookie.com")
+    }
+
+    fun hasRequiredSessionCookie(canonicalDomain: String, cookieNames: Set<String>): Boolean {
+        if (cookieNames.isEmpty()) return false
+        val lowerNames = cookieNames.map { it.lowercase(Locale.US) }.toSet()
+        return when (canonicalDomain) {
+            "x.com" -> "auth_token" in lowerNames
+            "instagram.com" -> "sessionid" in lowerNames
+            "facebook.com" -> "c_user" in lowerNames && "xs" in lowerNames
+            "tiktok.com" -> "sessionid" in lowerNames || "sid_tt" in lowerNames || "sessionid_ss" in lowerNames
+            "reddit.com" -> "reddit_session" in lowerNames || "token_v2" in lowerNames
+            "t.me" -> "stel_ssid" in lowerNames || "stel_token" in lowerNames || "user_auth" in lowerNames
+            "twitch.tv" -> "auth-token" in lowerNames
+            "bilibili.com" -> "sessdata" in lowerNames
+            "pinterest.com" -> "_pinterest_sess" in lowerNames || "_auth" in lowerNames
+            "vimeo.com" -> "vimeo" in lowerNames || "vuid" in lowerNames
+            "soundcloud.com" -> "oauth_token" in lowerNames
+            "youtube.com" -> "sid" in lowerNames || "__secure-1psid" in lowerNames || "__secure-3psid" in lowerNames || "sapisid" in lowerNames
+            else -> lowerNames.any { name ->
+                name.contains("sess") || name.contains("auth") || name.contains("token") ||
+                    name.contains("sid") || name.contains("login") || name.contains("jwt")
+            }
+        }
+    }
+
+    fun inspectWebViewCookieJar(
+        rawDomainOrUrl: String,
+        cookieHeadersByUrl: Map<String, String>
+    ): SessionDetectionResult {
+        val canonical = canonicalPlatformDomain(rawDomainOrUrl)
+        val names = LinkedHashSet<String>()
+        cookieHeadersByUrl.values.forEach { header ->
+            header.split(';').forEach { pair ->
+                val idx = pair.indexOf('=')
+                if (idx > 0) {
+                    val name = pair.substring(0, idx).trim()
+                    val value = pair.substring(idx + 1).trim()
+                    if (name.isNotBlank() && value.isNotBlank()) {
+                        names.add(name)
+                    }
+                }
+            }
+        }
+        return SessionDetectionResult(
+            domain = canonical,
+            cookieCount = names.size,
+            hasSessionCookie = hasRequiredSessionCookie(canonical, names)
+        )
+    }
+
     fun normalizeDomain(rawDomain: String): String {
         val trimmed = rawDomain.trim().lowercase(Locale.US)
         val extracted = if (trimmed.contains("://")) {
@@ -234,7 +446,7 @@ object VeloSecurePrefs {
     }
 
     fun setSiteCookies(ctx: Context, rawDomain: String, content: String): Boolean {
-        val domain = normalizeDomain(rawDomain)
+        val domain = canonicalPlatformDomain(rawDomain)
         val cleanContent = content.trim()
         if (domain.isBlank() || cleanContent.isBlank()) return false
         val prefs = getPrefs(ctx)
@@ -251,32 +463,157 @@ object VeloSecurePrefs {
     }
 
     /**
-     * Converts an HTTP `Cookie` header captured from WebView CookieManager into
-     * Netscape cookies.txt format and persists it encrypted without logging cookie values.
+     * Converts WebView cookies captured across one or more related URLs into
+     * Netscape cookies.txt format (1-year expiry, accurate HTTPS secure flag)
+     * and persists them encrypted without ever logging cookie values.
      */
-    fun saveWebViewCookiesAsNetscape(ctx: Context, rawDomain: String, rawCookieHeader: String): Int {
-        val domain = normalizeDomain(rawDomain)
-        if (domain.isBlank() || rawCookieHeader.isBlank()) return 0
-        val expiry = (System.currentTimeMillis() / 1000L) + 180L * 24L * 3600L
-        val lines = ArrayList<String>()
+    fun saveWebViewCookiesByUrlMap(
+        ctx: Context,
+        rawDomainOrUrl: String,
+        cookiesByUrl: Map<String, String>,
+        requireSessionCookie: Boolean = true
+    ): WebViewCookieSaveResult {
+        val canonical = canonicalPlatformDomain(rawDomainOrUrl)
+        if (canonical.isBlank() || cookiesByUrl.isEmpty()) {
+            return WebViewCookieSaveResult(
+                saved = false,
+                cookieCount = 0,
+                missingSessionCookie = true,
+                targetDomain = canonical
+            )
+        }
+
+        val expiry = (System.currentTimeMillis() / 1000L) + 365L * 24L * 3600L
+        data class NetscapeRecord(val domain: String, val secure: Boolean, val name: String, val value: String)
+        val deduped = LinkedHashMap<String, NetscapeRecord>()
+        val collectedNames = LinkedHashSet<String>()
+
+        cookiesByUrl.forEach { (url, header) ->
+            if (header.isBlank()) return@forEach
+            val host = normalizeDomain(url).ifBlank { canonical }
+            val netscapeDomain = ".$host"
+            val isHttps = url.trim().startsWith("https://", ignoreCase = true)
+            header.split(';').forEach { pair ->
+                val trimmed = pair.trim()
+                val eqIdx = trimmed.indexOf('=')
+                if (eqIdx > 0) {
+                    val name = trimmed.substring(0, eqIdx).trim()
+                    val value = trimmed.substring(eqIdx + 1).trim()
+                    if (name.isNotBlank() && value.isNotBlank()) {
+                        collectedNames.add(name)
+                        deduped["$netscapeDomain|$name"] = NetscapeRecord(
+                            domain = netscapeDomain,
+                            secure = isHttps,
+                            name = name,
+                            value = value
+                        )
+                    }
+                }
+            }
+        }
+
+        if (deduped.isEmpty()) {
+            return WebViewCookieSaveResult(
+                saved = false,
+                cookieCount = 0,
+                missingSessionCookie = true,
+                targetDomain = canonical
+            )
+        }
+
+        val hasSession = hasRequiredSessionCookie(canonical, collectedNames)
+        if (requireSessionCookie && !hasSession) {
+            return WebViewCookieSaveResult(
+                saved = false,
+                cookieCount = collectedNames.size,
+                missingSessionCookie = true,
+                targetDomain = canonical
+            )
+        }
+
+        val lines = ArrayList<String>(deduped.size + 2)
         lines.add("# Netscape HTTP Cookie File")
         lines.add("# Velo Encrypted Account Cookies")
+        deduped.values.forEach { rec ->
+            val secureFlag = if (rec.secure) "TRUE" else "FALSE"
+            lines.add("${rec.domain}\tTRUE\t/\t$secureFlag\t$expiry\t${rec.name}\t${rec.value}")
+        }
+
+        val ok = setSiteCookies(ctx, canonical, lines.joinToString("\n"))
+        return WebViewCookieSaveResult(
+            saved = ok,
+            cookieCount = deduped.size,
+            missingSessionCookie = !hasSession,
+            targetDomain = canonical
+        )
+    }
+
+    /**
+     * Validates pasted Netscape cookies.txt OR a raw HTTP `Cookie` header string
+     * (`name=value; name2=value2`) and normalizes it into Netscape format with 1-year expiry.
+     */
+    fun parseAndValidateCookiesInput(rawText: String, targetDomain: String): ParsedCookieImport {
+        val cleanDomain = canonicalPlatformDomain(targetDomain).ifBlank { "youtube.com" }
+        val trimmed = rawText.trim()
+        if (trimmed.isBlank()) return ParsedCookieImport(valid = false, count = 0, netscapeBody = "")
+
+        val netscapeLines = trimmed.lines().filter { line ->
+            val t = line.trim()
+            if (t.isEmpty()) return@filter false
+            val body = if (t.startsWith("#HttpOnly_")) t.removePrefix("#HttpOnly_")
+            else if (t.startsWith("#")) return@filter false
+            else t
+            val cols = body.split('\t')
+            cols.size >= 7 && cols[0].isNotBlank() && cols[5].isNotBlank()
+        }
+
+        if (netscapeLines.isNotEmpty()) {
+            val out = ArrayList<String>(netscapeLines.size + 2)
+            out.add("# Netscape HTTP Cookie File")
+            out.add("# Imported Velo Cookies")
+            netscapeLines.forEach { out.add(it.trim()) }
+            return ParsedCookieImport(valid = true, count = netscapeLines.size, netscapeBody = out.joinToString("\n"))
+        }
+
+        // Fallback: parse raw Cookie header format "key=val; key2=val2"
+        val expiry = (System.currentTimeMillis() / 1000L) + 365L * 24L * 3600L
+        val out = ArrayList<String>()
+        out.add("# Netscape HTTP Cookie File")
+        out.add("# Imported Velo Cookies")
         var count = 0
-        rawCookieHeader.split(';').forEach { pair ->
-            val trimmed = pair.trim()
-            val eqIdx = trimmed.indexOf('=')
+        trimmed.split(';').forEach { pair ->
+            val p = pair.trim()
+            val eqIdx = p.indexOf('=')
             if (eqIdx > 0) {
-                val name = trimmed.substring(0, eqIdx).trim()
-                val value = trimmed.substring(eqIdx + 1).trim()
-                if (name.isNotBlank() && value.isNotBlank()) {
-                    lines.add(".$domain\tTRUE\t/\tTRUE\t$expiry\t$name\t$value")
+                val name = p.substring(0, eqIdx).trim()
+                val value = p.substring(eqIdx + 1).trim()
+                if (name.isNotBlank() && value.isNotBlank() && !name.contains('\t') && !name.contains('\n')) {
+                    out.add(".$cleanDomain\tTRUE\t/\tTRUE\t$expiry\t$name\t$value")
                     count++
                 }
             }
         }
-        if (count == 0) return 0
-        val ok = setSiteCookies(ctx, domain, lines.joinToString("\n"))
-        return if (ok) count else 0
+        return if (count > 0) {
+            ParsedCookieImport(valid = true, count = count, netscapeBody = out.joinToString("\n"))
+        } else {
+            ParsedCookieImport(valid = false, count = 0, netscapeBody = "")
+        }
+    }
+
+    /**
+     * Converts an HTTP `Cookie` header captured from WebView CookieManager into
+     * Netscape cookies.txt format and persists it encrypted without logging cookie values.
+     */
+    fun saveWebViewCookiesAsNetscape(ctx: Context, rawDomain: String, rawCookieHeader: String): Int {
+        val domain = canonicalPlatformDomain(rawDomain)
+        if (domain.isBlank() || rawCookieHeader.isBlank()) return 0
+        val res = saveWebViewCookiesByUrlMap(
+            ctx = ctx,
+            rawDomainOrUrl = domain,
+            cookiesByUrl = mapOf("https://$domain/" to rawCookieHeader),
+            requireSessionCookie = false
+        )
+        return if (res.saved) res.cookieCount else 0
     }
 
     fun setAccountStatus(ctx: Context, rawDomain: String, status: AccountStatus) {

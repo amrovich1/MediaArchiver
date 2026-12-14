@@ -570,4 +570,42 @@
     <string name="link_refreshed_toast">Link refreshed and re-queued</string>
     <string name="link_refresh_failed_toast">Could not refresh expired link</string>
     <string name="apk_auto_open_blocked">APK downloaded. Auto-open is disabled for safety.</string>
+    <string name="action_close">Close</string>
+
+    <!-- Unified VeloBrowserScreen & Sniffer -->
+    <string name="browser_mode_desktop">Desktop</string>
+    <string name="browser_mode_mobile">Mobile</string>
+    <string name="browser_retry">Retry</string>
+    <string name="browser_go">Go</string>
+    <string name="browser_google_warning">Google often blocks login inside embedded WebViews. Import cookies.txt or paste cookies if sign-in fails.</string>
+    <string name="browser_paste_cookies_action">Paste Cookies</string>
+    <string name="browser_paste_cookies_title">Paste Netscape Cookies</string>
+    <string name="browser_paste_cookies_hint">Paste Netscape cookies.txt lines or a Cookie header for %s:</string>
+    <string name="browser_save_cookies_cta">Save Cookies</string>
+    <string name="browser_session_detected_banner">Session detected (%s) — Save?</string>
+    <string name="browser_save_now">Save</string>
+    <string name="browser_login_saved">Saved %2$d cookies for %1$s</string>
+    <string name="browser_login_not_found">No session cookie found yet — finish signing in first.</string>
+    <string name="browser_blob_hint">Blob/MSE stream detected; try Download This Page with yt-dlp below.</string>
+    <string name="browser_play_video_hint">Play the video on the page to capture it, or use yt-dlp below.</string>
+    <string name="browser_nav_back_cd">Browser Back</string>
+    <string name="browser_nav_forward_cd">Browser Forward</string>
+    <string name="browser_done_login">Done Logging In</string>
+    <string name="browser_captured_button">Captured (%d)</string>
+    <string name="browser_download_page_ytdlp">Download This Page with yt-dlp</string>
+    <string name="browser_oauth_popup_title">Sign-In Verification</string>
+    <string name="browser_error_title">Page Failed to Load</string>
+    <string name="browser_error_generic">Unable to load this page.</string>
+    <string name="browser_captured_sheet_title">Captured Media (%d)</string>
+    <string name="browser_captured_sheet_subtitle">Check file size on demand or download directly.</string>
+    <string name="browser_clear_captured">Clear</string>
+    <string name="browser_captured_empty_title">No media captured yet</string>
+    <string name="browser_captured_empty_sub">Play the video on the page to capture its stream, or tap Download This Page with yt-dlp.</string>
+    <string name="browser_download_all">Download All (%d)</string>
+    <string name="browser_routed_ytdlp">Stream via yt-dlp</string>
+    <string name="browser_size_unknown">Size unavailable</string>
+    <string name="browser_check_size">Check Size</string>
+    <string name="browser_diag_title">Browser Diagnostics</string>
+    <string name="browser_diag_copy">Copy Report</string>
+    <string name="browser_diag_copied">Diagnostics report copied</string>
 </resources>

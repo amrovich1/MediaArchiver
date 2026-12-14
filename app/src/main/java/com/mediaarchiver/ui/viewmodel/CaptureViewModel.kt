@@ -119,8 +119,6 @@ data class CaptureUiState(
     val expectedChecksumInput: String = "",
     val selectedAccountDomain: String = "",
     val signedInDomains: List<String> = emptyList(),
-    val showSnifferDialog: Boolean = false,
-    val snifferInitialUrl: String = "",
     val pendingHttpWarningPrioritize: Boolean? = null,
     val pendingApkWarningPrioritize: Boolean? = null,
     val httpWarnAcknowledged: Boolean = false,
@@ -320,24 +318,8 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    fun openWebViewSniffer(url: String = _uiState.value.urlInput) {
-        val target = cleanUrl(url) ?: "https://google.com"
-        _uiState.update {
-            it.copy(
-                showSnifferDialog = true,
-                snifferInitialUrl = target,
-                pendingSnifferPrompt = null
-            )
-        }
-    }
-
-    fun closeWebViewSniffer() {
-        _uiState.update { it.copy(showSnifferDialog = false) }
-    }
-
     fun enqueueSniffedItems(items: List<SniffedMediaItem>) {
         if (items.isEmpty()) return
-        _uiState.update { it.copy(showSnifferDialog = false) }
         viewModelScope.launch {
             val count = enqueueUseCase.enqueueSniffedItems(
                 items = items,
@@ -348,6 +330,29 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
                 val key = if (count > 1) "queued_batch:$count" else "queued_one"
                 _effects.emit(CaptureEffect.ShowFeedback(key, isError = false))
                 _effects.emit(CaptureEffect.DownloadEnqueued(count, goToQueue = true))
+            }
+        }
+    }
+
+    fun enqueueBrowserPageWithYtDlp(
+        pageUrl: String,
+        pageTitle: String,
+        userAgent: String,
+        cookieHeader: String
+    ) {
+        viewModelScope.launch {
+            val count = enqueueUseCase.enqueueBrowserPageForYtDlp(
+                pageUrl = pageUrl,
+                pageTitle = pageTitle,
+                userAgent = userAgent,
+                cookieHeader = cookieHeader,
+                speedLimitKbps = _uiState.value.taskSpeedLimitKbps
+            )
+            if (count > 0) {
+                _effects.emit(CaptureEffect.ShowFeedback("queued_one", isError = false))
+                _effects.emit(CaptureEffect.DownloadEnqueued(count, goToQueue = true))
+            } else {
+                _effects.emit(CaptureEffect.ShowFeedback("invalid_url", isError = true))
             }
         }
     }

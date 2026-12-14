@@ -139,7 +139,7 @@ dependencies {
     implementation("io.coil-kt:coil-compose:2.7.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("commons-net:commons-net:3.11.1")
-    implementation("androidx.webkit:webkit:1.12.1")
+    implementation("androidx.webkit:webkit:1.18.0")
 
     val libtorrentVersion = "2.1.0-39"
     implementation("org.libtorrent4j:libtorrent4j:$libtorrentVersion")
