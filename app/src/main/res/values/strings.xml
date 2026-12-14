@@ -10,14 +10,14 @@
     <string name="nav_settings">Settings</string>
 
     <!-- Capture Screen -->
-    <string name="capture_url_label">Video, audio, or playlist link</string>
+    <string name="capture_url_label">Link, magnet, torrent, or multi-line links ([001-100])</string>
     <string name="capture_url_placeholder">https://...</string>
     <string name="action_paste">Paste</string>
     <string name="action_clear">Clear</string>
     <string name="clipboard_detected_title">Link detected in clipboard</string>
     <string name="clipboard_use_link">Use Link</string>
     <string name="clipboard_dismiss">Dismiss</string>
-    <string name="inspect_loading">Analyzing link, qualities &amp; subtitles…</string>
+    <string name="inspect_loading">Resolving link, direct headers &amp; media streams…</string>
     <string name="inspect_failed_fallback">Could not inspect details. Best compatible quality up to %dp will be used.</string>
     <string name="mode_video">Video</string>
     <string name="mode_audio">Audio</string>
@@ -450,4 +450,124 @@
     <string name="capture_page_download_selected">Download Selected (%d)</string>
     <string name="action_open_file">Open</string>
     <string name="action_retry_resume">Resume / Retry</string>
+
+    <!-- Universal Downloader: Profiles, Accounts, Sniffer, Torrent, Security & Trace -->
+    <string name="settings_profiles_section">File Profiles &amp; HTTP</string>
+    <string name="settings_accounts_section">Platform Accounts</string>
+    <string name="settings_accounts_sub">In-app login sessions (encrypted)</string>
+
+    <string name="cat_video">Video</string>
+    <string name="cat_audio">Audio</string>
+    <string name="cat_image">Images</string>
+    <string name="cat_document">Documents</string>
+    <string name="cat_archive">Archives</string>
+    <string name="cat_apk">APK / Apps</string>
+    <string name="cat_torrent">Torrents</string>
+    <string name="cat_other">Other</string>
+
+    <string name="profiles_saved_toast">Profile settings saved</string>
+    <string name="profiles_category_title">File Type Profiles</string>
+    <string name="profiles_subfolder_label">Target Subfolder (under Downloads/Velo)</string>
+    <string name="profiles_template_label">Filename Template</string>
+    <string name="profiles_exists_policy_label">If File Exists</string>
+    <string name="policy_auto_rename">Auto Rename</string>
+    <string name="policy_replace">Replace</string>
+    <string name="policy_ask">Ask</string>
+    <string name="profiles_segments_label">Default Parallel Segments</string>
+    <string name="profiles_open_after_label">Open Automatically After Download</string>
+    <string name="profiles_open_after_apk_disabled">Blocked for APK/executable files for safety</string>
+    <string name="profiles_open_after_sub">Open supported files immediately on completion</string>
+    <string name="profiles_save_button">Save Settings</string>
+    <string name="profiles_network_tuning_title">Global HTTP &amp; Range Tuning</string>
+    <string name="profiles_max_conn_host">Max Connections per Host</string>
+    <string name="profiles_connect_timeout">Connect Timeout</string>
+    <string name="profiles_read_timeout">Read Timeout</string>
+    <string name="profiles_max_retries">Max Retries</string>
+    <string name="profiles_max_redirects">Max Redirects</string>
+    <string name="profiles_ua_title">Default User-Agent</string>
+    <string name="ua_desktop">Desktop</string>
+    <string name="ua_mobile">Mobile</string>
+    <string name="ua_custom">Custom</string>
+    <string name="profiles_torrent_title">Torrent &amp; Magnet Engine</string>
+    <string name="profiles_torrent_wifi_only">Torrent on Wi-Fi only</string>
+    <string name="profiles_torrent_wifi_sub">Pause torrent swarms when on mobile data</string>
+    <string name="profiles_torrent_max_active">Max Active Torrents</string>
+    <string name="profiles_torrent_seed_after">Seed Briefly After Completion</string>
+    <string name="profiles_torrent_seed_sub">Keep seeding briefly or stop immediately after 100%</string>
+
+    <string name="accounts_locked_title">Accounts Locked</string>
+    <string name="accounts_unlock_action">Unlock Accounts</string>
+    <string name="accounts_advisory_title">Optional Private Login</string>
+    <string name="accounts_advisory_body">Public videos and files do not require sign-in. Add an account only for private or age-restricted content. Credentials stay encrypted locally via Android Keystore.</string>
+    <string name="accounts_biometric_title">Protect Accounts with Screen Lock</string>
+    <string name="accounts_biometric_sub">Require biometric or PIN before viewing sessions</string>
+    <string name="accounts_add_custom">Add Custom Domain</string>
+    <string name="account_status_signed_in">Signed In</string>
+    <string name="account_status_expired">Session Expired</string>
+    <string name="account_status_signed_out">Not Signed In</string>
+    <string name="accounts_youtube_manual_note">Recommended: sign in or import cookies if a YouTube video requires verification.</string>
+    <string name="account_sign_in">Sign In</string>
+    <string name="account_relogin">Re-login</string>
+    <string name="account_import_cookies">Import Cookies</string>
+    <string name="account_verify_session">Verify</string>
+    <string name="action_delete">Delete</string>
+    <string name="account_save_session">Save Session</string>
+    <string name="accounts_flag_secure_hint">Protected login window (screenshots blocked)</string>
+
+    <string name="sniffer_desktop_mode">Desktop Site</string>
+    <string name="sniffer_blob_notice">Blob/MSE streams detected; play media or switch to standard playback if link fails.</string>
+    <string name="sniffer_hint_bar">Browse &amp; play any video or file to capture its direct media link.</string>
+    <string name="sniffer_captured_badge">Captured (%d)</string>
+    <string name="sniffer_sheet_title">Captured Media (%d)</string>
+    <string name="sniffer_empty_captured">No direct media links captured yet. Play the media or reload the page.</string>
+    <string name="action_download">Download</string>
+    <string name="sniffer_download_selected">Download Selected (%d)</string>
+
+    <string name="action_webview_sniffer">WebView Sniffer</string>
+    <string name="action_force_direct">Download as Direct File</string>
+    <string name="capture_file_category_label">File Profile</string>
+    <string name="category_auto_tag">Auto</string>
+    <string name="category_auto_detect">Auto-detect</string>
+
+    <string name="torrent_sequential_title">Sequential Piece Order</string>
+    <string name="torrent_sequential_sub">Download pieces in order for faster previewing</string>
+    <string name="torrent_download_selected">Download Selected (%d)</string>
+
+    <string name="trace_card_title">Resolution Trace</string>
+    <string name="trace_steps_unit">steps</string>
+    <string name="action_copy_trace">Copy Trace</string>
+
+    <string name="universal_advanced_title">Advanced Request (Headers / Mirrors / Hash / Account)</string>
+    <string name="universal_advanced_active_fmt">%d configured</string>
+    <string name="universal_advanced_sub">Referer, Basic Auth, Mirrors, SHA-256 &amp; Account Session</string>
+    <string name="adv_referer_label">Referer Header</string>
+    <string name="adv_headers_label">Custom Headers (Key: Value per line)</string>
+    <string name="adv_basic_user">Basic Auth User</string>
+    <string name="adv_basic_pass">Basic Auth Password</string>
+    <string name="adv_mirrors_label">Mirror URLs (one per line)</string>
+    <string name="adv_checksum_label">Expected Checksum (MD5 / SHA-1 / SHA-256)</string>
+    <string name="adv_account_session_label">Session Account</string>
+    <string name="adv_manage_accounts">Manage Accounts</string>
+
+    <string name="security_http_title">Unencrypted HTTP Link</string>
+    <string name="security_http_proceed">Proceed Anyway</string>
+    <string name="security_http_body">This link uses plain HTTP without TLS encryption. Continue downloading from this address?</string>
+    <string name="security_apk_title">Executable / Package Warning</string>
+    <string name="security_apk_proceed">Download File</string>
+    <string name="security_apk_body">You are downloading an APK or executable file. Verify its source and checksum before opening or installing it manually.</string>
+    <string name="duplicate_title">Similar Download Exists</string>
+    <string name="duplicate_download_again">Download Again</string>
+    <string name="duplicate_body">Found an existing entry for \"%1$s\" (status: %2$s). Download another copy?</string>
+    <string name="auth_prompt_title">Account Sign-In May Be Required</string>
+    <string name="auth_prompt_default">This source requires a signed-in session or browser cookies.</string>
+    <string name="sniffer_prompt_title">Try WebView Sniffer or Direct Mode</string>
+    <string name="sniffer_prompt_default">Standard extractors did not find a direct media stream. Open inside WebView Sniffer or force Direct File mode?</string>
+
+    <string name="queue_connections_fmt">×%d</string>
+    <string name="action_refresh_link">Refresh Link</string>
+    <string name="checksum_verified_badge">✓ Checksum Verified (%s)</string>
+    <string name="checksum_mismatch_badge">⚠ Checksum Mismatch (%s)</string>
+    <string name="link_refreshed_toast">Link refreshed and re-queued</string>
+    <string name="link_refresh_failed_toast">Could not refresh expired link</string>
+    <string name="apk_auto_open_blocked">APK downloaded. Auto-open is disabled for safety.</string>
 </resources>

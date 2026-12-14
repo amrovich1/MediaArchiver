@@ -60,7 +60,11 @@ jobs:
             fi
           fi
 
-      - name: Build Release Split APKs (R8 Enabled)
+      - name: Run Unit Tests (Non-Blocking)
+        continue-on-error: true
+        run: gradle :app:testDebugUnitTest --stacktrace
+
+      - name: Build Release Split APKs
         run: gradle assembleRelease --stacktrace
 
       - name: Prepare Split APKs

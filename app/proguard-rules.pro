@@ -43,3 +43,9 @@
 -dontwarn javax.annotation.**
 -dontwarn com.google.errorprone.annotations.**
 
+# libtorrent4j & Apache Commons Net
+-keep class org.libtorrent4j.swig.libtorrent_jni {*;}
+-keep class org.libtorrent4j.** { *; }
+-dontwarn org.libtorrent4j.**
+-dontwarn org.apache.commons.net.**
+

@@ -29,7 +29,9 @@ enum class MediaType {
 @Serializable
 enum class EngineKind {
     YTDLP,
-    DIRECT
+    DIRECT,
+    FTP,
+    TORRENT
 }
 
 @Serializable
@@ -105,7 +107,23 @@ data class DownloadTaskEntity(
     val lastModified: String = "",
     val mimeType: String = "",
     val refererUrl: String = "",
-    val supportsRange: Boolean = false
+    val supportsRange: Boolean = false,
+    // v7 Universal Downloader (profiles, trace, headers/mirrors/checksum, torrent)
+    val profileCategory: String = "OTHER",
+    val resolutionTrace: String = "",
+    val customHeadersJson: String = "",
+    val basicAuthHeader: String = "",
+    val mirrorsJson: String = "",
+    val expectedChecksum: String = "",
+    val checksumAlgorithm: String = "",
+    val checksumStatus: String = "",
+    val useAccountDomain: String = "",
+    val pageSourceUrl: String = "",
+    val torrentInfoHash: String = "",
+    val torrentSelectedIndices: String = "",
+    val torrentSequential: Boolean = false,
+    val httpInsecureWarned: Boolean = false,
+    val apkWarned: Boolean = false
 ) {
     val hasClip: Boolean
         get() = (clipStartSec >= 0 && clipEndSec > clipStartSec) || extraClipsSpec.isNotBlank()

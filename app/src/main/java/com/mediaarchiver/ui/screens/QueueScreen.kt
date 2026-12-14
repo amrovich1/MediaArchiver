@@ -55,6 +55,7 @@ fun QueueScreen(
     val waitingForInternet by viewModel.waitingForInternet.collectAsStateWithLifecycle()
     val pendingCancel by viewModel.taskPendingCancel.collectAsStateWithLifecycle()
     val showClearAllConfirm by viewModel.showClearAllConfirm.collectAsStateWithLifecycle()
+    val telemetryMap by viewModel.taskTelemetry.collectAsStateWithLifecycle()
     val colors = VeloDS.colors
     var taskForOptions by remember { mutableStateOf<DownloadTaskEntity?>(null) }
 
@@ -189,11 +190,13 @@ fun QueueScreen(
                     items(tasks, key = { it.id }) { task ->
                         QueueTaskBentoCard(
                             task = task,
+                            telemetry = telemetryMap[task.id],
                             canReorder = task.status == TaskStatus.QUEUED && queuedCount > 1,
                             onTogglePauseResume = { viewModel.togglePauseResume(task) },
                             onMoveTop = { viewModel.moveToTop(task.id) },
                             onDragReorderStep = { delta -> viewModel.moveQueuedItem(task.id, delta) },
                             onOpenOptions = { taskForOptions = task },
+                            onRefreshLink = { viewModel.refreshExpiredLink(task.id) },
                             onCancel = { viewModel.requestCancel(task) }
                         )
                     }

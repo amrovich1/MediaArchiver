@@ -7,6 +7,7 @@ import com.mediaarchiver.data.db.AudioFormat
 import com.mediaarchiver.data.db.DownloadTaskEntity
 import com.mediaarchiver.data.db.MediaType
 import com.mediaarchiver.data.db.VideoContainer
+import com.mediaarchiver.data.prefs.DownloadFileCategory
 import com.mediaarchiver.data.prefs.RecentCaptureLink
 import com.mediaarchiver.data.prefs.UserPreferences
 import com.mediaarchiver.di.VeloAppContainer
@@ -14,15 +15,24 @@ import com.mediaarchiver.domain.ClipValidation
 import com.mediaarchiver.domain.EnqueueOutcome
 import com.mediaarchiver.domain.EnqueueRequest
 import com.mediaarchiver.domain.SmartRecommendation
+import com.mediaarchiver.engine.AuthRequiredException
 import com.mediaarchiver.engine.ChapterOption
+import com.mediaarchiver.engine.DirectDownloader
 import com.mediaarchiver.engine.DirectFileInfo
 import com.mediaarchiver.engine.DownloadCancelledException
 import com.mediaarchiver.engine.InspectOutcome
 import com.mediaarchiver.engine.MediaInfo
 import com.mediaarchiver.engine.ScrapedPageResult
+import com.mediaarchiver.engine.SniffedMediaItem
+import com.mediaarchiver.engine.SnifferRecommendedException
+import com.mediaarchiver.engine.TorrentInspectInfo
 import com.mediaarchiver.engine.cleanUrl
 import com.mediaarchiver.engine.formatTime
 import com.mediaarchiver.engine.isPlausibleUrl
+import com.mediaarchiver.security.AccountStatus
+import com.mediaarchiver.security.VeloSecurePrefs
+import com.mediaarchiver.security.VeloUrlSecurity
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -35,6 +45,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
 
 sealed interface InspectUi {
     data object Idle : InspectUi
@@ -46,7 +59,12 @@ sealed interface InspectUi {
         val selectedUrls: Set<String>,
         val showSmallIcons: Boolean = false
     ) : InspectUi
-    data class Failed(val reason: String) : InspectUi
+    data class TorrentReady(
+        val torrent: TorrentInspectInfo,
+        val selectedIndices: Set<Int>,
+        val sequential: Boolean = false
+    ) : InspectUi
+    data class Failed(val reason: String, val traceReport: String = "") : InspectUi
 }
 
 data class PendingConfirmation(
@@ -88,7 +106,29 @@ data class CaptureUiState(
     val smartAdvice: SmartRecommendation? = null,
     val inspect: InspectUi = InspectUi.Idle,
     val recentLinks: List<RecentCaptureLink> = emptyList(),
-    val pendingConfirm: PendingConfirmation? = null
+    val pendingConfirm: PendingConfirmation? = null,
+    // Universal Downloader fields
+    val currentTraceReport: String = "",
+    val detectedCategory: DownloadFileCategory = DownloadFileCategory.OTHER,
+    val manualCategoryOverride: DownloadFileCategory? = null,
+    val refererInput: String = "",
+    val customHeadersInput: String = "",
+    val basicAuthUser: String = "",
+    val basicAuthPass: String = "",
+    val mirrorsInput: String = "",
+    val expectedChecksumInput: String = "",
+    val selectedAccountDomain: String = "",
+    val signedInDomains: List<String> = emptyList(),
+    val showSnifferDialog: Boolean = false,
+    val snifferInitialUrl: String = "",
+    val pendingHttpWarningPrioritize: Boolean? = null,
+    val pendingApkWarningPrioritize: Boolean? = null,
+    val httpWarnAcknowledged: Boolean = false,
+    val apkWarnAcknowledged: Boolean = false,
+    val pendingDuplicateTask: DownloadTaskEntity? = null,
+    val pendingDuplicatePrioritize: Boolean? = null,
+    val pendingAuthPrompt: AuthRequiredException? = null,
+    val pendingSnifferPrompt: SnifferRecommendedException? = null
 )
 
 class CaptureViewModel(application: Application) : AndroidViewModel(application) {
@@ -136,10 +176,30 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
                 }
             }
         }
+        refreshSignedInAccounts()
+    }
+
+    fun refreshSignedInAccounts() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val domains = VeloSecurePrefs.listPlatformAccounts(getApplication())
+                .filter { it.status == AccountStatus.SIGNED_IN }
+                .map { it.domain }
+            _uiState.update { it.copy(signedInDomains = domains) }
+        }
     }
 
     fun onUrlChanged(raw: String) {
-        _uiState.update { it.copy(urlInput = raw) }
+        val cat = DownloadFileCategory.classify(url = raw)
+        _uiState.update {
+            it.copy(
+                urlInput = raw,
+                detectedCategory = cat,
+                httpWarnAcknowledged = false,
+                apkWarnAcknowledged = false,
+                pendingAuthPrompt = null,
+                pendingSnifferPrompt = null
+            )
+        }
         scheduleInspect(raw)
     }
 
@@ -147,7 +207,8 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
         _uiState.update {
             it.copy(
                 urlInput = url,
-                clipboardCandidate = null
+                clipboardCandidate = null,
+                detectedCategory = DownloadFileCategory.classify(url = url)
             )
         }
         scheduleInspect(url, immediate = true)
@@ -163,7 +224,8 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
         _uiState.update {
             it.copy(
                 urlInput = url,
-                clipboardCandidate = null
+                clipboardCandidate = null,
+                detectedCategory = DownloadFileCategory.classify(url = url)
             )
         }
         _effects.tryEmit(CaptureEffect.ShowFeedback("shared"))
@@ -184,7 +246,8 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
         _uiState.update {
             it.copy(
                 urlInput = candidate,
-                clipboardCandidate = null
+                clipboardCandidate = null,
+                detectedCategory = DownloadFileCategory.classify(url = candidate)
             )
         }
         scheduleInspect(candidate, immediate = true)
@@ -218,9 +281,170 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
                 selectedPlaylistIds = emptySet(),
                 playlistPerVideoMode = false,
                 playlistItemQualities = emptyMap(),
+                currentTraceReport = "",
+                manualCategoryOverride = null,
+                detectedCategory = DownloadFileCategory.OTHER,
+                httpWarnAcknowledged = false,
+                apkWarnAcknowledged = false,
+                pendingAuthPrompt = null,
+                pendingSnifferPrompt = null,
                 selectedSubtitleLang = if (prefs.rememberCaptureChoices) prefs.preferredSubtitleLang else null
             )
         }
+    }
+
+    // ---- Universal Downloader Actions ----
+    fun setCategoryOverride(cat: DownloadFileCategory?) {
+        _uiState.update { it.copy(manualCategoryOverride = cat) }
+    }
+
+    fun updateAdvancedOptions(
+        referer: String = _uiState.value.refererInput,
+        customHeaders: String = _uiState.value.customHeadersInput,
+        basicAuthUser: String = _uiState.value.basicAuthUser,
+        basicAuthPass: String = _uiState.value.basicAuthPass,
+        mirrors: String = _uiState.value.mirrorsInput,
+        expectedChecksum: String = _uiState.value.expectedChecksumInput,
+        selectedAccountDomain: String = _uiState.value.selectedAccountDomain
+    ) {
+        _uiState.update {
+            it.copy(
+                refererInput = referer,
+                customHeadersInput = customHeaders,
+                basicAuthUser = basicAuthUser,
+                basicAuthPass = basicAuthPass,
+                mirrorsInput = mirrors,
+                expectedChecksumInput = expectedChecksum,
+                selectedAccountDomain = selectedAccountDomain
+            )
+        }
+    }
+
+    fun openWebViewSniffer(url: String = _uiState.value.urlInput) {
+        val target = cleanUrl(url) ?: "https://google.com"
+        _uiState.update {
+            it.copy(
+                showSnifferDialog = true,
+                snifferInitialUrl = target,
+                pendingSnifferPrompt = null
+            )
+        }
+    }
+
+    fun closeWebViewSniffer() {
+        _uiState.update { it.copy(showSnifferDialog = false) }
+    }
+
+    fun enqueueSniffedItems(items: List<SniffedMediaItem>) {
+        if (items.isEmpty()) return
+        _uiState.update { it.copy(showSnifferDialog = false) }
+        viewModelScope.launch {
+            val count = enqueueUseCase.enqueueSniffedItems(
+                items = items,
+                prioritize = true,
+                speedLimitKbps = _uiState.value.taskSpeedLimitKbps
+            )
+            if (count > 0) {
+                val key = if (count > 1) "queued_batch:$count" else "queued_one"
+                _effects.emit(CaptureEffect.ShowFeedback(key, isError = false))
+                _effects.emit(CaptureEffect.DownloadEnqueued(count, goToQueue = true))
+            }
+        }
+    }
+
+    fun toggleTorrentFile(index: Int) {
+        _uiState.update { state ->
+            val curr = state.inspect as? InspectUi.TorrentReady ?: return@update state
+            val next = if (index in curr.selectedIndices) curr.selectedIndices - index else curr.selectedIndices + index
+            state.copy(inspect = curr.copy(selectedIndices = next))
+        }
+    }
+
+    fun selectAllTorrentFiles(selectAll: Boolean) {
+        _uiState.update { state ->
+            val curr = state.inspect as? InspectUi.TorrentReady ?: return@update state
+            val next = if (selectAll) curr.torrent.files.map { it.index }.toSet() else emptySet()
+            state.copy(inspect = curr.copy(selectedIndices = next))
+        }
+    }
+
+    fun setTorrentSequential(seq: Boolean) {
+        _uiState.update { state ->
+            val curr = state.inspect as? InspectUi.TorrentReady ?: return@update state
+            state.copy(inspect = curr.copy(sequential = seq))
+        }
+    }
+
+    fun forceDirectDownload() {
+        val target = cleanUrl(_uiState.value.urlInput) ?: return
+        inspectJob?.cancel()
+        inspectUseCase.cancelOngoing()
+        viewModelScope.launch {
+            _uiState.update { it.copy(inspect = InspectUi.Loading, pendingSnifferPrompt = null, pendingAuthPrompt = null) }
+            val probe = withContext(Dispatchers.IO) {
+                DirectDownloader.probeUrlOptional(
+                    ctx = getApplication(),
+                    url = target,
+                    referer = _uiState.value.refererInput.trim(),
+                    customHeaders = parseCustomHeadersMap(),
+                    userAgent = preferences.value.effectiveUserAgent(),
+                    basicAuthHeader = buildBasicAuthHeader(),
+                    accountDomain = _uiState.value.selectedAccountDomain
+                )
+            }
+            if (probe != null) {
+                lastInspectedUrl = target
+                _uiState.update {
+                    it.copy(
+                        inspect = InspectUi.DirectReady(probe),
+                        detectedCategory = probe.detectedCategory,
+                        currentTraceReport = "• [ManualDirect] OK: ${probe.mimeType} • ${probe.fileName}"
+                    )
+                }
+            } else {
+                _uiState.update {
+                    it.copy(inspect = InspectUi.Failed("تعذر فحص الرابط كملف مباشر"))
+                }
+            }
+        }
+    }
+
+    fun dismissAuthPrompt() {
+        _uiState.update { it.copy(pendingAuthPrompt = null) }
+    }
+
+    fun dismissSnifferPrompt() {
+        _uiState.update { it.copy(pendingSnifferPrompt = null) }
+    }
+
+    fun confirmHttpWarning() {
+        val prioritize = _uiState.value.pendingHttpWarningPrioritize ?: return
+        _uiState.update { it.copy(pendingHttpWarningPrioritize = null, httpWarnAcknowledged = true) }
+        submitDownload(prioritize)
+    }
+
+    fun dismissHttpWarning() {
+        _uiState.update { it.copy(pendingHttpWarningPrioritize = null) }
+    }
+
+    fun confirmApkWarning() {
+        val prioritize = _uiState.value.pendingApkWarningPrioritize ?: return
+        _uiState.update { it.copy(pendingApkWarningPrioritize = null, apkWarnAcknowledged = true) }
+        submitDownload(prioritize)
+    }
+
+    fun dismissApkWarning() {
+        _uiState.update { it.copy(pendingApkWarningPrioritize = null) }
+    }
+
+    fun confirmDuplicateDownload() {
+        val prioritize = _uiState.value.pendingDuplicatePrioritize ?: return
+        _uiState.update { it.copy(pendingDuplicateTask = null, pendingDuplicatePrioritize = null) }
+        executeValidatedDownload(prioritize, skipDuplicateCheck = true)
+    }
+
+    fun dismissDuplicateDownload() {
+        _uiState.update { it.copy(pendingDuplicateTask = null, pendingDuplicatePrioritize = null) }
     }
 
     fun setAudioOnly(audioOnly: Boolean) {
@@ -460,7 +684,69 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    private fun parseCustomHeadersMap(): Map<String, String> {
+        val map = LinkedHashMap<String, String>()
+        val ref = _uiState.value.refererInput.trim()
+        if (ref.isNotBlank()) map["Referer"] = ref
+        _uiState.value.customHeadersInput.lines().forEach { line ->
+            val idx = line.indexOf(':')
+            if (idx > 0) {
+                val k = line.substring(0, idx).trim()
+                val v = line.substring(idx + 1).trim()
+                if (k.isNotBlank() && v.isNotBlank()) map[k] = v
+            }
+        }
+        return map
+    }
+
+    private fun encodeCustomHeadersJson(): String {
+        val map = parseCustomHeadersMap()
+        if (map.isEmpty()) return ""
+        val obj = JSONObject()
+        map.forEach { (k, v) -> obj.put(k, v) }
+        return obj.toString()
+    }
+
+    private fun buildBasicAuthHeader(): String {
+        val u = _uiState.value.basicAuthUser.trim()
+        val p = _uiState.value.basicAuthPass
+        if (u.isBlank() && p.isBlank()) return ""
+        val token = android.util.Base64.encodeToString("$u:$p".toByteArray(Charsets.UTF_8), android.util.Base64.NO_WRAP)
+        return "Basic $token"
+    }
+
+    private fun encodeMirrorsJson(): String {
+        val mirrors = _uiState.value.mirrorsInput.lines().mapNotNull { cleanUrl(it) }.distinct()
+        if (mirrors.isEmpty()) return ""
+        return JSONArray(mirrors).toString()
+    }
+
     fun submitDownload(prioritize: Boolean) {
+        val state = _uiState.value
+        val activeUrl = when (val cur = state.inspect) {
+            is InspectUi.DirectReady -> cur.file.finalUrl.ifBlank { cur.file.url }
+            is InspectUi.Ready -> cur.info.url
+            is InspectUi.PageMediaReady -> cur.page.pageUrl
+            is InspectUi.TorrentReady -> cur.torrent.sourceUri
+            else -> cleanUrl(state.urlInput) ?: state.urlInput
+        }
+        val activeMime = (state.inspect as? InspectUi.DirectReady)?.file?.mimeType.orEmpty()
+        val activeTitle = (state.inspect as? InspectUi.DirectReady)?.file?.fileName
+            ?: (state.inspect as? InspectUi.Ready)?.info?.title
+            ?: activeUrl
+
+        if (!state.httpWarnAcknowledged && VeloUrlSecurity.isInsecureHttpUrl(activeUrl)) {
+            _uiState.update { it.copy(pendingHttpWarningPrioritize = prioritize) }
+            return
+        }
+        if (!state.apkWarnAcknowledged && VeloUrlSecurity.isExecutableOrPackage(activeTitle, activeMime, activeUrl)) {
+            _uiState.update { it.copy(pendingApkWarningPrioritize = prioritize) }
+            return
+        }
+        executeValidatedDownload(prioritize, skipDuplicateCheck = false)
+    }
+
+    private fun executeValidatedDownload(prioritize: Boolean, skipDuplicateCheck: Boolean) {
         val state = _uiState.value
         if (state.inspect is InspectUi.Loading) {
             inspectJob?.cancel()
@@ -468,13 +754,46 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
             _uiState.update { it.copy(inspect = InspectUi.Idle) }
         }
 
-        val scheduledAt = if (state.scheduledDelayMinutes > 0) {
-            System.currentTimeMillis() + state.scheduledDelayMinutes * 60_000L
-        } else 0L
+        val targetUrl = when (val cur = state.inspect) {
+            is InspectUi.DirectReady -> cur.file.finalUrl.ifBlank { cur.file.url }
+            is InspectUi.Ready -> cur.info.url
+            is InspectUi.PageMediaReady -> cur.page.pageUrl
+            is InspectUi.TorrentReady -> cur.torrent.sourceUri
+            else -> cleanUrl(state.urlInput) ?: state.urlInput
+        }
+        val targetTitle = when (val cur = state.inspect) {
+            is InspectUi.DirectReady -> cur.file.fileName
+            is InspectUi.Ready -> cur.info.title
+            is InspectUi.TorrentReady -> cur.torrent.name
+            else -> ""
+        }
 
-        when (val currentInspect = state.inspect) {
-            is InspectUi.DirectReady -> {
-                viewModelScope.launch {
+        viewModelScope.launch {
+            if (!skipDuplicateCheck && targetUrl.isNotBlank()) {
+                val dup = enqueueUseCase.findDuplicate(targetUrl, targetTitle)
+                if (dup != null) {
+                    _uiState.update {
+                        it.copy(
+                            pendingDuplicateTask = dup,
+                            pendingDuplicatePrioritize = prioritize
+                        )
+                    }
+                    return@launch
+                }
+            }
+
+            val scheduledAt = if (state.scheduledDelayMinutes > 0) {
+                System.currentTimeMillis() + state.scheduledDelayMinutes * 60_000L
+            } else 0L
+            val headersJson = encodeCustomHeadersJson()
+            val basicAuth = buildBasicAuthHeader()
+            val mirrorsJson = encodeMirrorsJson()
+            val expectedHash = state.expectedChecksumInput.trim()
+            val hashAlg = VeloUrlSecurity.detectChecksumAlgorithm(expectedHash).orEmpty()
+            val chosenCategory = state.manualCategoryOverride ?: state.detectedCategory
+
+            when (val currentInspect = state.inspect) {
+                is InspectUi.DirectReady -> {
                     val outcome = enqueueUseCase.prepareOrEnqueueDirect(
                         file = currentInspect.file,
                         prioritize = prioritize,
@@ -482,17 +801,26 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
                         filenameTemplate = state.taskFilenameTemplate,
                         speedLimitKbps = state.taskSpeedLimitKbps,
                         scheduledAtMs = scheduledAt,
-                        requireCharging = state.requireCharging
+                        requireCharging = state.requireCharging,
+                        profileCategory = state.manualCategoryOverride ?: currentInspect.file.detectedCategory,
+                        resolutionTrace = state.currentTraceReport,
+                        customHeadersJson = headersJson,
+                        basicAuthHeader = basicAuth,
+                        mirrorsJson = mirrorsJson,
+                        expectedChecksum = expectedHash,
+                        checksumAlgorithm = hashAlg,
+                        useAccountDomain = state.selectedAccountDomain,
+                        pageSourceUrl = state.refererInput.trim().ifBlank { currentInspect.file.refererUrl },
+                        httpInsecureWarned = state.httpWarnAcknowledged,
+                        apkWarned = state.apkWarnAcknowledged
                     )
                     handleEnqueueOutcome(outcome, prioritize)
+                    return@launch
                 }
-                return
-            }
 
-            is InspectUi.PageMediaReady -> {
-                val chosen = currentInspect.page.items.filter { it.url in currentInspect.selectedUrls }
-                if (chosen.isEmpty()) return
-                viewModelScope.launch {
+                is InspectUi.PageMediaReady -> {
+                    val chosen = currentInspect.page.items.filter { it.url in currentInspect.selectedUrls }
+                    if (chosen.isEmpty()) return@launch
                     val count = enqueueUseCase.enqueueScrapedItems(
                         page = currentInspect.page,
                         items = chosen,
@@ -500,22 +828,44 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
                         filenameTemplate = state.taskFilenameTemplate,
                         speedLimitKbps = state.taskSpeedLimitKbps,
                         scheduledAtMs = scheduledAt,
-                        requireCharging = state.requireCharging
+                        requireCharging = state.requireCharging,
+                        resolutionTrace = state.currentTraceReport,
+                        customHeadersJson = headersJson,
+                        basicAuthHeader = basicAuth,
+                        useAccountDomain = state.selectedAccountDomain,
+                        httpInsecureWarned = state.httpWarnAcknowledged,
+                        apkWarned = state.apkWarnAcknowledged
                     )
                     if (count > 0) {
                         val key = if (count > 1) "queued_batch:$count" else "queued_one"
                         _effects.emit(CaptureEffect.ShowFeedback(key, isError = false))
                         _effects.emit(CaptureEffect.DownloadEnqueued(count, goToQueue = prioritize || count > 1))
                     }
+                    return@launch
                 }
-                return
+
+                is InspectUi.TorrentReady -> {
+                    val count = enqueueUseCase.enqueueTorrent(
+                        torrent = currentInspect.torrent,
+                        selectedFileIndices = currentInspect.selectedIndices,
+                        sequential = currentInspect.sequential,
+                        prioritize = prioritize,
+                        speedLimitKbps = state.taskSpeedLimitKbps,
+                        scheduledAtMs = scheduledAt,
+                        requireCharging = state.requireCharging,
+                        resolutionTrace = state.currentTraceReport
+                    )
+                    if (count > 0) {
+                        _effects.emit(CaptureEffect.ShowFeedback("queued_one", isError = false))
+                        _effects.emit(CaptureEffect.DownloadEnqueued(count, goToQueue = true))
+                    }
+                    return@launch
+                }
+
+                else -> Unit
             }
 
-            else -> Unit
-        }
-
-        val info = (state.inspect as? InspectUi.Ready)?.info
-        viewModelScope.launch {
+            val info = (state.inspect as? InspectUi.Ready)?.info
             val outcome = enqueueUseCase.prepareOrEnqueue(
                 EnqueueRequest(
                     rawUrl = state.urlInput,
@@ -539,7 +889,18 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
                     filenameTemplate = state.taskFilenameTemplate,
                     speedLimitKbps = state.taskSpeedLimitKbps,
                     scheduledAtMs = scheduledAt,
-                    requireCharging = state.requireCharging
+                    requireCharging = state.requireCharging,
+                    profileCategory = if (state.audioOnly) DownloadFileCategory.AUDIO else chosenCategory,
+                    resolutionTrace = state.currentTraceReport,
+                    customHeadersJson = headersJson,
+                    basicAuthHeader = basicAuth,
+                    mirrorsJson = mirrorsJson,
+                    expectedChecksum = expectedHash,
+                    checksumAlgorithm = hashAlg,
+                    useAccountDomain = state.selectedAccountDomain,
+                    pageSourceUrl = state.refererInput.trim(),
+                    httpInsecureWarned = state.httpWarnAcknowledged,
+                    apkWarned = state.apkWarnAcknowledged
                 )
             )
             handleEnqueueOutcome(outcome, prioritize)
@@ -604,7 +965,8 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
         val currentInspect = _uiState.value.inspect
         val alreadyInspected = currentInspect is InspectUi.Ready ||
             currentInspect is InspectUi.DirectReady ||
-            currentInspect is InspectUi.PageMediaReady
+            currentInspect is InspectUi.PageMediaReady ||
+            currentInspect is InspectUi.TorrentReady
         if (link == lastInspectedUrl && alreadyInspected) {
             return
         }
@@ -613,11 +975,15 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
         inspectUseCase.cancelOngoing()
 
         inspectJob = viewModelScope.launch {
-            _uiState.update { it.copy(inspect = InspectUi.Idle, smartAdvice = null) }
+            _uiState.update { it.copy(inspect = InspectUi.Idle, smartAdvice = null, pendingAuthPrompt = null, pendingSnifferPrompt = null) }
             if (!immediate) delay(750)
             _uiState.update { it.copy(inspect = InspectUi.Loading) }
 
-            val result = inspectUseCase(link)
+            val result = inspectUseCase(
+                url = link,
+                customHeaders = parseCustomHeadersMap(),
+                skipCookies = false
+            )
             when (val outcome = result.getOrNull()) {
                 is InspectOutcome.YtDlpMedia -> {
                     val found = outcome.info
@@ -639,6 +1005,8 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
                     _uiState.update {
                         it.copy(
                             inspect = InspectUi.Ready(found),
+                            currentTraceReport = outcome.traceReport,
+                            detectedCategory = DownloadFileCategory.VIDEO,
                             selectedHeight = defaultHeight,
                             selectedSubtitleLang = matchedSub,
                             smartAdvice = advice,
@@ -658,6 +1026,8 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
                     _uiState.update {
                         it.copy(
                             inspect = InspectUi.DirectReady(outcome.file),
+                            currentTraceReport = outcome.traceReport,
+                            detectedCategory = outcome.file.detectedCategory,
                             smartAdvice = null,
                             selectedPlaylistIds = emptySet(),
                             playlistPerVideoMode = false,
@@ -680,6 +1050,27 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
                                 selectedUrls = defaultSelected,
                                 showSmallIcons = false
                             ),
+                            currentTraceReport = outcome.traceReport,
+                            detectedCategory = DownloadFileCategory.IMAGE,
+                            smartAdvice = null,
+                            selectedPlaylistIds = emptySet(),
+                            playlistPerVideoMode = false,
+                            playlistItemQualities = emptyMap()
+                        )
+                    }
+                }
+
+                is InspectOutcome.TorrentMedia -> {
+                    lastInspectedUrl = link
+                    _uiState.update {
+                        it.copy(
+                            inspect = InspectUi.TorrentReady(
+                                torrent = outcome.torrent,
+                                selectedIndices = outcome.torrent.files.map { f -> f.index }.toSet(),
+                                sequential = false
+                            ),
+                            currentTraceReport = outcome.traceReport,
+                            detectedCategory = DownloadFileCategory.TORRENT,
                             smartAdvice = null,
                             selectedPlaylistIds = emptySet(),
                             playlistPerVideoMode = false,
@@ -692,8 +1083,35 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
                     val err = result.exceptionOrNull()
                     if (err is DownloadCancelledException) return@launch
                     lastInspectedUrl = null
-                    val reason = err?.message?.trim()?.take(240) ?: ""
-                    _uiState.update { it.copy(inspect = InspectUi.Failed(reason)) }
+                    when (err) {
+                        is AuthRequiredException -> {
+                            _uiState.update {
+                                it.copy(
+                                    inspect = InspectUi.Failed(err.message ?: "يتطلب تسجيل دخول", err.traceReport),
+                                    currentTraceReport = err.traceReport,
+                                    pendingAuthPrompt = err
+                                )
+                            }
+                        }
+                        is SnifferRecommendedException -> {
+                            _uiState.update {
+                                it.copy(
+                                    inspect = InspectUi.Failed(err.message ?: "تعذر التحليل التلقائي", err.traceReport),
+                                    currentTraceReport = err.traceReport,
+                                    pendingSnifferPrompt = err
+                                )
+                            }
+                        }
+                        else -> {
+                            val reason = err?.message?.trim()?.take(240) ?: ""
+                            _uiState.update {
+                                it.copy(
+                                    inspect = InspectUi.Failed(reason),
+                                    currentTraceReport = ""
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }

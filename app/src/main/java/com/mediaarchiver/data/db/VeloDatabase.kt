@@ -44,7 +44,7 @@ class VeloTypeConverters {
         SubscriptionEntity::class,
         DownloadSegmentEntity::class
     ],
-    version = 6,
+    version = 7,
     exportSchema = true
 )
 @TypeConverters(VeloTypeConverters::class)
@@ -205,6 +205,26 @@ abstract class VeloDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE download_tasks ADD COLUMN profileCategory TEXT NOT NULL DEFAULT 'OTHER'")
+                db.execSQL("ALTER TABLE download_tasks ADD COLUMN resolutionTrace TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE download_tasks ADD COLUMN customHeadersJson TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE download_tasks ADD COLUMN basicAuthHeader TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE download_tasks ADD COLUMN mirrorsJson TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE download_tasks ADD COLUMN expectedChecksum TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE download_tasks ADD COLUMN checksumAlgorithm TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE download_tasks ADD COLUMN checksumStatus TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE download_tasks ADD COLUMN useAccountDomain TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE download_tasks ADD COLUMN pageSourceUrl TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE download_tasks ADD COLUMN torrentInfoHash TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE download_tasks ADD COLUMN torrentSelectedIndices TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE download_tasks ADD COLUMN torrentSequential INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE download_tasks ADD COLUMN httpInsecureWarned INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE download_tasks ADD COLUMN apkWarned INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
         fun getInstance(context: Context): VeloDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: run {
@@ -221,7 +241,8 @@ abstract class VeloDatabase : RoomDatabase() {
                                 MIGRATION_2_3,
                                 MIGRATION_3_4,
                                 MIGRATION_4_5,
-                                MIGRATION_5_6
+                                MIGRATION_5_6,
+                                MIGRATION_6_7
                             )
                             .fallbackToDestructiveMigration()
                             .build()

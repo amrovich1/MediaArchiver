@@ -48,11 +48,7 @@ object FilenameTemplateFormatter {
     }
 
     fun sanitizeSegment(raw: String): String {
-        return raw
-            .replace(Regex("[\\\\/:*?\"<>|\\n\\r\\t]+"), "_")
-            .replace(Regex("\\s{2,}"), " ")
-            .replace(Regex("_{2,}"), "_")
-            .trim(' ', '.', '_', '-')
+        return com.mediaarchiver.security.VeloUrlSecurity.sanitizeFileName(raw)
     }
 
     fun formatSubfolderName(platform: String): String {

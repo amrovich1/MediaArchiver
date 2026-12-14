@@ -42,6 +42,7 @@ import com.mediaarchiver.QueueRuntimeState
 import com.mediaarchiver.R
 import com.mediaarchiver.data.repository.DownloadRepository
 import com.mediaarchiver.engine.UpdateCheckResult
+import com.mediaarchiver.security.VeloUrlSecurity
 import com.mediaarchiver.ui.components.FullPlayerOverlay
 import com.mediaarchiver.ui.components.MiniPlayerBar
 import com.mediaarchiver.ui.components.VeloLogo
@@ -65,6 +66,7 @@ import com.mediaarchiver.ui.viewmodel.CaptureViewModel
 import com.mediaarchiver.ui.viewmodel.LibraryViewModel
 import com.mediaarchiver.ui.viewmodel.PlayerViewModel
 import com.mediaarchiver.ui.viewmodel.QueueViewModel
+import com.mediaarchiver.ui.viewmodel.SettingsSection
 import com.mediaarchiver.ui.viewmodel.SettingsViewModel
 import kotlinx.serialization.Serializable
 
@@ -204,6 +206,25 @@ fun VeloApp(
             }
         }
 
+        LaunchedEffect(Unit) {
+            QueueRuntimeState.openFileEvents.collect { (uriStr, mimeType) ->
+                if (VeloUrlSecurity.isExecutableOrPackage(uriStr, mimeType, uriStr)) {
+                    toastState.show(appContext.getString(R.string.apk_auto_open_blocked))
+                    return@collect
+                }
+                val viewIntent = android.content.Intent(android.content.Intent.ACTION_VIEW).apply {
+                    setDataAndType(android.net.Uri.parse(uriStr), mimeType.ifBlank { "*/*" })
+                    addFlags(
+                        android.content.Intent.FLAG_ACTIVITY_NEW_TASK or
+                            android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
+                    )
+                }
+                runCatching {
+                    appContext.startActivity(viewIntent)
+                }
+            }
+        }
+
         val useRail = widthSizeClass != WindowWidthSizeClass.Compact
 
         if (!prefs.hasCompletedOnboarding) {
@@ -309,6 +330,10 @@ fun VeloApp(
                                             },
                                             onShowMessage = { msg, isErr ->
                                                 toastState.show(msg, error = isErr)
+                                            },
+                                            onNavigateToAccounts = {
+                                                settingsViewModel.openSection(SettingsSection.ACCOUNTS)
+                                                navigateTo(VeloRoute.Settings)
                                             }
                                         )
                                     }

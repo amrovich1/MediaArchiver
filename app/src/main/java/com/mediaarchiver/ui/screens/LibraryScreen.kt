@@ -138,6 +138,8 @@ fun LibraryScreen(
     val cleanedToastFmt = str(R.string.stats_cleaned_toast)
     val cacheClearedFmt = str(R.string.settings_cache_cleared)
     val subCheckingMsg = str(R.string.sub_checking_now)
+    val linkRefreshedMsg = str(R.string.link_refreshed_toast)
+    val linkRefreshFailedMsg = str(R.string.link_refresh_failed_toast)
     val selectionMode = selectedIds.isNotEmpty()
 
     if (selectionMode && detailTask == null) {
@@ -226,6 +228,15 @@ fun LibraryScreen(
                         onRetryLowerQuality = {
                             viewModel.retryWithLowerQuality(currentDetail.id)
                             onShowMessage(redownloadMsg)
+                        },
+                        onRefreshLink = {
+                            viewModel.refreshExpiredLink(currentDetail.id) { ok ->
+                                onShowMessage(if (ok) linkRefreshedMsg else linkRefreshFailedMsg)
+                            }
+                        },
+                        onCopyText = { txt ->
+                            clipboard.setText(AnnotatedString(txt))
+                            onShowMessage(copiedMsg)
                         },
                         onOpenPrivacySettings = {
                             viewModel.closeDetail()

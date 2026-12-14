@@ -3,6 +3,7 @@ package com.mediaarchiver.engine
 import android.content.Context
 import android.net.Uri
 import android.webkit.MimeTypeMap
+import com.mediaarchiver.domain.ErrorDiagnostics
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -10,6 +11,8 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import okhttp3.Request
+import org.json.JSONArray
+import org.json.JSONObject
 import java.net.URL
 import java.util.Locale
 
@@ -19,7 +22,10 @@ object PageMediaScraper {
     private const val SMALL_ICON_THRESHOLD_BYTES = 12L * 1024L
 
     private val IMAGE_EXTS = setOf("jpg", "jpeg", "png", "webp", "gif", "bmp", "avif")
-    private val VIDEO_AUDIO_EXTS = setOf("mp4", "mkv", "webm", "mov", "m4v", "mp3", "m4a", "opus", "flac", "ogg", "wav")
+    private val VIDEO_AUDIO_EXTS = setOf(
+        "mp4", "mkv", "webm", "mov", "m4v", "m3u8", "mpd",
+        "mp3", "m4a", "opus", "flac", "ogg", "wav"
+    )
     private val ARCHIVE_DOC_EXTS = setOf(
         "pdf", "zip", "rar", "7z", "tar", "gz", "apk", "exe", "dmg", "iso",
         "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "csv", "epub", "json"
@@ -27,49 +33,10 @@ object PageMediaScraper {
     private val ALL_DOWNLOAD_EXTS = IMAGE_EXTS + VIDEO_AUDIO_EXTS + ARCHIVE_DOC_EXTS
 
     suspend fun inspectSmart(ctx: Context, rawUrl: String): InspectOutcome {
-        val resolvedUrl = Downloader.resolveInstagramUrl(rawUrl)
-
-        // 1) Probe HTTP headers first so direct images, PDFs, ZIPs, APKs, or direct MP4/MP3 skip yt-dlp completely
-        val probe = DirectDownloader.probeUrlOptional(
-            ctx = ctx,
-            url = resolvedUrl,
-            fastTimeout = true
-        )
-        if (probe != null && isDirectDownloadableContent(probe, resolvedUrl)) {
-            return InspectOutcome.DirectFile(probe)
-        }
-
-        // 2) Otherwise treat as web page: try yt-dlp first
-        return try {
-            val mediaInfo = Downloader.inspect(ctx, resolvedUrl)
-            InspectOutcome.YtDlpMedia(mediaInfo)
-        } catch (err: Throwable) {
-            if (err is DownloadCancelledException) throw err
-
-            val reason = err.message ?: ""
-            // Detect Story / Login wall cleanly rather than masking it or dumping raw logs
-            if (isStoryOrAuthError(resolvedUrl, reason)) {
-                throw DownloadFailedException(buildFriendlyAuthMessage(resolvedUrl, reason))
-            }
-
-            // If yt-dlp says Unsupported URL or produced no media, extract media/files from the HTML page
-            val shouldScrape = reason.contains("Unsupported URL", ignoreCase = true) ||
-                reason.contains("Could not parse", ignoreCase = true) ||
-                reason.contains("No video formats", ignoreCase = true) ||
-                (probe?.mimeType?.contains("html", ignoreCase = true) == true)
-
-            if (shouldScrape) {
-                val scraped = runCatching { scrapeHtmlPage(ctx, resolvedUrl) }.getOrNull()
-                if (scraped != null && scraped.items.isNotEmpty()) {
-                    return InspectOutcome.PageMedia(scraped)
-                }
-            }
-
-            throw err
-        }
+        return LinkRouter.inspect(ctx, rawUrl)
     }
 
-    private fun isDirectDownloadableContent(probe: DirectFileInfo, url: String): Boolean {
+    internal fun isDirectDownloadableContent(probe: DirectFileInfo, url: String): Boolean {
         val mime = probe.mimeType.lowercase(Locale.US)
         if (mime.isBlank()) return false
         if (mime.contains("text/html") || mime.contains("application/xhtml")) return false
@@ -82,6 +49,7 @@ object PageMediaScraper {
             mime == "application/x-rar-compressed" ||
             mime == "application/x-7z-compressed" ||
             mime == "application/vnd.android.package-archive" ||
+            mime == "application/x-bittorrent" ||
             mime == "application/octet-stream"
         ) {
             return true
@@ -93,44 +61,55 @@ object PageMediaScraper {
         return pathExt in ALL_DOWNLOAD_EXTS
     }
 
-    private fun isStoryOrAuthError(url: String, reason: String): Boolean {
+    /**
+     * Strictly matches genuine platform authentication walls.
+     * NEVER triggers on generic "cookies", "401", "403", "private", or
+     * Twitter's "No video could be found in this tweet".
+     */
+    internal fun isStoryOrAuthError(url: String, reason: String): Boolean {
+        if (reason.contains("No video could be found in this tweet", ignoreCase = true)) {
+            return false
+        }
+        if (ErrorDiagnostics.isGenuineAuthError(reason)) {
+            return true
+        }
         val lowerUrl = url.lowercase(Locale.US)
-        val lowerReason = reason.lowercase(Locale.US)
-        val isStoryUrl = lowerUrl.contains("/stories/") || lowerUrl.contains("story")
-        val hasAuthSignal = lowerReason.contains("login required") ||
-            lowerReason.contains("cookies") ||
-            lowerReason.contains("sign in to confirm") ||
-            lowerReason.contains("logged in") ||
-            lowerReason.contains("requested content is not available") ||
-            lowerReason.contains("private") ||
-            lowerReason.contains("401") ||
-            lowerReason.contains("403")
-        return hasAuthSignal || (isStoryUrl && lowerReason.isNotBlank())
+        val isStoryUrl = lowerUrl.contains("/stories/")
+        return isStoryUrl && reason.contains("login", ignoreCase = true)
     }
 
-    private fun buildFriendlyAuthMessage(url: String, reason: String): String {
+    internal fun buildFriendlyAuthMessage(url: String, reason: String): String {
         val platform = detectPlatform(url)
-        val isStory = url.contains("/stories/", ignoreCase = true) || url.contains("story", ignoreCase = true)
+        val isStory = url.contains("/stories/", ignoreCase = true)
         return buildString {
             if (isStory) {
-                append("هذه الحالة/القصة ($platform) تتطلب تسجيل الدخول عبر ملف الكوكيز (cookies.txt).\n")
+                append("هذه الحالة/القصة ($platform) تتطلب تسجيل دخول لحسابك.\n")
             } else {
-                append("يتطلب هذا الرابط ($platform) جلسة مسجّلة أو ملف كوكيز صالح.\n")
+                append("هذا المحتوى ($platform) مقيد بحساب أو يتطلب تسجيل دخول.\n")
             }
-            append("يمكنك استيراد كوكيز الموقع من الإعدادات ← الخصوصية ثم إعادة المحاولة.")
+            append("يمكنك تسجيل الدخول مرة واحدة من الإعدادات ← الحسابات ثم إعادة المحاولة.")
             if (reason.isNotBlank()) {
                 append("\n\nالتفاصيل: ${reason.take(180)}")
             }
         }
     }
 
-    suspend fun scrapeHtmlPage(ctx: Context, pageUrl: String): ScrapedPageResult? = coroutineScope {
-        val cookieHeader = DirectDownloader.buildCookieHeader(ctx, pageUrl, skipCookies = false)
+    suspend fun scrapeHtmlPage(
+        ctx: Context,
+        pageUrl: String,
+        userAgent: String = DirectDownloader.DESKTOP_UA,
+        customHeaders: Map<String, String> = emptyMap(),
+        skipCookies: Boolean = false
+    ): ScrapedPageResult? = coroutineScope {
+        val cookieHeader = DirectDownloader.buildCookieHeader(ctx, pageUrl, skipCookies = skipCookies)
         val reqBuilder = Request.Builder()
             .url(pageUrl)
-            .header("User-Agent", DirectDownloader.DESKTOP_UA)
+            .header("User-Agent", userAgent.ifBlank { DirectDownloader.DESKTOP_UA })
             .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
             .header("Accept-Language", "ar,en-US;q=0.9,en;q=0.8")
+        customHeaders.forEach { (k, v) ->
+            if (k.isNotBlank() && v.isNotBlank()) reqBuilder.header(k, v)
+        }
         if (cookieHeader.isNotBlank()) {
             reqBuilder.header("Cookie", cookieHeader)
         }
@@ -190,13 +169,28 @@ object PageMediaScraper {
                 key.equals("twitter:image", true) ||
                 key.equals("twitter:image:src", true) ||
                 key.equals("og:video", true) ||
-                key.equals("og:video:url", true)
+                key.equals("og:video:url", true) ||
+                key.equals("og:video:secure_url", true)
             ) {
                 addCandidate(attrValue(tag, "content"), iconHint = false)
             }
         }
 
-        // 2) <img> tags (srcset highest resolution + lazy-load attrs + src)
+        // 2) JSON-LD (<script type="application/ld+json">) media URLs
+        val ldJsonRegex = Regex(
+            """<script[^>]*type=["']application/ld\+json["'][^>]*>(.*?)</script>""",
+            setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)
+        )
+        for (match in ldJsonRegex.findAll(html)) {
+            val rawJson = match.groupValues.getOrNull(1)?.trim().orEmpty()
+            if (rawJson.isNotBlank()) {
+                extractJsonLdUrls(rawJson).forEach { mediaUrl ->
+                    addCandidate(mediaUrl, iconHint = false)
+                }
+            }
+        }
+
+        // 3) <img> tags (srcset highest resolution + lazy-load attrs + src)
         val imgRegex = Regex("""<img\b[^>]*>""", RegexOption.IGNORE_CASE)
         for (match in imgRegex.findAll(html)) {
             val tag = match.value
@@ -220,7 +214,7 @@ object PageMediaScraper {
             addCandidate(chosenSrc, iconHint = smallByDim || smallByText)
         }
 
-        // 3) <video>, <audio>, <source>
+        // 4) <video>, <audio>, <source>
         val mediaTagRegex = Regex("""<(?:video|audio|source)\b[^>]*>""", RegexOption.IGNORE_CASE)
         for (match in mediaTagRegex.findAll(html)) {
             val tag = match.value
@@ -228,7 +222,7 @@ object PageMediaScraper {
             addCandidate(src, iconHint = false)
         }
 
-        // 4) <a href="..."> pointing directly to downloadable files/images
+        // 5) <a href="..."> pointing directly to downloadable files/images
         val anchorRegex = Regex("""<a\b[^>]*>""", RegexOption.IGNORE_CASE)
         for (match in anchorRegex.findAll(html)) {
             val href = attrValue(match.value, "href") ?: continue
@@ -250,6 +244,7 @@ object PageMediaScraper {
                         ctx = ctx,
                         url = candidateUrl,
                         referer = finalPageUrl,
+                        skipCookies = skipCookies,
                         fastTimeout = true
                     )
                     val mime = probe?.mimeType.orEmpty().lowercase(Locale.US)
@@ -277,7 +272,8 @@ object PageMediaScraper {
                         isImage = isImg,
                         isVideoOrAudio = isAV,
                         isSmallIcon = isSmallIcon,
-                        previewUrl = if (isImg) (probe?.finalUrl ?: candidateUrl) else ""
+                        previewUrl = if (isImg) (probe?.finalUrl ?: candidateUrl) else "",
+                        refererUrl = finalPageUrl
                     )
                 }
             }
@@ -299,9 +295,52 @@ object PageMediaScraper {
         )
     }
 
+    private fun extractJsonLdUrls(rawJson: String): List<String> {
+        val urls = LinkedHashSet<String>()
+        fun walk(node: Any?) {
+            when (node) {
+                is JSONObject -> {
+                    listOf("contentUrl", "embedUrl", "thumbnailUrl", "url", "image", "video").forEach { key ->
+                        val v = node.opt(key)
+                        when (v) {
+                            is String -> if (v.startsWith("http", true)) urls.add(v)
+                            is JSONObject -> walk(v)
+                            is JSONArray -> walk(v)
+                        }
+                    }
+                    val keys = node.keys()
+                    while (keys.hasNext()) {
+                        val k = keys.next()
+                        if (k !in setOf("contentUrl", "embedUrl", "thumbnailUrl", "url", "image", "video")) {
+                            val child = node.opt(k)
+                            if (child is JSONObject || child is JSONArray) walk(child)
+                        }
+                    }
+                }
+                is JSONArray -> {
+                    for (i in 0 until node.length()) {
+                        val item = node.opt(i)
+                        if (item is String && item.startsWith("http", true)) urls.add(item)
+                        else walk(item)
+                    }
+                }
+            }
+        }
+        runCatching {
+            val trimmed = rawJson.trim()
+            if (trimmed.startsWith("[")) walk(JSONArray(trimmed))
+            else if (trimmed.startsWith("{")) walk(JSONObject(trimmed))
+        }
+        return urls.toList()
+    }
+
     private fun resolveAbsoluteUrl(baseUrl: String, raw: String?): String? {
         val trimmed = raw?.trim()?.replace("&amp;", "&") ?: return null
-        if (trimmed.isBlank() || trimmed.startsWith("data:", true) || trimmed.startsWith("javascript:", true)) {
+        if (trimmed.isBlank() ||
+            trimmed.startsWith("data:", true) ||
+            trimmed.startsWith("javascript:", true) ||
+            trimmed.startsWith("blob:", true)
+        ) {
             return null
         }
         return runCatching {

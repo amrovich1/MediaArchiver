@@ -109,6 +109,18 @@ interface DownloadTaskDao {
         totalBytes: Long
     )
 
+    @Query("UPDATE download_tasks SET checksumStatus = :status WHERE id = :id")
+    suspend fun updateChecksumStatus(id: Long, status: String)
+
+    @Query("UPDATE download_tasks SET url = :newUrl, resolutionTrace = :trace, status = 'QUEUED', errorMessage = '', statusMessage = '', speedText = '', etaText = '' WHERE id = :id")
+    suspend fun updateRefreshedUrl(id: Long, newUrl: String, trace: String)
+
+    @Query("UPDATE download_tasks SET resolutionTrace = :trace WHERE id = :id")
+    suspend fun updateTrace(id: Long, trace: String)
+
+    @Query("SELECT * FROM download_tasks WHERE (url = :url OR (title = :title AND :title != '')) AND status IN ('QUEUED', 'DOWNLOADING', 'PAUSED', 'COMPLETED') ORDER BY id DESC LIMIT 1")
+    suspend fun findDuplicateActiveOrCompleted(url: String, title: String): DownloadTaskEntity?
+
     @Query("UPDATE download_tasks SET priorityOrder = :newPriority WHERE id = :id")
     suspend fun updatePriority(id: Long, newPriority: Long)
 

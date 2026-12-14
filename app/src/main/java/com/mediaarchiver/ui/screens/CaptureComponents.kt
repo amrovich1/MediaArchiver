@@ -695,7 +695,10 @@ internal fun PlaylistSelectionBentoCard(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun DirectFilePreviewBentoCard(file: DirectFileInfo) {
+internal fun DirectFilePreviewBentoCard(
+    file: DirectFileInfo,
+    selectedCategory: com.mediaarchiver.data.prefs.DownloadFileCategory = file.detectedCategory
+) {
     val colors = VeloDS.colors
     val isImage = file.mimeType.startsWith("image/", ignoreCase = true)
     val isAudio = file.mimeType.startsWith("audio/", ignoreCase = true)
@@ -703,6 +706,8 @@ internal fun DirectFilePreviewBentoCard(file: DirectFileInfo) {
     val extLabel = file.fileName.substringAfterLast('.', "").uppercase().ifBlank { "FILE" }
     val sizeText = if (file.contentLength > 0L) formatBytes(file.contentLength)
     else str(R.string.capture_direct_unknown_size)
+    val categoryLabel = categoryDisplayLabel(selectedCategory)
+    val mimeLabel = file.mimeType.ifBlank { "application/octet-stream" }
 
     VeloBentoCard(
         tone = VeloCardTone.Default,
@@ -733,7 +738,7 @@ internal fun DirectFilePreviewBentoCard(file: DirectFileInfo) {
                         .padding(horizontal = 10.dp, vertical = 4.dp)
                 ) {
                     Text(
-                        text = extLabel,
+                        text = "$categoryLabel • $extLabel",
                         style = VeloDS.type.monoTabular.copy(fontWeight = FontWeight.Bold),
                         color = colors.accent
                     )
@@ -770,7 +775,7 @@ internal fun DirectFilePreviewBentoCard(file: DirectFileInfo) {
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = str(R.string.capture_direct_title),
+                        text = "$categoryLabel • ${str(R.string.capture_direct_title)}",
                         style = VeloDS.type.caption.copy(fontWeight = FontWeight.SemiBold),
                         color = colors.accent
                     )
@@ -803,6 +808,18 @@ internal fun DirectFilePreviewBentoCard(file: DirectFileInfo) {
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(VeloRadii.pill))
+                        .background(colors.surfaceHigh)
+                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                ) {
+                    Text(
+                        text = mimeLabel,
+                        style = VeloDS.type.monoTabular,
+                        color = colors.textSecondary
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(VeloRadii.pill))
                         .background(colors.accentSoft)
                         .padding(horizontal = 10.dp, vertical = 4.dp)
                 ) {
@@ -820,7 +837,7 @@ internal fun DirectFilePreviewBentoCard(file: DirectFileInfo) {
                         .padding(horizontal = 10.dp, vertical = 4.dp)
                 ) {
                     Text(
-                        text = "Downloads/Velo",
+                        text = "Downloads/Velo/${selectedCategory.defaultSubfolder}",
                         style = VeloDS.type.monoTabular,
                         color = colors.textSecondary
                     )

@@ -35,6 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -75,6 +76,7 @@ fun CaptureScreen(
     onToggleLanguageQuick: () -> Unit,
     onDownloadStarted: (Boolean) -> Unit,
     onShowMessage: (String, Boolean) -> Unit,
+    onNavigateToAccounts: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val clipboard = LocalClipboardManager.current
@@ -175,6 +177,8 @@ fun CaptureScreen(
                         label = str(R.string.capture_url_label),
                         placeholder = str(R.string.capture_url_placeholder),
                         leadingIcon = VeloIcons.Link,
+                        singleLine = false,
+                        maxLines = 4,
                         trailingContent = {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 if (state.urlInput.isNotEmpty()) {
@@ -221,9 +225,46 @@ fun CaptureScreen(
                             .testTag("url_input_field")
                     )
 
-                    val isDirectOrPage = state.inspect is InspectUi.DirectReady ||
-                        state.inspect is InspectUi.PageMediaReady
-                    if (!isDirectOrPage) {
+                    Spacer(modifier = Modifier.height(VeloSpacing.xs))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        VeloChip(
+                            label = str(R.string.action_webview_sniffer),
+                            selected = false,
+                            leadingIcon = VeloIcons.Public,
+                            onClick = { viewModel.openWebViewSniffer(state.urlInput) },
+                            modifier = Modifier.testTag("open_webview_sniffer_button")
+                        )
+                        if (state.urlInput.isNotBlank() &&
+                            state.inspect !is InspectUi.DirectReady &&
+                            state.inspect !is InspectUi.TorrentReady
+                        ) {
+                            VeloChip(
+                                label = str(R.string.action_force_direct),
+                                selected = false,
+                                leadingIcon = VeloIcons.Bolt,
+                                onClick = viewModel::forceDirectDownload,
+                                modifier = Modifier.testTag("force_direct_download_button")
+                            )
+                        }
+                    }
+
+                    if (state.urlInput.isNotBlank()) {
+                        Spacer(modifier = Modifier.height(VeloSpacing.xs))
+                        CategoryOverrideStrip(
+                            detectedCategory = state.detectedCategory,
+                            manualOverride = state.manualCategoryOverride,
+                            onSelectOverride = viewModel::setCategoryOverride
+                        )
+                    }
+
+                    val isNonYtFlow = state.inspect is InspectUi.DirectReady ||
+                        state.inspect is InspectUi.PageMediaReady ||
+                        state.inspect is InspectUi.TorrentReady
+                    if (!isNonYtFlow) {
                         Spacer(modifier = Modifier.height(VeloSpacing.sm))
 
                         VeloSegmentedControl(
@@ -285,6 +326,35 @@ fun CaptureScreen(
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs)
+                            ) {
+                                VeloButton(
+                                    text = str(R.string.action_force_direct),
+                                    leadingIcon = VeloIcons.Bolt,
+                                    variant = VeloButtonVariant.Secondary,
+                                    onClick = viewModel::forceDirectDownload,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                VeloButton(
+                                    text = str(R.string.action_webview_sniffer),
+                                    leadingIcon = VeloIcons.Public,
+                                    variant = VeloButtonVariant.Secondary,
+                                    onClick = { viewModel.openWebViewSniffer(state.urlInput) },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+                        if (inspect.traceReport.isNotBlank()) {
+                            ResolutionTraceCard(
+                                traceReport = inspect.traceReport,
+                                onCopyTrace = {
+                                    clipboard.setText(AnnotatedString(inspect.traceReport))
+                                    onShowMessage(localizedContext.getString(R.string.copied_to_clipboard), false)
+                                }
+                            )
                         }
                     }
 
@@ -307,10 +377,31 @@ fun CaptureScreen(
                                 onSubscribe = { showSubscribeDialog = true }
                             )
                         }
+                        if (state.currentTraceReport.isNotBlank()) {
+                            ResolutionTraceCard(
+                                traceReport = state.currentTraceReport,
+                                onCopyTrace = {
+                                    clipboard.setText(AnnotatedString(state.currentTraceReport))
+                                    onShowMessage(localizedContext.getString(R.string.copied_to_clipboard), false)
+                                }
+                            )
+                        }
                     }
 
                     is InspectUi.DirectReady -> {
-                        DirectFilePreviewBentoCard(file = inspect.file)
+                        DirectFilePreviewBentoCard(
+                            file = inspect.file,
+                            selectedCategory = state.manualCategoryOverride ?: state.detectedCategory
+                        )
+                        if (state.currentTraceReport.isNotBlank()) {
+                            ResolutionTraceCard(
+                                traceReport = state.currentTraceReport,
+                                onCopyTrace = {
+                                    clipboard.setText(AnnotatedString(state.currentTraceReport))
+                                    onShowMessage(localizedContext.getString(R.string.copied_to_clipboard), false)
+                                }
+                            )
+                        }
                     }
 
                     is InspectUi.PageMediaReady -> {
@@ -320,12 +411,40 @@ fun CaptureScreen(
                             onToggleShowSmallIcons = viewModel::toggleShowSmallIcons,
                             onSelectAll = viewModel::selectAllScraped
                         )
+                        if (state.currentTraceReport.isNotBlank()) {
+                            ResolutionTraceCard(
+                                traceReport = state.currentTraceReport,
+                                onCopyTrace = {
+                                    clipboard.setText(AnnotatedString(state.currentTraceReport))
+                                    onShowMessage(localizedContext.getString(R.string.copied_to_clipboard), false)
+                                }
+                            )
+                        }
+                    }
+
+                    is InspectUi.TorrentReady -> {
+                        TorrentInspectCard(
+                            state = inspect,
+                            onToggleFile = viewModel::toggleTorrentFile,
+                            onSelectAll = viewModel::selectAllTorrentFiles,
+                            onToggleSequential = viewModel::setTorrentSequential
+                        )
+                        if (state.currentTraceReport.isNotBlank()) {
+                            ResolutionTraceCard(
+                                traceReport = state.currentTraceReport,
+                                onCopyTrace = {
+                                    clipboard.setText(AnnotatedString(state.currentTraceReport))
+                                    onShowMessage(localizedContext.getString(R.string.copied_to_clipboard), false)
+                                }
+                            )
+                        }
                     }
                 }
 
                 // Smart Quality Recommendation Banner
                 val isYtDlpFlow = state.inspect !is InspectUi.DirectReady &&
-                    state.inspect !is InspectUi.PageMediaReady
+                    state.inspect !is InspectUi.PageMediaReady &&
+                    state.inspect !is InspectUi.TorrentReady
                 if (isYtDlpFlow && !state.audioOnly && state.smartAdvice != null) {
                     SmartQualityBanner(
                         advice = state.smartAdvice,
@@ -463,6 +582,22 @@ fun CaptureScreen(
                 }
                 }
 
+                UniversalAdvancedOptionsCard(
+                    state = state,
+                    onUpdateAdvanced = { referer, headers, user, pass, mirrors, checksum, domain ->
+                        viewModel.updateAdvancedOptions(
+                            referer = referer,
+                            customHeaders = headers,
+                            basicAuthUser = user,
+                            basicAuthPass = pass,
+                            mirrors = mirrors,
+                            expectedChecksum = checksum,
+                            selectedAccountDomain = domain
+                        )
+                    },
+                    onNavigateToAccounts = onNavigateToAccounts
+                )
+
                 Spacer(modifier = Modifier.height(4.dp))
             }
 
@@ -471,9 +606,12 @@ fun CaptureScreen(
             val playlistCount = state.selectedPlaylistIds.size
             val pageMedia = state.inspect as? InspectUi.PageMediaReady
             val pageSelectedCount = pageMedia?.selectedUrls?.size ?: 0
+            val torrentReady = state.inspect as? InspectUi.TorrentReady
+            val torrentSelectedCount = torrentReady?.selectedIndices?.size ?: 0
             val actionEnabled = state.urlInput.isNotBlank() &&
                 (!isPlaylist || playlistCount > 0) &&
-                (pageMedia == null || pageSelectedCount > 0)
+                (pageMedia == null || pageSelectedCount > 0) &&
+                (torrentReady == null || torrentSelectedCount > 0)
 
             Column(
                 modifier = Modifier
@@ -492,7 +630,28 @@ fun CaptureScreen(
                         .padding(horizontal = VeloSpacing.md, vertical = VeloSpacing.xs),
                     horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs)
                 ) {
-                    if (pageMedia != null) {
+                    if (torrentReady != null) {
+                        VeloButton(
+                            text = str(R.string.torrent_download_selected, torrentSelectedCount),
+                            leadingIcon = VeloIcons.Capture,
+                            variant = VeloButtonVariant.Primary,
+                            enabled = actionEnabled,
+                            onClick = { viewModel.submitDownload(prioritize = true) },
+                            modifier = Modifier
+                                .weight(1.3f)
+                                .testTag("download_torrent_button")
+                        )
+                        VeloButton(
+                            text = str(R.string.action_add_to_queue),
+                            leadingIcon = VeloIcons.Add,
+                            variant = VeloButtonVariant.Secondary,
+                            enabled = actionEnabled,
+                            onClick = { viewModel.submitDownload(prioritize = false) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("queue_torrent_button")
+                        )
+                    } else if (pageMedia != null) {
                         VeloButton(
                             text = str(R.string.capture_page_download_selected, pageSelectedCount),
                             leadingIcon = VeloIcons.Capture,
@@ -644,5 +803,28 @@ fun CaptureScreen(
                 )
             }
         }
+    }
+
+    UniversalCaptureDialogs(
+        state = state,
+        onConfirmHttp = viewModel::confirmHttpWarning,
+        onDismissHttp = viewModel::dismissHttpWarning,
+        onConfirmApk = viewModel::confirmApkWarning,
+        onDismissApk = viewModel::dismissApkWarning,
+        onConfirmDuplicate = viewModel::confirmDuplicateDownload,
+        onDismissDuplicate = viewModel::dismissDuplicateDownload,
+        onDismissAuthPrompt = viewModel::dismissAuthPrompt,
+        onNavigateToAccounts = onNavigateToAccounts,
+        onOpenSniffer = { url -> viewModel.openWebViewSniffer(url) },
+        onDismissSnifferPrompt = viewModel::dismissSnifferPrompt,
+        onForceDirect = viewModel::forceDirectDownload
+    )
+
+    if (state.showSnifferDialog) {
+        WebViewSnifferDialog(
+            initialUrl = state.snifferInitialUrl,
+            onDownloadSniffed = viewModel::enqueueSniffedItems,
+            onDismiss = viewModel::closeWebViewSniffer
+        )
     }
 }

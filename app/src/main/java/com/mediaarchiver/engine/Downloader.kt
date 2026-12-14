@@ -56,8 +56,9 @@ object Downloader {
 
     private const val TASK_ID_PREFIX = "velo-dl-"
     private const val INSPECT_ID_PREFIX = "velo-inspect-"
-    private const val BROWSER_UA =
+    internal const val BROWSER_UA_STRING =
         "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+    private const val BROWSER_UA = BROWSER_UA_STRING
     private const val DESKTOP_UA =
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 
@@ -292,14 +293,18 @@ object Downloader {
         attempt: Attempt,
         youtube: Boolean,
         instagram: Boolean = false,
-        targetUrl: String = ""
+        targetUrl: String = "",
+        customHeaders: Map<String, String> = emptyMap(),
+        userAgentOverride: String? = null,
+        accountDomainOverride: String = ""
     ) {
         request.addOption("--socket-timeout", "25")
         request.addOption("--geo-bypass")
 
         if (attempt.useCookies) {
-            val resolvedCookies = if (targetUrl.isNotBlank()) {
-                VeloSecurePrefs.resolveCookiesFileForUrl(ctx, targetUrl, cookiesFile(ctx))
+            val lookupUrl = if (accountDomainOverride.isNotBlank()) "https://$accountDomainOverride/" else targetUrl
+            val resolvedCookies = if (lookupUrl.isNotBlank()) {
+                VeloSecurePrefs.resolveCookiesFileForUrl(ctx, lookupUrl, cookiesFile(ctx))
             } else {
                 cookiesFile(ctx).takeIf { it.exists() && it.length() > 0L }
             }
@@ -326,7 +331,7 @@ object Downloader {
                 request.addOption("--extractor-args", "youtube:${args.joinToString(";")}")
             }
         } else {
-            val ua = when (attempt.uaMode) {
+            val ua = userAgentOverride?.takeIf { it.isNotBlank() } ?: when (attempt.uaMode) {
                 UserAgentMode.DESKTOP -> DESKTOP_UA
                 UserAgentMode.MOBILE, UserAgentMode.DEFAULT -> BROWSER_UA
             }
@@ -335,6 +340,11 @@ object Downloader {
             if (instagram) {
                 request.addOption("--add-header", "Referer:https://www.instagram.com/")
                 request.addOption("--add-header", "Origin:https://www.instagram.com")
+            }
+        }
+        customHeaders.forEach { (k, v) ->
+            if (k.isNotBlank() && v.isNotBlank()) {
+                request.addOption("--add-header", "$k:$v")
             }
         }
     }
@@ -582,14 +592,20 @@ object Downloader {
 
     // ---------- Link Inspection ----------
 
-    fun inspect(ctx: Context, url: String): MediaInfo {
+    fun inspect(
+        ctx: Context,
+        url: String,
+        customHeaders: Map<String, String> = emptyMap(),
+        userAgentOverride: String? = null,
+        forceSkipCookies: Boolean = false
+    ): MediaInfo {
         ensureInit(ctx)
         val generation = inspectGeneration.incrementAndGet()
         val resolvedUrl = resolveInstagramUrl(url)
         val youtube = isYoutube(resolvedUrl)
         val instagram = isInstagram(resolvedUrl)
 
-        val haveCookies = hasCookiesForUrl(ctx, resolvedUrl)
+        val haveCookies = !forceSkipCookies && hasCookiesForUrl(ctx, resolvedUrl)
         val storedPreferred = if (youtube) {
             runCatching {
                 val (isSet, pair) = runBlocking { SettingsDataStore(ctx).getLastSuccessfulClientPair() }
@@ -614,7 +630,16 @@ object Downloader {
                 request.addOption("--flat-playlist")
                 request.addOption("--skip-download")
                 request.addOption("--no-warnings")
-                addAttemptOptions(request, ctx, attempt, youtube, instagram, resolvedUrl)
+                addAttemptOptions(
+                    request = request,
+                    ctx = ctx,
+                    attempt = attempt,
+                    youtube = youtube,
+                    instagram = instagram,
+                    targetUrl = resolvedUrl,
+                    customHeaders = customHeaders,
+                    userAgentOverride = userAgentOverride
+                )
                 val response = YoutubeDL.getInstance().execute(request, processId) { _, _, _ -> }
                 raw = response.out
             } catch (t: Throwable) {
@@ -1161,7 +1186,22 @@ class DownloadSession(
         val suffix = if (spec.hasPrimaryClip) " clip_${spec.clipStart}-${spec.clipEnd}" else ""
         request.addOption("-o", "${dir.absolutePath}/%(title).50s$suffix [%(id)s].%(ext)s")
 
-        Downloader.addAttemptOptions(request, ctx, attempt, youtube, instagram, targetUrl)
+        val mergedHeaders = LinkedHashMap<String, String>()
+        if (spec.refererUrl.isNotBlank()) mergedHeaders["Referer"] = spec.refererUrl
+        if (spec.basicAuthHeader.isNotBlank()) mergedHeaders["Authorization"] = spec.basicAuthHeader
+        mergedHeaders.putAll(spec.customHeaders)
+
+        Downloader.addAttemptOptions(
+            request = request,
+            ctx = ctx,
+            attempt = attempt,
+            youtube = youtube,
+            instagram = instagram,
+            targetUrl = targetUrl,
+            customHeaders = mergedHeaders,
+            userAgentOverride = spec.customUserAgent.takeIf { it.isNotBlank() },
+            accountDomainOverride = spec.useAccountDomain
+        )
 
         if (spec.audioOnly) {
             val fmt = spec.audioFormat.ext
@@ -1228,10 +1268,11 @@ class DownloadSession(
     }
 
     private fun resolveSubfolderAndDisplayName(file: File, fallbackTitle: String): Pair<String, String?> {
-        val subfolder = if (spec.autoSubfolder && spec.platform.isNotBlank()) {
-            FilenameTemplateFormatter.formatSubfolderName(spec.platform)
-        } else {
-            ""
+        val subfolder = when {
+            spec.autoSubfolder && spec.platform.isNotBlank() ->
+                FilenameTemplateFormatter.formatSubfolderName(spec.platform)
+            spec.profileSubfolder.isNotBlank() -> spec.profileSubfolder
+            else -> ""
         }
         val template = spec.filenameTemplate.trim()
         val rawName = file.nameWithoutExtension
@@ -1414,9 +1455,8 @@ class DownloadSession(
             }
 
             val baseErr = Downloader.summarize(errors, attempts.size)
-            val isStory = resolvedUrl.contains("/stories/", ignoreCase = true) || resolvedUrl.contains("story", ignoreCase = true)
-            val friendly = if ((instagram || isStory) && (baseErr.contains("login", true) || baseErr.contains("cookie", true) || baseErr.contains("rate-limit", true) || baseErr.contains("401", true) || baseErr.contains("403", true))) {
-                "$baseErr\nتنبيه: القصص/المحتوى المقيد يتطلب استيراد ملف الكوكيز (cookies.txt) من الإعدادات ← الخصوصية."
+            val friendly = if (com.mediaarchiver.domain.ErrorDiagnostics.isGenuineAuthError(baseErr)) {
+                "$baseErr\nتنبيه: يتطلب هذا المحتوى جلسة حساب مسجّلة من الإعدادات ← الحسابات."
             } else baseErr
             throw DownloadFailedException(friendly)
         } finally {

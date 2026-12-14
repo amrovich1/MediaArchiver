@@ -134,4 +134,20 @@ class DownloadRepository(
     suspend fun markStatus(id: Long, status: TaskStatus, message: String) {
         dao.updateStatus(id, status, message)
     }
+
+    suspend fun findDuplicate(url: String, title: String): DownloadTaskEntity? =
+        dao.findDuplicateActiveOrCompleted(url, title)
+
+    suspend fun refreshExpiredTaskLink(taskId: Long): Boolean {
+        val current = dao.getById(taskId) ?: return false
+        val pageUrl = current.pageSourceUrl.ifBlank { current.refererUrl }.ifBlank { current.url }
+        val refreshed = com.mediaarchiver.engine.DirectDownloader.refreshExpiredLink(
+            ctx = context,
+            pageUrl = pageUrl,
+            originalTitle = current.title
+        ) ?: return false
+        dao.updateRefreshedUrl(taskId, refreshed.first, refreshed.second)
+        DownloadService.wakeQueue(context)
+        return true
+    }
 }

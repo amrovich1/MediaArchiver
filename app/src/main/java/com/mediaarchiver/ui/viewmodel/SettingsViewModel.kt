@@ -30,6 +30,8 @@ import kotlinx.coroutines.withContext
 enum class SettingsSection {
     APPEARANCE,
     DOWNLOADS,
+    PROFILES,
+    ACCOUNTS,
     NETWORK,
     STORAGE,
     ENGINE,
@@ -61,6 +63,9 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     private val _vaultHealth = MutableStateFlow(VaultHealthReport())
     val vaultHealth: StateFlow<VaultHealthReport> = _vaultHealth.asStateFlow()
 
+    private val _requestedSection = MutableStateFlow<SettingsSection?>(null)
+    val requestedSection: StateFlow<SettingsSection?> = _requestedSection.asStateFlow()
+
     val preferences: StateFlow<UserPreferences> = settingsStore.preferences.stateIn(
         viewModelScope,
         SharingStarted.WhileSubscribed(5000),
@@ -85,6 +90,14 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
             }
         }
         checkForAppUpdate(silent = true)
+    }
+
+    fun openSection(section: SettingsSection) {
+        _requestedSection.value = section
+    }
+
+    fun consumeRequestedSection() {
+        _requestedSection.value = null
     }
 
     fun onSearchQueryChange(query: String) {
@@ -181,6 +194,36 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch { settingsStore.setSmartQualityEnabled(enabled) }
     }
 
+    fun updateFileProfile(profile: com.mediaarchiver.data.prefs.FileTypeProfile) {
+        viewModelScope.launch { settingsStore.setFileProfile(profile) }
+    }
+
+    fun updateNetworkTuning(
+        maxConnectionsPerHost: Int,
+        connectTimeoutSec: Int,
+        readTimeoutSec: Int,
+        maxRetries: Int,
+        maxRedirects: Int
+    ) {
+        viewModelScope.launch {
+            settingsStore.setNetworkTuning(
+                maxConnectionsPerHost = maxConnectionsPerHost,
+                connectTimeoutSec = connectTimeoutSec,
+                readTimeoutSec = readTimeoutSec,
+                maxRetries = maxRetries,
+                maxRedirects = maxRedirects
+            )
+        }
+    }
+
+    fun setUserAgent(preset: com.mediaarchiver.data.prefs.UserAgentPreset, customUa: String) {
+        viewModelScope.launch { settingsStore.setUserAgent(preset, customUa) }
+    }
+
+    fun setTorrentSettings(wifiOnly: Boolean, maxActive: Int, seedAfterFinish: Boolean) {
+        viewModelScope.launch { settingsStore.setTorrentSettings(wifiOnly, maxActive, seedAfterFinish) }
+    }
+
     fun onPoTokenChange(value: String) {
         _uiState.update { it.copy(poToken = value) }
     }
@@ -217,7 +260,8 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             when (section) {
                 SettingsSection.APPEARANCE -> settingsStore.resetAppearanceDefaults()
-                SettingsSection.DOWNLOADS -> settingsStore.resetDownloadDefaults()
+                SettingsSection.DOWNLOADS,
+                SettingsSection.PROFILES -> settingsStore.resetDownloadDefaults()
                 SettingsSection.NETWORK -> settingsStore.resetNetworkDefaults()
                 SettingsSection.PRIVACY -> {
                     Downloader.clearCookies(getApplication())
@@ -232,6 +276,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                     settingsStore.setDirectSegments(8)
                     settingsStore.setMaxConcurrentDownloads(3)
                 }
+                SettingsSection.ACCOUNTS,
                 SettingsSection.STORAGE,
                 SettingsSection.ABOUT -> Unit
             }

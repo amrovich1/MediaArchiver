@@ -563,6 +563,13 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    fun refreshExpiredLink(taskId: Long, onResult: (Boolean) -> Unit = {}) {
+        viewModelScope.launch {
+            val ok = repository.refreshExpiredTaskLink(taskId)
+            onResult(ok)
+        }
+    }
+
     fun retryWithLowerQuality(taskId: Long) {
         viewModelScope.launch {
             repository.retryTaskWithLowerQuality(taskId, 480)

@@ -95,6 +95,8 @@ internal fun SharedTransitionScope.LibraryDetailScreen(
     onCopyLink: () -> Unit,
     onRedownload: () -> Unit,
     onRetryLowerQuality: () -> Unit,
+    onRefreshLink: () -> Unit = {},
+    onCopyText: (String) -> Unit = {},
     onOpenPrivacySettings: () -> Unit,
     onDeleteRequest: () -> Unit,
     modifier: Modifier = Modifier
@@ -288,6 +290,38 @@ internal fun SharedTransitionScope.LibraryDetailScreen(
                     color = colors.accent
                 )
 
+                if (task.checksumStatus.isNotBlank()) {
+                    val isVerified = task.checksumStatus.equals("VERIFIED", ignoreCase = true)
+                    val isMismatch = task.checksumStatus.equals("MISMATCH", ignoreCase = true)
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(VeloRadii.pill))
+                            .background(
+                                when {
+                                    isVerified -> colors.accentSoft
+                                    isMismatch -> colors.dangerSoft
+                                    else -> colors.surfaceHigh
+                                }
+                            )
+                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                    ) {
+                        Text(
+                            text = when {
+                                isVerified -> str(R.string.checksum_verified_badge, task.checksumAlgorithm.ifBlank { "HASH" })
+                                isMismatch -> str(R.string.checksum_mismatch_badge, task.checksumAlgorithm.ifBlank { "HASH" })
+                                else -> "${task.checksumAlgorithm}: ${task.checksumStatus}"
+                            },
+                            style = VeloDS.type.caption.copy(fontWeight = FontWeight.SemiBold),
+                            color = when {
+                                isVerified -> colors.accent
+                                isMismatch -> colors.danger
+                                else -> colors.textSecondary
+                            }
+                        )
+                    }
+                }
+
                 Spacer(modifier = Modifier.height(VeloSpacing.sm))
 
                 if (!isFailed) {
@@ -322,6 +356,18 @@ internal fun SharedTransitionScope.LibraryDetailScreen(
                     onClick = onRedownload,
                     modifier = Modifier.testTag("detail_redownload_button")
                 )
+
+                if (isFailed || task.engineKind == EngineKind.DIRECT) {
+                    Spacer(modifier = Modifier.height(VeloSpacing.xs))
+                    VeloButton(
+                        text = str(R.string.action_refresh_link),
+                        leadingIcon = VeloIcons.Link,
+                        variant = VeloButtonVariant.Secondary,
+                        fillWidth = true,
+                        onClick = onRefreshLink,
+                        modifier = Modifier.testTag("detail_refresh_link_button")
+                    )
+                }
 
                 if (isFailed && task.errorMessage.isNotBlank()) {
                     val advice = remember(task.errorMessage) {
@@ -530,6 +576,13 @@ internal fun SharedTransitionScope.LibraryDetailScreen(
                         modifier = Modifier.testTag("detail_notes_save_button")
                     )
                 }
+            }
+
+            if (task.resolutionTrace.isNotBlank()) {
+                ResolutionTraceCard(
+                    traceReport = task.resolutionTrace,
+                    onCopyTrace = { onCopyText(task.resolutionTrace) }
+                )
             }
 
             // Collapsible Source Link Card (Collapsed by default)

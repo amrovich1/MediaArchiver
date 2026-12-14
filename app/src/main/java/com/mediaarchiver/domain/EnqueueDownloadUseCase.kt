@@ -6,6 +6,7 @@ import com.mediaarchiver.data.db.EngineKind
 import com.mediaarchiver.data.db.MediaType
 import com.mediaarchiver.data.db.TaskStatus
 import com.mediaarchiver.data.db.VideoContainer
+import com.mediaarchiver.data.prefs.DownloadFileCategory
 import com.mediaarchiver.data.prefs.RecentCaptureLink
 import com.mediaarchiver.data.prefs.SettingsDataStore
 import com.mediaarchiver.data.repository.DownloadRepository
@@ -13,6 +14,8 @@ import com.mediaarchiver.engine.DirectFileInfo
 import com.mediaarchiver.engine.MediaInfo
 import com.mediaarchiver.engine.ScrapedMediaItem
 import com.mediaarchiver.engine.ScrapedPageResult
+import com.mediaarchiver.engine.SniffedMediaItem
+import com.mediaarchiver.engine.TorrentInspectInfo
 import com.mediaarchiver.engine.cleanUrl
 import com.mediaarchiver.engine.detectPlatform
 import com.mediaarchiver.engine.encodeExtraClipsSpec
@@ -58,7 +61,18 @@ data class EnqueueRequest(
     val scheduledAtMs: Long = 0L,
     val requireCharging: Boolean = false,
     val isPrivateVault: Boolean = false,
-    val incognitoMode: Boolean = false
+    val incognitoMode: Boolean = false,
+    val profileCategory: DownloadFileCategory = DownloadFileCategory.VIDEO,
+    val resolutionTrace: String = "",
+    val customHeadersJson: String = "",
+    val basicAuthHeader: String = "",
+    val mirrorsJson: String = "",
+    val expectedChecksum: String = "",
+    val checksumAlgorithm: String = "",
+    val useAccountDomain: String = "",
+    val pageSourceUrl: String = "",
+    val httpInsecureWarned: Boolean = false,
+    val apkWarned: Boolean = false
 )
 
 sealed interface EnqueueOutcome {
@@ -78,6 +92,8 @@ class EnqueueDownloadUseCase(
     private val repository: DownloadRepository,
     private val settingsStore: SettingsDataStore
 ) {
+    suspend fun findDuplicate(url: String, title: String): DownloadTaskEntity? =
+        repository.findDuplicate(url, title)
     fun validateClip(
         clipEnabled: Boolean,
         fromText: String,
@@ -258,11 +274,27 @@ class EnqueueDownloadUseCase(
         scheduledAtMs: Long = 0L,
         requireCharging: Boolean = false,
         isPrivateVault: Boolean = false,
-        incognitoMode: Boolean = false
+        incognitoMode: Boolean = false,
+        profileCategory: DownloadFileCategory = file.detectedCategory,
+        resolutionTrace: String = "",
+        customHeadersJson: String = "",
+        basicAuthHeader: String = "",
+        mirrorsJson: String = "",
+        expectedChecksum: String = "",
+        checksumAlgorithm: String = "",
+        useAccountDomain: String = "",
+        pageSourceUrl: String = "",
+        httpInsecureWarned: Boolean = false,
+        apkWarned: Boolean = false
     ): EnqueueOutcome {
         val targetUrl = file.finalUrl.ifBlank { file.url }
         if (!isPlausibleUrl(targetUrl)) {
             return EnqueueOutcome.ValidationError("invalid_url")
+        }
+        val engineKind = if (targetUrl.startsWith("ftp://", ignoreCase = true)) {
+            EngineKind.FTP
+        } else {
+            EngineKind.DIRECT
         }
         val ext = file.fileName.substringAfterLast('.', "").lowercase(Locale.US).ifBlank { "bin" }
         val isAudio = file.mimeType.startsWith("audio/", ignoreCase = true)
@@ -285,12 +317,23 @@ class EnqueueDownloadUseCase(
             requireCharging = requireCharging,
             isPrivateVault = isPrivateVault,
             skipCookies = incognitoMode,
-            engineKind = EngineKind.DIRECT,
+            engineKind = engineKind,
             etag = file.etag,
             lastModified = file.lastModified,
             mimeType = file.mimeType,
             refererUrl = file.refererUrl,
-            supportsRange = file.supportsRange
+            supportsRange = file.supportsRange,
+            profileCategory = profileCategory.name,
+            resolutionTrace = resolutionTrace,
+            customHeadersJson = customHeadersJson,
+            basicAuthHeader = basicAuthHeader,
+            mirrorsJson = mirrorsJson,
+            expectedChecksum = expectedChecksum,
+            checksumAlgorithm = checksumAlgorithm,
+            useAccountDomain = useAccountDomain,
+            pageSourceUrl = pageSourceUrl.ifBlank { file.refererUrl },
+            httpInsecureWarned = httpInsecureWarned,
+            apkWarned = apkWarned
         )
         if (confirmBeforeDownload) {
             return EnqueueOutcome.NeedsConfirmation(
@@ -326,13 +369,25 @@ class EnqueueDownloadUseCase(
         scheduledAtMs: Long = 0L,
         requireCharging: Boolean = false,
         isPrivateVault: Boolean = false,
-        incognitoMode: Boolean = false
+        incognitoMode: Boolean = false,
+        resolutionTrace: String = "",
+        customHeadersJson: String = "",
+        basicAuthHeader: String = "",
+        useAccountDomain: String = "",
+        httpInsecureWarned: Boolean = false,
+        apkWarned: Boolean = false
     ): Int {
         if (items.isEmpty()) return 0
         val now = System.currentTimeMillis()
         val tasks = items.mapIndexed { idx, item ->
             val ext = item.fileName.substringAfterLast('.', "").lowercase(Locale.US).ifBlank { "bin" }
             val isAudio = item.mimeType.startsWith("audio/", ignoreCase = true)
+            val cat = DownloadFileCategory.classify(
+                url = item.url,
+                mimeType = item.mimeType,
+                fileName = item.fileName,
+                engineKind = EngineKind.DIRECT
+            )
             DownloadTaskEntity(
                 url = item.url,
                 title = item.fileName.ifBlank { page.pageTitle },
@@ -353,8 +408,16 @@ class EnqueueDownloadUseCase(
                 skipCookies = incognitoMode,
                 engineKind = EngineKind.DIRECT,
                 mimeType = item.mimeType,
-                refererUrl = page.pageUrl,
-                supportsRange = item.sizeBytes > 0L
+                refererUrl = item.refererUrl.ifBlank { page.pageUrl },
+                supportsRange = item.sizeBytes > 0L,
+                profileCategory = cat.name,
+                resolutionTrace = resolutionTrace,
+                customHeadersJson = customHeadersJson,
+                basicAuthHeader = basicAuthHeader,
+                useAccountDomain = useAccountDomain,
+                pageSourceUrl = page.pageUrl,
+                httpInsecureWarned = httpInsecureWarned,
+                apkWarned = apkWarned
             )
         }
         if (tasks.size == 1) {
@@ -372,6 +435,96 @@ class EnqueueDownloadUseCase(
                     durationSec = 0
                 )
             )
+        }
+        return tasks.size
+    }
+
+    suspend fun enqueueTorrent(
+        torrent: TorrentInspectInfo,
+        selectedFileIndices: Set<Int>,
+        sequential: Boolean,
+        prioritize: Boolean,
+        speedLimitKbps: Int = 0,
+        scheduledAtMs: Long = 0L,
+        requireCharging: Boolean = false,
+        resolutionTrace: String = ""
+    ): Int {
+        val selectedBytes = if (selectedFileIndices.isEmpty()) {
+            torrent.totalBytes
+        } else {
+            torrent.files.filter { it.index in selectedFileIndices }.sumOf { it.sizeBytes }
+        }
+        val task = DownloadTaskEntity(
+            url = torrent.sourceUri,
+            title = torrent.name,
+            platform = "Torrent",
+            mediaType = MediaType.VIDEO,
+            targetFormat = "torrent",
+            maxHeight = 0,
+            estimatedBytes = selectedBytes.coerceAtLeast(0L),
+            totalBytes = selectedBytes.coerceAtLeast(0L),
+            status = TaskStatus.QUEUED,
+            priorityOrder = if (prioritize) -System.currentTimeMillis() else System.currentTimeMillis(),
+            speedLimitKbps = speedLimitKbps.coerceAtLeast(0),
+            scheduledAtMs = scheduledAtMs.coerceAtLeast(0L),
+            requireCharging = requireCharging,
+            engineKind = EngineKind.TORRENT,
+            profileCategory = DownloadFileCategory.TORRENT.name,
+            resolutionTrace = resolutionTrace,
+            torrentInfoHash = torrent.infoHash,
+            torrentSelectedIndices = selectedFileIndices.sorted().joinToString(","),
+            torrentSequential = sequential
+        )
+        repository.enqueue(task, prioritize = prioritize)
+        return 1
+    }
+
+    suspend fun enqueueSniffedItems(
+        items: List<SniffedMediaItem>,
+        prioritize: Boolean = true,
+        speedLimitKbps: Int = 0
+    ): Int {
+        if (items.isEmpty()) return 0
+        val now = System.currentTimeMillis()
+        val tasks = items.mapIndexed { idx, item ->
+            val cat = DownloadFileCategory.classify(
+                url = item.url,
+                mimeType = item.mimeType,
+                fileName = item.fileName,
+                engineKind = EngineKind.DIRECT
+            )
+            val hdrJson = org.json.JSONObject().apply {
+                if (item.userAgent.isNotBlank()) put("User-Agent", item.userAgent)
+                if (item.cookieHeader.isNotBlank()) put("Cookie", item.cookieHeader)
+            }.toString()
+            val ext = item.fileName.substringAfterLast('.', "").lowercase(Locale.US).ifBlank { "bin" }
+            val isAudio = item.mimeType.startsWith("audio/", ignoreCase = true)
+            val isHls = item.url.contains(".m3u8", true) || item.mimeType.contains("mpegurl", true)
+            DownloadTaskEntity(
+                url = item.url,
+                title = item.fileName.ifBlank { item.url },
+                platform = detectPlatform(item.url),
+                mediaType = if (isAudio) MediaType.AUDIO else MediaType.VIDEO,
+                targetFormat = if (isHls) "mp4" else ext,
+                maxHeight = if (isHls) 1080 else 0,
+                estimatedBytes = item.sizeBytes.coerceAtLeast(0L),
+                totalBytes = item.sizeBytes.coerceAtLeast(0L),
+                status = TaskStatus.QUEUED,
+                priorityOrder = if (prioritize && idx == 0) -now else (now + idx),
+                speedLimitKbps = speedLimitKbps.coerceAtLeast(0),
+                engineKind = if (isHls) EngineKind.YTDLP else EngineKind.DIRECT,
+                mimeType = item.mimeType,
+                refererUrl = item.referer,
+                profileCategory = cat.name,
+                customHeadersJson = hdrJson,
+                pageSourceUrl = item.referer,
+                resolutionTrace = "• [WebViewSniffer] OK: Captured from in-app browser"
+            )
+        }
+        if (tasks.size == 1) {
+            repository.enqueue(tasks.first(), prioritize = prioritize)
+        } else {
+            repository.enqueueBatch(tasks)
         }
         return tasks.size
     }
@@ -426,7 +579,15 @@ class EnqueueDownloadUseCase(
                     scheduledAtMs = req.scheduledAtMs.coerceAtLeast(0L),
                     requireCharging = req.requireCharging,
                     isPrivateVault = req.isPrivateVault,
-                    skipCookies = req.incognitoMode
+                    skipCookies = req.incognitoMode,
+                    profileCategory = if (itemAudio) DownloadFileCategory.AUDIO.name else DownloadFileCategory.VIDEO.name,
+                    resolutionTrace = req.resolutionTrace,
+                    customHeadersJson = req.customHeadersJson,
+                    basicAuthHeader = req.basicAuthHeader,
+                    useAccountDomain = req.useAccountDomain,
+                    pageSourceUrl = req.pageSourceUrl,
+                    httpInsecureWarned = req.httpInsecureWarned,
+                    apkWarned = req.apkWarned
                 )
             }
         }
@@ -460,7 +621,18 @@ class EnqueueDownloadUseCase(
                 scheduledAtMs = req.scheduledAtMs.coerceAtLeast(0L),
                 requireCharging = req.requireCharging,
                 isPrivateVault = req.isPrivateVault,
-                skipCookies = req.incognitoMode
+                skipCookies = req.incognitoMode,
+                profileCategory = req.profileCategory.name,
+                resolutionTrace = req.resolutionTrace,
+                customHeadersJson = req.customHeadersJson,
+                basicAuthHeader = req.basicAuthHeader,
+                mirrorsJson = req.mirrorsJson,
+                expectedChecksum = req.expectedChecksum,
+                checksumAlgorithm = req.checksumAlgorithm,
+                useAccountDomain = req.useAccountDomain,
+                pageSourceUrl = req.pageSourceUrl,
+                httpInsecureWarned = req.httpInsecureWarned,
+                apkWarned = req.apkWarned
             )
         )
     }

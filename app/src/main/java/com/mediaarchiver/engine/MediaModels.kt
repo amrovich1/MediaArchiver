@@ -4,6 +4,9 @@ import android.net.Uri
 import com.mediaarchiver.data.db.AudioFormat
 import com.mediaarchiver.data.db.EngineKind
 import com.mediaarchiver.data.db.VideoContainer
+import com.mediaarchiver.data.prefs.DownloadFileCategory
+import com.mediaarchiver.data.prefs.FileExistsPolicy
+import com.mediaarchiver.security.VeloUrlSecurity
 import java.util.Locale
 
 class DownloadFailedException(message: String) : Exception(message)
@@ -76,7 +79,14 @@ data class DirectFileInfo(
     val etag: String,
     val lastModified: String,
     val platform: String,
-    val refererUrl: String = ""
+    val refererUrl: String = "",
+    val customHeaders: Map<String, String> = emptyMap(),
+    val detectedCategory: DownloadFileCategory = DownloadFileCategory.classify(
+        url = finalUrl.ifBlank { url },
+        mimeType = mimeType,
+        fileName = fileName,
+        engineKind = EngineKind.DIRECT
+    )
 )
 
 data class ScrapedMediaItem(
@@ -87,7 +97,8 @@ data class ScrapedMediaItem(
     val isImage: Boolean,
     val isVideoOrAudio: Boolean,
     val isSmallIcon: Boolean,
-    val previewUrl: String = ""
+    val previewUrl: String = "",
+    val refererUrl: String = ""
 )
 
 data class ScrapedPageResult(
@@ -97,10 +108,60 @@ data class ScrapedPageResult(
     val items: List<ScrapedMediaItem>
 )
 
+data class TorrentFileEntry(
+    val index: Int,
+    val path: String,
+    val sizeBytes: Long,
+    val selected: Boolean = true
+)
+
+data class TorrentInspectInfo(
+    val sourceUri: String,
+    val name: String,
+    val infoHash: String,
+    val totalBytes: Long,
+    val files: List<TorrentFileEntry>
+)
+
+data class SniffedMediaItem(
+    val url: String,
+    val fileName: String,
+    val mimeType: String,
+    val referer: String = "",
+    val userAgent: String = "",
+    val cookieHeader: String = "",
+    val sizeBytes: Long = 0L
+)
+
+data class ResolutionTraceEntry(
+    val stage: String,
+    val status: String,
+    val detail: String,
+    val elapsedMs: Long
+)
+
 sealed interface InspectOutcome {
-    data class YtDlpMedia(val info: MediaInfo) : InspectOutcome
-    data class DirectFile(val file: DirectFileInfo) : InspectOutcome
-    data class PageMedia(val page: ScrapedPageResult) : InspectOutcome
+    val traceReport: String
+
+    data class YtDlpMedia(
+        val info: MediaInfo,
+        override val traceReport: String = ""
+    ) : InspectOutcome
+
+    data class DirectFile(
+        val file: DirectFileInfo,
+        override val traceReport: String = ""
+    ) : InspectOutcome
+
+    data class PageMedia(
+        val page: ScrapedPageResult,
+        override val traceReport: String = ""
+    ) : InspectOutcome
+
+    data class TorrentMedia(
+        val torrent: TorrentInspectInfo,
+        override val traceReport: String = ""
+    ) : InspectOutcome
 }
 
 data class DownloadSpec(
@@ -134,7 +195,28 @@ data class DownloadSpec(
     val etag: String = "",
     val lastModified: String = "",
     val supportsRange: Boolean = false,
-    val directSegments: Int = 8
+    val directSegments: Int = 8,
+    val profileCategory: DownloadFileCategory = DownloadFileCategory.OTHER,
+    val profileSubfolder: String = "",
+    val existsPolicy: FileExistsPolicy = FileExistsPolicy.AUTO_RENAME,
+    val openAfterDownload: Boolean = false,
+    val customHeaders: Map<String, String> = emptyMap(),
+    val basicAuthHeader: String = "",
+    val mirrors: List<String> = emptyList(),
+    val expectedChecksum: String = "",
+    val checksumAlgorithm: String = "",
+    val useAccountDomain: String = "",
+    val pageSourceUrl: String = "",
+    val maxConnectionsPerHost: Int = 8,
+    val connectTimeoutSec: Int = 20,
+    val readTimeoutSec: Int = 35,
+    val maxRetries: Int = 10,
+    val maxRedirects: Int = 10,
+    val customUserAgent: String = "",
+    val torrentSelectedIndices: List<Int> = emptyList(),
+    val torrentSequential: Boolean = false,
+    val torrentSeedAfterFinish: Boolean = false,
+    val torrentWifiOnly: Boolean = true
 ) {
     val hasPrimaryClip: Boolean get() = clipStart >= 0 && clipEnd > clipStart
     val hasClip: Boolean get() = hasPrimaryClip || extraClips.isNotEmpty()
@@ -161,7 +243,8 @@ fun encodeExtraClipsSpec(clips: List<Pair<Int, Int>>): String {
 data class SavedMediaResult(
     val displayPath: String,
     val contentUri: String,
-    val fileSizeBytes: Long
+    val fileSizeBytes: Long,
+    val checksumStatus: String = ""
 )
 
 data class ProgressUpdate(
@@ -169,7 +252,9 @@ data class ProgressUpdate(
     val downloadedBytes: Long,
     val totalBytes: Long,
     val speedText: String,
-    val etaText: String
+    val etaText: String,
+    val activeConnections: Int = 0,
+    val segmentFractions: List<Float> = emptyList()
 )
 
 val SUPPORTED_PLATFORMS = listOf(
@@ -185,17 +270,32 @@ val SUPPORTED_PLATFORMS = listOf(
     "Pinterest",
     "Twitch",
     "SoundCloud",
-    "Vimeo"
+    "Vimeo",
+    "Bilibili",
+    "Google Drive",
+    "Dropbox",
+    "Imgur",
+    "MediaFire",
+    "GitHub"
 )
 
 fun detectPlatform(url: String, extractorHint: String? = null): String {
+    val lower = url.trim().lowercase(Locale.US)
+    if (lower.startsWith("magnet:") || lower.substringBefore('?').endsWith(".torrent")) {
+        return "Torrent"
+    }
+    if (lower.startsWith("ftp://")) {
+        return "FTP"
+    }
     val host = (Uri.parse(url).host ?: "").lowercase(Locale.US).removePrefix("www.").removePrefix("m.")
     return when {
         host.endsWith("youtube.com") || host.endsWith("youtu.be") || host.endsWith("youtube-nocookie.com") -> "YouTube"
         host == "t.me" || host.endsWith("telegram.me") || host.endsWith("telegram.dog") -> "Telegram"
         host.endsWith("tiktok.com") -> "TikTok"
         host.endsWith("instagram.com") || host == "instagr.am" -> "Instagram"
-        host == "x.com" || host.endsWith(".x.com") || host.endsWith("twitter.com") || host == "t.co" -> "X / Twitter"
+        host == "x.com" || host.endsWith(".x.com") || host.endsWith("twitter.com") ||
+            host.endsWith("fxtwitter.com") || host.endsWith("vxtwitter.com") ||
+            host.endsWith("twimg.com") || host == "t.co" -> "X / Twitter"
         host.endsWith("facebook.com") || host == "fb.watch" || host == "fb.com" -> "Facebook"
         host.endsWith("threads.net") -> "Threads"
         host.endsWith("reddit.com") || host == "redd.it" || host == "v.redd.it" -> "Reddit"
@@ -210,15 +310,25 @@ fun detectPlatform(url: String, extractorHint: String? = null): String {
         host.endsWith("kick.com") -> "Kick"
         host.endsWith("rumble.com") -> "Rumble"
         host.endsWith("linkedin.com") -> "LinkedIn"
+        host.endsWith("drive.google.com") || host.endsWith("docs.google.com") -> "Google Drive"
+        host.endsWith("dropbox.com") || host.endsWith("dropboxusercontent.com") -> "Dropbox"
+        host.endsWith("imgur.com") -> "Imgur"
+        host.endsWith("mediafire.com") -> "MediaFire"
+        host.endsWith("github.com") || host.endsWith("githubusercontent.com") -> "GitHub"
         !extractorHint.isNullOrBlank() && extractorHint != "generic" -> extractorHint
         host.isNotBlank() -> host.substringBefore('.').replaceFirstChar { it.uppercase(Locale.US) }
         else -> "Web"
     }
 }
 
+private val URL_REGEX = Regex("""(?:https?|ftp)://\S+|magnet:\?\S+""", RegexOption.IGNORE_CASE)
+
 fun cleanUrl(raw: String?): String? {
     if (raw == null) return null
-    val match = Regex("https?://\\S+", RegexOption.IGNORE_CASE).find(raw) ?: return null
+    val match = URL_REGEX.find(raw) ?: run {
+        val trimmed = raw.trim()
+        return if (trimmed.startsWith("content://", true) || trimmed.startsWith("file://", true)) trimmed else null
+    }
     val junk = "-–—.,;!?\"'()[]{}<>،؛"
     val cleaned = match.value.trim { ch ->
         ch.isWhitespace() || ch.category == CharCategory.FORMAT || junk.indexOf(ch) >= 0
@@ -229,20 +339,33 @@ fun cleanUrl(raw: String?): String? {
 fun extractAllUrls(raw: String?): List<String> {
     if (raw.isNullOrBlank()) return emptyList()
     val junk = "-–—.,;!?\"'()[]{}<>،؛"
-    return Regex("https?://\\S+", RegexOption.IGNORE_CASE)
-        .findAll(raw)
-        .map { match ->
-            match.value.trim { ch ->
-                ch.isWhitespace() || ch.category == CharCategory.FORMAT || junk.indexOf(ch) >= 0
+    val results = LinkedHashSet<String>()
+    for (line in raw.lines()) {
+        val expanded = VeloUrlSecurity.expandPatternRanges(line)
+        for (candidateLine in expanded) {
+            URL_REGEX.findAll(candidateLine).forEach { match ->
+                val cleaned = match.value.trim { ch ->
+                    ch.isWhitespace() || ch.category == CharCategory.FORMAT || junk.indexOf(ch) >= 0
+                }
+                if (cleaned.length > 8 && isPlausibleUrl(cleaned)) {
+                    results.add(cleaned)
+                }
             }
         }
-        .filter { it.length > 8 && isPlausibleUrl(it) }
-        .distinct()
-        .toList()
+    }
+    return results.toList()
 }
 
 fun isPlausibleUrl(url: String): Boolean {
-    val host = Uri.parse(url).host ?: return false
+    val trimmed = url.trim()
+    val lower = trimmed.lowercase(Locale.US)
+    if (lower.startsWith("magnet:?")) {
+        return lower.contains("xt=urn:btih:") || lower.contains("xt=urn:btmh:")
+    }
+    if (lower.startsWith("content://") || lower.startsWith("file://")) {
+        return true
+    }
+    val host = Uri.parse(trimmed).host ?: return false
     return host.contains(".") && host.length >= 4
 }
 

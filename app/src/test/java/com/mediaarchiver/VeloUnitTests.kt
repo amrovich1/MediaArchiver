@@ -1,0 +1,225 @@
+package com.mediaarchiver
+
+import com.mediaarchiver.data.db.EngineKind
+import com.mediaarchiver.data.db.MediaType
+import com.mediaarchiver.data.prefs.DownloadFileCategory
+import com.mediaarchiver.engine.LinkCategory
+import com.mediaarchiver.engine.LinkRouter
+import com.mediaarchiver.engine.TwitterResolver
+import com.mediaarchiver.security.VeloUrlSecurity
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+import java.security.MessageDigest
+
+class VeloUnitTests {
+
+    @Test
+    fun `twitter syndication token is deterministic and strips zeroes and dots`() {
+        val id = "1850000000000000000"
+        val token1 = TwitterResolver.computeSyndicationToken(id)
+        val token2 = TwitterResolver.computeSyndicationToken(id)
+        assertEquals(token1, token2)
+        assertTrue(token1.isNotBlank())
+        assertFalse(token1.contains('0'))
+        assertFalse(token1.contains('.'))
+    }
+
+    @Test
+    fun `twitter parser selects highest bitrate mp4 and upgrades twimg to orig`() {
+        val syndicationJson = """
+            {
+              "id_str": "1234567890",
+              "text": "Sample tweet video",
+              "user": { "screen_name": "velo_app", "name": "Velo" },
+              "photos": [
+                { "url": "https://pbs.twimg.com/media/AbcDef.jpg?name=small" }
+              ],
+              "video": {
+                "poster": "https://pbs.twimg.com/ext_tw_video_thumb/1.jpg",
+                "variants": [
+                  { "src": "https://video.twimg.com/vid/pl/master.m3u8", "type": "application/x-mpegURL" },
+                  { "src": "https://video.twimg.com/vid/320x180/low.mp4", "type": "video/mp4", "bitrate": 256000 },
+                  { "src": "https://video.twimg.com/vid/1280x720/hd.mp4", "type": "video/mp4", "bitrate": 2176000 }
+                ]
+              }
+            }
+        """.trimIndent()
+
+        val parsed = TwitterResolver.parseSyndicationOrFxJson(
+            rawJson = syndicationJson,
+            sourceUrl = "https://x.com/velo_app/status/1234567890",
+            fallbackTweetId = "1234567890"
+        )
+        assertNotNull(parsed)
+        assertEquals("Velo (@velo_app)", parsed!!.author)
+        assertEquals("https://video.twimg.com/vid/1280x720/hd.mp4", parsed.videoUrl)
+        assertEquals(
+            listOf("https://pbs.twimg.com/media/AbcDef.jpg?name=orig"),
+            parsed.photoUrls
+        )
+    }
+
+    @Test
+    fun `twitter parser handles fxtwitter nested tweet json`() {
+        val fxJson = """
+            {
+              "code": 200,
+              "tweet": {
+                "id": "9988776655",
+                "text": "FxTwitter photo post",
+                "author": { "name": "Tester", "screen_name": "tester" },
+                "media": {
+                  "photos": [
+                    { "url": "https://pbs.twimg.com/media/XYZ123.png" }
+                  ]
+                }
+              }
+            }
+        """.trimIndent()
+
+        val parsed = TwitterResolver.parseSyndicationOrFxJson(
+            rawJson = fxJson,
+            sourceUrl = "https://twitter.com/tester/status/9988776655"
+        )
+        assertNotNull(parsed)
+        assertEquals("Tester (@tester)", parsed!!.author)
+        assertNull(parsed.videoUrl)
+        assertEquals(
+            listOf("https://pbs.twimg.com/media/XYZ123.png?name=orig"),
+            parsed.photoUrls
+        )
+    }
+
+    @Test
+    fun `sanitizeFileName removes path traversal and dangerous characters`() {
+        val dirty = "../../etc/passwd\u0000:<>|*?.apk"
+        val clean = VeloUrlSecurity.sanitizeFileName(dirty)
+        assertFalse(clean.contains(".."))
+        assertFalse(clean.contains("/"))
+        assertFalse(clean.contains("\\"))
+        assertFalse(clean.contains("\u0000"))
+        assertFalse(clean.contains(":"))
+        assertTrue(clean.endsWith(".apk"))
+    }
+
+    @Test
+    fun `redactSensitiveUrl masks tokens and basic auth credentials`() {
+        val raw = "https://alice:supersecret@cdn.example.com/file.mp4?token=abc123&expires=9999&quality=1080p"
+        val redacted = VeloUrlSecurity.redactSensitiveUrl(raw)
+        assertFalse(redacted.contains("alice"))
+        assertFalse(redacted.contains("supersecret"))
+        assertFalse(redacted.contains("abc123"))
+        assertFalse(redacted.contains("9999"))
+        assertTrue(redacted.contains("quality=1080p"))
+        assertTrue(redacted.contains("token=***"))
+    }
+
+    @Test
+    fun `expandPatternRanges zero-pads and respects cap`() {
+        val expanded = VeloUrlSecurity.expandPatternRanges("https://example.com/ep_[001-004].mp4")
+        assertEquals(
+            listOf(
+                "https://example.com/ep_001.mp4",
+                "https://example.com/ep_002.mp4",
+                "https://example.com/ep_003.mp4",
+                "https://example.com/ep_004.mp4"
+            ),
+            expanded
+        )
+
+        val capped = VeloUrlSecurity.expandPatternRanges("https://example.com/f_[1-999].jpg", maxExpansion = 25)
+        assertEquals(25, capped.size)
+        assertEquals("https://example.com/f_1.jpg", capped.first())
+        assertEquals("https://example.com/f_25.jpg", capped.last())
+    }
+
+    @Test
+    fun `checksum detection and file verification work for md5 and sha256`() {
+        val tmp = File.createTempFile("velo_hash_test", ".bin")
+        try {
+            val payload = "Velo universal downloader test payload".toByteArray(Charsets.UTF_8)
+            tmp.writeBytes(payload)
+
+            val sha256 = MessageDigest.getInstance("SHA-256")
+                .digest(payload)
+                .joinToString("") { "%02x".format(it) }
+            val md5 = MessageDigest.getInstance("MD5")
+                .digest(payload)
+                .joinToString("") { "%02x".format(it) }
+
+            assertEquals("SHA-256", VeloUrlSecurity.detectChecksumAlgorithm(sha256))
+            assertEquals("MD5", VeloUrlSecurity.detectChecksumAlgorithm(md5))
+            assertTrue(VeloUrlSecurity.verifyChecksum(tmp, sha256))
+            assertTrue(VeloUrlSecurity.verifyChecksum(tmp, md5))
+            assertFalse(VeloUrlSecurity.verifyChecksum(tmp, "0".repeat(64)))
+        } finally {
+            tmp.delete()
+        }
+    }
+
+    @Test
+    fun `linkRouter classifyLink routes all expected categories accurately`() {
+        assertEquals(
+            LinkCategory.TORRENT_OR_MAGNET,
+            LinkRouter.classifyLink("magnet:?xt=urn:btih:0123456789abcdef")
+        )
+        assertEquals(
+            LinkCategory.TORRENT_OR_MAGNET,
+            LinkRouter.classifyLink("https://mirror.org/ubuntu-24.04.torrent?dl=1")
+        )
+        assertEquals(
+            LinkCategory.FTP,
+            LinkRouter.classifyLink("ftp://ftp.example.org/pub/archive.tar.gz")
+        )
+        assertEquals(
+            LinkCategory.TWITTER_X,
+            LinkRouter.classifyLink("https://x.com/user/status/1845678901234567890")
+        )
+        assertEquals(
+            LinkCategory.KNOWN_SITE_RESOLVER,
+            LinkRouter.classifyLink("https://drive.google.com/file/d/1ABCdef/view")
+        )
+        assertEquals(
+            LinkCategory.HTTP_DIRECT_EXTENSION,
+            LinkRouter.classifyLink("https://files.example.com/releases/app-release.apk")
+        )
+        assertEquals(
+            LinkCategory.WEB_MEDIA_PAGE,
+            LinkRouter.classifyLink("https://www.youtube.com/watch?v=dQw4w9WgXcQ")
+        )
+    }
+
+    @Test
+    fun `downloadFileCategory classifies file types and packages correctly`() {
+        assertEquals(
+            DownloadFileCategory.APK,
+            DownloadFileCategory.classify(fileName = "velo.apk", mimeType = "application/vnd.android.package-archive")
+        )
+        assertEquals(
+            DownloadFileCategory.DOCUMENT,
+            DownloadFileCategory.classify(url = "https://site.org/report.pdf")
+        )
+        assertEquals(
+            DownloadFileCategory.ARCHIVE,
+            DownloadFileCategory.classify(url = "https://site.org/bundle.tar.gz")
+        )
+        assertEquals(
+            DownloadFileCategory.IMAGE,
+            DownloadFileCategory.classify(url = "https://pbs.twimg.com/media/123.jpg?name=orig")
+        )
+        assertEquals(
+            DownloadFileCategory.TORRENT,
+            DownloadFileCategory.classify(url = "magnet:?xt=urn:btih:abcdef")
+        )
+        assertEquals(
+            DownloadFileCategory.AUDIO,
+            DownloadFileCategory.classify(engineKind = EngineKind.YTDLP, mediaType = MediaType.AUDIO)
+        )
+        assertTrue(VeloUrlSecurity.isExecutableOrPackage("installer.apk", ""))
+    }
+}

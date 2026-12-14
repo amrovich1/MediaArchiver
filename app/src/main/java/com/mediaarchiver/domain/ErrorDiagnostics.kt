@@ -26,6 +26,16 @@ data class DiagnosticAdvice(
 
 object ErrorDiagnostics {
 
+    fun isGenuineAuthError(rawError: String): Boolean {
+        val text = rawError.lowercase(Locale.US)
+        if (text.contains("no video could be found in this tweet")) return false
+        return text.contains("sign in to confirm") ||
+            text.contains("login required") ||
+            text.contains("registered users") ||
+            text.contains("sign in to view") ||
+            text.contains("use --cookies-from-browser")
+    }
+
     fun classify(rawError: String): DiagnosticAdvice {
         val text = rawError.lowercase(Locale.US)
         return when {
@@ -41,11 +51,7 @@ object ErrorDiagnostics {
             }
 
             text.contains("sign in to confirm") ||
-                text.contains("bot") ||
-                text.contains("429") ||
-                text.contains("too many requests") ||
-                text.contains("po_token") ||
-                text.contains("rate limit") -> {
+                text.contains("po_token") -> {
                 DiagnosticAdvice(
                     category = ErrorCategory.RATE_LIMIT_BOT,
                     action = DiagnosticAction.OPEN_PRIVACY_SETTINGS,
@@ -54,18 +60,23 @@ object ErrorDiagnostics {
             }
 
             text.contains("login required") ||
-                text.contains("cookies") ||
-                text.contains("logged in") ||
-                text.contains("authentication") ||
-                text.contains("requested content is not available") ||
-                text.contains("401") ||
-                text.contains("403") ||
-                text.contains("private") ||
-                text.contains("members-only") -> {
+                text.contains("registered users") ||
+                text.contains("sign in to view") ||
+                text.contains("use --cookies-from-browser") -> {
                 DiagnosticAdvice(
                     category = ErrorCategory.AUTH_COOKIES,
                     action = DiagnosticAction.OPEN_PRIVACY_SETTINGS,
                     isTransientForAutoRetry = false
+                )
+            }
+
+            text.contains("429") ||
+                text.contains("too many requests") ||
+                text.contains("rate limit") -> {
+                DiagnosticAdvice(
+                    category = ErrorCategory.RATE_LIMIT_BOT,
+                    action = DiagnosticAction.RETRY_NOW,
+                    isTransientForAutoRetry = true
                 )
             }
 

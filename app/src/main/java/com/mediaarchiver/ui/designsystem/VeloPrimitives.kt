@@ -73,6 +73,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
@@ -127,14 +128,14 @@ fun Modifier.veloNeonBorder(
         animated
     }
 
-    val darkBoost = if (colors.isDark) 1f else 0.72f
-    val alphaScale = glowIntensity.coerceIn(0.2f, 1.5f) * darkBoost
+    val darkBoost = if (colors.isDark) 1.15f else 0.85f
+    val alphaScale = glowIntensity.coerceIn(0.25f, 1.8f) * darkBoost
 
     this.drawWithContent {
         drawContent()
         val radiusPx = cornerRadius.toPx()
         val crispStrokePx = borderWidth.toPx()
-        val haloStrokePx = (borderWidth * 2.5f).toPx()
+        val haloStrokePx = (borderWidth * 3.1f).toPx()
         val rad = Math.toRadians(angle.toDouble())
         val radiusLen = maxOf(size.width, size.height) * 0.65f
         val cx = size.width * 0.5f
@@ -144,17 +145,21 @@ fun Modifier.veloNeonBorder(
         val start = Offset(cx - dx, cy - dy)
         val end = Offset(cx + dx, cy + dy)
 
-        val baseRim = colors.hairline.copy(alpha = if (colors.isDark) 0.30f else 0.42f)
+        val baseRim = lerp(
+            colors.hairline.copy(alpha = if (colors.isDark) 0.40f else 0.45f),
+            primary.copy(alpha = 0.34f * alphaScale.coerceAtMost(1.2f)),
+            0.45f
+        )
 
         val haloBrush = Brush.linearGradient(
             colorStops = arrayOf(
-                0.00f to Color.Transparent,
-                0.28f to primary.copy(alpha = 0.08f * alphaScale),
-                0.47f to primary.copy(alpha = 0.24f * alphaScale),
-                0.50f to secondary.copy(alpha = 0.30f * alphaScale),
-                0.53f to primary.copy(alpha = 0.24f * alphaScale),
-                0.72f to primary.copy(alpha = 0.08f * alphaScale),
-                1.00f to Color.Transparent
+                0.00f to primary.copy(alpha = (0.06f * alphaScale).coerceAtMost(0.25f)),
+                0.24f to primary.copy(alpha = (0.16f * alphaScale).coerceAtMost(0.45f)),
+                0.45f to primary.copy(alpha = (0.36f * alphaScale).coerceAtMost(0.65f)),
+                0.50f to secondary.copy(alpha = (0.48f * alphaScale).coerceAtMost(0.75f)),
+                0.55f to primary.copy(alpha = (0.36f * alphaScale).coerceAtMost(0.65f)),
+                0.76f to primary.copy(alpha = (0.16f * alphaScale).coerceAtMost(0.45f)),
+                1.00f to primary.copy(alpha = (0.06f * alphaScale).coerceAtMost(0.25f))
             ),
             start = start,
             end = end
@@ -168,11 +173,11 @@ fun Modifier.veloNeonBorder(
         val crispBrush = Brush.linearGradient(
             colorStops = arrayOf(
                 0.00f to baseRim,
-                0.25f to primary.copy(alpha = 0.22f * alphaScale),
-                0.45f to primary.copy(alpha = 0.68f * alphaScale),
-                0.50f to secondary.copy(alpha = 0.90f * alphaScale),
-                0.55f to primary.copy(alpha = 0.68f * alphaScale),
-                0.75f to primary.copy(alpha = 0.22f * alphaScale),
+                0.22f to primary.copy(alpha = (0.36f * alphaScale).coerceAtMost(0.85f)),
+                0.43f to primary.copy(alpha = (0.85f * alphaScale).coerceAtMost(1f)),
+                0.50f to secondary.copy(alpha = (0.98f * alphaScale).coerceAtMost(1f)),
+                0.57f to primary.copy(alpha = (0.85f * alphaScale).coerceAtMost(1f)),
+                0.78f to primary.copy(alpha = (0.36f * alphaScale).coerceAtMost(0.85f)),
                 1.00f to baseRim
             ),
             start = start,
@@ -909,6 +914,77 @@ fun VeloLinearProgress(
 }
 
 @Composable
+fun VeloSegmentProgressBar(
+    segmentFractions: List<Float>,
+    fallbackProgress: Float?,
+    modifier: Modifier = Modifier,
+    height: Dp = 6.dp,
+    color: Color = VeloDS.colors.accent
+) {
+    if (segmentFractions.size <= 1) {
+        VeloLinearProgress(
+            progress = fallbackProgress,
+            modifier = modifier,
+            height = height,
+            color = color
+        )
+        return
+    }
+    val colors = VeloDS.colors
+    val reduceMotion = VeloDS.reduceMotion
+    val neonHighlight = lerp(color, Color.White, 0.52f)
+    val count = segmentFractions.size.coerceAtMost(16)
+    val clamped = segmentFractions.take(count).map { it.coerceIn(0f, 1f) }
+    val pulseTransition = rememberInfiniteTransition(label = "seg_pulse")
+    val pulseAlpha by pulseTransition.animateFloat(
+        initialValue = 0.72f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(900, easing = LinearEasing), RepeatMode.Reverse),
+        label = "seg_pulse_alpha"
+    )
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(height)
+            .clip(RoundedCornerShape(VeloRadii.pill))
+            .background(colors.surfaceHighest)
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val radius = CornerRadius(size.height / 2f, size.height / 2f)
+            val gapPx = 2.dp.toPx()
+            val totalGaps = gapPx * (count - 1).coerceAtLeast(0)
+            val segWidth = ((size.width - totalGaps) / count.toFloat()).coerceAtLeast(2f)
+            clamped.forEachIndexed { idx, frac ->
+                val x = idx * (segWidth + gapPx)
+                drawRoundRect(
+                    color = colors.surfaceHigh,
+                    topLeft = Offset(x, 0f),
+                    size = Size(segWidth, size.height),
+                    cornerRadius = radius
+                )
+                if (frac > 0.005f) {
+                    val fillW = (segWidth * frac).coerceAtLeast(size.height * 0.6f).coerceAtMost(segWidth)
+                    val activeAlpha = if (!reduceMotion && frac < 0.999f) pulseAlpha else 1f
+                    drawRoundRect(
+                        brush = Brush.horizontalGradient(
+                            colors = listOf(
+                                color.copy(alpha = 0.85f * activeAlpha),
+                                neonHighlight.copy(alpha = activeAlpha)
+                            ),
+                            startX = x,
+                            endX = x + fillW
+                        ),
+                        topLeft = Offset(x, 0f),
+                        size = Size(fillW, size.height),
+                        cornerRadius = radius
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 fun VeloCircularProgress(
     modifier: Modifier = Modifier,
     progress: Float? = null,
@@ -1049,7 +1125,9 @@ fun VeloTextField(
     leadingIcon: ImageVector? = null,
     trailingContent: @Composable (() -> Unit)? = null,
     singleLine: Boolean = true,
+    maxLines: Int = if (singleLine) 1 else 6,
     numeric: Boolean = false,
+    visualTransformation: VisualTransformation = VisualTransformation.None,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     keyboardActions: KeyboardActions = KeyboardActions.Default
 ) {
@@ -1101,6 +1179,8 @@ fun VeloTextField(
                     value = value,
                     onValueChange = onValueChange,
                     singleLine = singleLine,
+                    maxLines = maxLines,
+                    visualTransformation = visualTransformation,
                     textStyle = (if (numeric) VeloDS.type.monoTabular else VeloDS.type.body)
                         .copy(color = colors.textPrimary),
                     cursorBrush = SolidColor(colors.accent),

@@ -13,8 +13,19 @@ class InspectLinkUseCase(
     private val context: Context,
     private val settingsStore: SettingsDataStore
 ) {
-    suspend operator fun invoke(url: String): Result<InspectOutcome> = withContext(Dispatchers.IO) {
-        val result = runCatching { PageMediaScraper.inspectSmart(context, url) }
+    suspend operator fun invoke(
+        url: String,
+        customHeaders: Map<String, String> = emptyMap(),
+        skipCookies: Boolean = false
+    ): Result<InspectOutcome> = withContext(Dispatchers.IO) {
+        val result = runCatching {
+            com.mediaarchiver.engine.LinkRouter.inspect(
+                ctx = context,
+                rawUrl = url,
+                customHeaders = customHeaders,
+                skipCookies = skipCookies
+            )
+        }
         result.getOrNull()?.let { outcome ->
             val recent = when (outcome) {
                 is InspectOutcome.YtDlpMedia -> RecentCaptureLink(
@@ -38,6 +49,13 @@ class InspectLinkUseCase(
                     title = outcome.page.pageTitle.ifBlank { url },
                     platform = outcome.page.platform,
                     thumbnailUrl = outcome.page.items.firstOrNull { it.isImage && !it.isSmallIcon }?.previewUrl.orEmpty(),
+                    durationSec = 0
+                )
+                is InspectOutcome.TorrentMedia -> RecentCaptureLink(
+                    url = url,
+                    title = outcome.torrent.name.ifBlank { url },
+                    platform = "Torrent",
+                    thumbnailUrl = "",
                     durationSec = 0
                 )
             }

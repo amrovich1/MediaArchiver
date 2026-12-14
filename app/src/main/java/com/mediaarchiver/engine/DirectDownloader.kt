@@ -11,8 +11,11 @@ import android.webkit.MimeTypeMap
 import com.mediaarchiver.data.db.DownloadSegmentDao
 import com.mediaarchiver.data.db.DownloadSegmentEntity
 import com.mediaarchiver.data.db.DownloadTaskDao
+import com.mediaarchiver.data.prefs.DownloadFileCategory
+import com.mediaarchiver.data.prefs.FileExistsPolicy
 import com.mediaarchiver.domain.FilenameTemplateFormatter
 import com.mediaarchiver.security.VeloSecurePrefs
+import com.mediaarchiver.security.VeloUrlSecurity
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -35,6 +38,7 @@ import java.util.Collections
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 import java.util.concurrent.locks.ReentrantLock
@@ -65,11 +69,57 @@ object DirectDownloader {
             .build()
     }
 
-    fun buildCookieHeader(ctx: Context, url: String, skipCookies: Boolean): String {
+    private val redirectCountLocal = ThreadLocal<Int>()
+
+    fun buildTunedClient(
+        connectTimeoutSec: Int = 20,
+        readTimeoutSec: Int = 35,
+        maxRedirects: Int = 10
+    ): OkHttpClient {
+        val cap = maxRedirects.coerceIn(1, 20)
+        return httpClient.newBuilder()
+            .connectTimeout(connectTimeoutSec.coerceIn(5, 120).toLong(), TimeUnit.SECONDS)
+            .readTimeout(readTimeoutSec.coerceIn(5, 180).toLong(), TimeUnit.SECONDS)
+            .writeTimeout(readTimeoutSec.coerceIn(5, 180).toLong(), TimeUnit.SECONDS)
+            .addInterceptor { chain ->
+                redirectCountLocal.set(0)
+                try {
+                    chain.proceed(chain.request())
+                } finally {
+                    redirectCountLocal.remove()
+                }
+            }
+            .addNetworkInterceptor { chain ->
+                val resp = chain.proceed(chain.request())
+                if (resp.code in listOf(301, 302, 303, 307, 308)) {
+                    val count = (redirectCountLocal.get() ?: 0) + 1
+                    redirectCountLocal.set(count)
+                    if (count > cap) {
+                        resp.close()
+                        throw IOException("Too many redirects (cap=$cap)")
+                    }
+                }
+                resp
+            }
+            .build()
+    }
+
+    fun buildCookieHeader(
+        ctx: Context,
+        url: String,
+        skipCookies: Boolean,
+        accountDomain: String = ""
+    ): String {
         if (skipCookies) return ""
+        val lookupUrl = if (accountDomain.isNotBlank() && Uri.parse(url).host.orEmpty() != accountDomain) {
+            val directFile = VeloSecurePrefs.resolveCookiesFileForUrl(ctx, url, Downloader.cookiesFile(ctx))
+            if (directFile != null && directFile.exists()) url else "https://$accountDomain/"
+        } else {
+            url
+        }
         val file = VeloSecurePrefs.resolveCookiesFileForUrl(
             ctx,
-            url,
+            lookupUrl,
             Downloader.cookiesFile(ctx)
         ) ?: return ""
         if (!file.exists() || file.length() == 0L) return ""
@@ -105,9 +155,10 @@ object DirectDownloader {
                 if (name.isBlank()) return@forEachLine
                 if (secure && !isHttps) return@forEachLine
                 if (expiry in 1 until nowSec) return@forEachLine
-                val hostMatch = host == domain || host.endsWith(".$domain")
+                val domainMatch = host == domain || host.endsWith(".$domain") ||
+                    (accountDomain.isNotBlank() && (accountDomain == domain || accountDomain.endsWith(".$domain")))
                 val pathMatch = path.startsWith(cookiePath)
-                if (hostMatch && pathMatch) {
+                if (domainMatch && pathMatch) {
                     pairs.add("$name=$value")
                 }
             }
@@ -120,17 +171,29 @@ object DirectDownloader {
         url: String,
         referer: String = "",
         skipCookies: Boolean = false,
-        fastTimeout: Boolean = false
+        fastTimeout: Boolean = false,
+        customHeaders: Map<String, String> = emptyMap(),
+        userAgent: String = DESKTOP_UA,
+        basicAuthHeader: String = "",
+        accountDomain: String = "",
+        clientOverride: OkHttpClient? = null
     ): DirectFileInfo {
-        val client = if (fastTimeout) fastProbeClient else httpClient
-        val cookieHeader = buildCookieHeader(ctx, url, skipCookies)
+        val client = clientOverride ?: if (fastTimeout) fastProbeClient else httpClient
+        val cookieHeader = buildCookieHeader(ctx, url, skipCookies, accountDomain)
+        val ua = userAgent.ifBlank { DESKTOP_UA }
 
         fun executeRequest(method: String, rangeHeader: String? = null): Response {
             val builder = Request.Builder()
                 .url(url)
-                .header("User-Agent", DESKTOP_UA)
+                .header("User-Agent", ua)
                 .header("Accept", "*/*")
+            customHeaders.forEach { (k, v) ->
+                if (k.isNotBlank() && v.isNotBlank() && !k.equals("User-Agent", true)) {
+                    builder.header(k.trim(), v.trim())
+                }
+            }
             if (referer.isNotBlank()) builder.header("Referer", referer)
+            if (basicAuthHeader.isNotBlank()) builder.header("Authorization", basicAuthHeader)
             if (cookieHeader.isNotBlank()) builder.header("Cookie", cookieHeader)
             if (rangeHeader != null) builder.header("Range", rangeHeader)
             if (method == "HEAD") {
@@ -200,7 +263,14 @@ object DirectDownloader {
                 etag = etag,
                 lastModified = lastModified,
                 platform = detectPlatform(finalUrl),
-                refererUrl = referer
+                refererUrl = referer,
+                customHeaders = customHeaders,
+                detectedCategory = DownloadFileCategory.classify(
+                    url = finalUrl,
+                    mimeType = resolvedMime,
+                    fileName = fileName,
+                    engineKind = com.mediaarchiver.data.db.EngineKind.DIRECT
+                )
             )
         } finally {
             runCatching { response?.close() }
@@ -212,9 +282,23 @@ object DirectDownloader {
         url: String,
         referer: String = "",
         skipCookies: Boolean = false,
-        fastTimeout: Boolean = true
+        fastTimeout: Boolean = true,
+        customHeaders: Map<String, String> = emptyMap(),
+        userAgent: String = DESKTOP_UA,
+        basicAuthHeader: String = "",
+        accountDomain: String = ""
     ): DirectFileInfo? = runCatching {
-        probeUrl(ctx, url, referer, skipCookies, fastTimeout)
+        probeUrl(
+            ctx = ctx,
+            url = url,
+            referer = referer,
+            skipCookies = skipCookies,
+            fastTimeout = fastTimeout,
+            customHeaders = customHeaders,
+            userAgent = userAgent,
+            basicAuthHeader = basicAuthHeader,
+            accountDomain = accountDomain
+        )
     }.getOrNull()
 
     private fun parseTotalFromContentRange(contentRange: String): Long {
@@ -308,9 +392,11 @@ object DirectDownloader {
         ctx: Context,
         sourceFile: File,
         mimeType: String,
-        preferredName: String
+        preferredName: String,
+        subfolder: String = "",
+        existsPolicy: FileExistsPolicy = FileExistsPolicy.AUTO_RENAME
     ): SavedMediaResult {
-        val safeName = FilenameTemplateFormatter.sanitizeSegment(preferredName.substringBeforeLast('.'))
+        val cleanBase = VeloUrlSecurity.sanitizeFileName(preferredName.substringBeforeLast('.'))
             .ifBlank { "velo_download" }
         val extFromName = preferredName.substringAfterLast('.', "").lowercase(Locale.US)
         val extFromMime = MimeTypeMap.getSingleton().getExtensionFromMimeType(mimeType)
@@ -320,13 +406,64 @@ object DirectDownloader {
             !extFromMime.isNullOrBlank() -> extFromMime
             else -> ""
         }
-        val finalDisplayName = if (ext.isNotBlank()) "$safeName.$ext" else safeName
+
+        val cleanSub = subfolder
+            .split('/')
+            .map { VeloUrlSecurity.sanitizeFileName(it) }
+            .filter { it.isNotBlank() }
+            .joinToString("/")
+        val relativePath = if (cleanSub.isNotBlank()) {
+            "${Environment.DIRECTORY_DOWNLOADS}/Velo/$cleanSub"
+        } else {
+            "${Environment.DIRECTORY_DOWNLOADS}/Velo"
+        }
+        val collection = MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+        val resolver = ctx.contentResolver
+
+        val initialName = if (ext.isNotBlank()) "$cleanBase.$ext" else cleanBase
+        var finalDisplayName = initialName
+
+        if (existsPolicy == FileExistsPolicy.REPLACE) {
+            runCatching {
+                resolver.delete(
+                    collection,
+                    "${MediaStore.MediaColumns.DISPLAY_NAME} = ? AND (${MediaStore.MediaColumns.RELATIVE_PATH} = ? OR ${MediaStore.MediaColumns.RELATIVE_PATH} = ?)",
+                    arrayOf(finalDisplayName, "$relativePath/", relativePath)
+                )
+            }
+        } else {
+            // AUTO_RENAME (default) or ASK fallback: avoid overwriting existing files
+            val existingNames = HashSet<String>()
+            runCatching {
+                resolver.query(
+                    collection,
+                    arrayOf(MediaStore.MediaColumns.DISPLAY_NAME),
+                    "${MediaStore.MediaColumns.RELATIVE_PATH} = ? OR ${MediaStore.MediaColumns.RELATIVE_PATH} = ?",
+                    arrayOf("$relativePath/", relativePath),
+                    null
+                )?.use { cursor ->
+                    val idx = cursor.getColumnIndex(MediaStore.MediaColumns.DISPLAY_NAME)
+                    while (cursor.moveToNext() && idx >= 0) {
+                        cursor.getString(idx)?.let { existingNames.add(it.lowercase(Locale.US)) }
+                    }
+                }
+            }
+            if (finalDisplayName.lowercase(Locale.US) in existingNames) {
+                var counter = 1
+                while (counter <= 999) {
+                    val candidate = if (ext.isNotBlank()) "${cleanBase}_$counter.$ext" else "${cleanBase}_$counter"
+                    if (candidate.lowercase(Locale.US) !in existingNames) {
+                        finalDisplayName = candidate
+                        break
+                    }
+                    counter++
+                }
+            }
+        }
+
         val effectiveMime = mimeType.takeIf { it.isNotBlank() && it != "application/octet-stream" }
             ?: MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext)
             ?: "application/octet-stream"
-
-        val relativePath = "${Environment.DIRECTORY_DOWNLOADS}/Velo"
-        val collection = MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
 
         val values = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, finalDisplayName)
@@ -335,9 +472,8 @@ object DirectDownloader {
             put(MediaStore.MediaColumns.IS_PENDING, 1)
         }
 
-        val resolver = ctx.contentResolver
         val uri = resolver.insert(collection, values)
-            ?: throw IllegalStateException("Could not create MediaStore entry in Downloads/Velo")
+            ?: throw IllegalStateException("Could not create MediaStore entry in $relativePath")
 
         try {
             val out = resolver.openOutputStream(uri)
@@ -362,6 +498,28 @@ object DirectDownloader {
             contentUri = uri.toString(),
             fileSizeBytes = sourceFile.length()
         )
+    }
+
+    suspend fun refreshExpiredLink(
+        ctx: Context,
+        pageUrl: String,
+        originalTitle: String
+    ): Pair<String, String>? {
+        if (pageUrl.isBlank()) return null
+        val outcome = runCatching { LinkRouter.inspect(ctx, pageUrl) }.getOrNull() ?: return null
+        val normalizedTarget = originalTitle.substringBeforeLast('.').lowercase(Locale.US)
+        val refreshedUrl = when (outcome) {
+            is InspectOutcome.DirectFile -> outcome.file.finalUrl.ifBlank { outcome.file.url }
+            is InspectOutcome.PageMedia -> {
+                val match = outcome.page.items.firstOrNull {
+                    it.fileName.substringBeforeLast('.').lowercase(Locale.US) == normalizedTarget
+                } ?: outcome.page.items.maxByOrNull { it.sizeBytes }
+                match?.url
+            }
+            is InspectOutcome.YtDlpMedia -> outcome.info.directMediaUrl ?: outcome.info.url
+            is InspectOutcome.TorrentMedia -> null
+        }
+        return refreshedUrl?.let { it to outcome.traceReport }
     }
 
     fun saveSharedImagesToDownloads(ctx: Context, uris: List<Uri>): Int {
@@ -448,6 +606,20 @@ class DirectDownloadSession(
 
     private val activeCalls = Collections.synchronizedSet(HashSet<Call>())
 
+    private val tunedClient: OkHttpClient by lazy {
+        DirectDownloader.buildTunedClient(
+            connectTimeoutSec = spec.connectTimeoutSec,
+            readTimeoutSec = spec.readTimeoutSec,
+            maxRedirects = spec.maxRedirects
+        )
+    }
+
+    private val effectiveUserAgent: String
+        get() = spec.customUserAgent.ifBlank { DirectDownloader.DESKTOP_UA }
+
+    private val maxSegmentRetries: Int
+        get() = spec.maxRetries.coerceIn(1, 30)
+
     override fun isPaused(): Boolean = paused
 
     override fun pause(waitingForNetwork: Boolean): Boolean {
@@ -497,32 +669,51 @@ class DirectDownloadSession(
             }
 
             listener.onStatus("جاري تحليل الرابط…")
-            val probe = try {
-                DirectDownloader.probeUrl(
-                    ctx = ctx,
-                    url = spec.url,
-                    referer = spec.refererUrl,
-                    skipCookies = spec.skipCookies,
-                    fastTimeout = false
-                )
-            } catch (e: IOException) {
-                if (cancelled) throw DownloadCancelledException()
-                if (waitingForNetwork || !isNetworkAvailable()) throw DownloadWaitingNetworkException()
-                throw DownloadFailedException(e.message ?: "Network probe failed")
+            val candidateUrls = (listOf(spec.url) + spec.mirrors).filter { it.isNotBlank() }.distinct()
+            var probe: DirectFileInfo? = null
+            var lastProbeErr: Throwable? = null
+            for (candidateUrl in candidateUrls) {
+                try {
+                    probe = DirectDownloader.probeUrl(
+                        ctx = ctx,
+                        url = candidateUrl,
+                        referer = spec.refererUrl,
+                        skipCookies = spec.skipCookies,
+                        fastTimeout = false,
+                        customHeaders = spec.customHeaders,
+                        userAgent = effectiveUserAgent,
+                        basicAuthHeader = spec.basicAuthHeader,
+                        accountDomain = spec.useAccountDomain,
+                        clientOverride = tunedClient
+                    )
+                    break
+                } catch (e: IOException) {
+                    lastProbeErr = e
+                    if (cancelled) throw DownloadCancelledException()
+                    if (waitingForNetwork || !isNetworkAvailable()) throw DownloadWaitingNetworkException()
+                }
             }
+            val resolvedProbe = probe ?: throw DownloadFailedException(
+                lastProbeErr?.message ?: "Network probe failed"
+            )
 
-            val totalBytes = probe.contentLength.coerceAtLeast(0L)
-            val effectiveUrl = probe.finalUrl.ifBlank { spec.url }
-            val effectiveMime = probe.mimeType.ifBlank { spec.mimeType }
-            val cookieHeader = DirectDownloader.buildCookieHeader(ctx, effectiveUrl, spec.skipCookies)
+            val totalBytes = resolvedProbe.contentLength.coerceAtLeast(0L)
+            val effectiveUrl = resolvedProbe.finalUrl.ifBlank { spec.url }
+            val effectiveMime = resolvedProbe.mimeType.ifBlank { spec.mimeType }
+            val cookieHeader = DirectDownloader.buildCookieHeader(
+                ctx = ctx,
+                url = effectiveUrl,
+                skipCookies = spec.skipCookies,
+                accountDomain = spec.useAccountDomain
+            )
 
             runBlocking {
                 taskDao.updateDirectMeta(
                     id = spec.taskId,
-                    etag = probe.etag,
-                    lastModified = probe.lastModified,
+                    etag = resolvedProbe.etag,
+                    lastModified = resolvedProbe.lastModified,
                     mimeType = effectiveMime,
-                    supportsRange = probe.supportsRange,
+                    supportsRange = resolvedProbe.supportsRange,
                     totalBytes = totalBytes
                 )
             }
@@ -539,25 +730,26 @@ class DirectDownloadSession(
 
             // Validate saved segments match current server resource validator
             if (existingSegments.isNotEmpty()) {
-                val etagMismatch = spec.etag.isNotBlank() && probe.etag.isNotBlank() && spec.etag != probe.etag
-                val modMismatch = spec.lastModified.isNotBlank() && probe.lastModified.isNotBlank() && spec.lastModified != probe.lastModified
+                val etagMismatch = spec.etag.isNotBlank() && resolvedProbe.etag.isNotBlank() && spec.etag != resolvedProbe.etag
+                val modMismatch = spec.lastModified.isNotBlank() && resolvedProbe.lastModified.isNotBlank() && spec.lastModified != resolvedProbe.lastModified
                 val sizeMismatch = totalBytes > 0L && existingSegments.last().endByte != totalBytes - 1L
-                if (!partFile.exists() || etagMismatch || modMismatch || sizeMismatch || !probe.supportsRange) {
+                if (!partFile.exists() || etagMismatch || modMismatch || sizeMismatch || !resolvedProbe.supportsRange) {
                     runBlocking { segmentDao.deleteByTaskId(spec.taskId) }
-                    if (partFile.exists() && (etagMismatch || modMismatch || sizeMismatch || !probe.supportsRange)) {
+                    if (partFile.exists() && (etagMismatch || modMismatch || sizeMismatch || !resolvedProbe.supportsRange)) {
                         partFile.delete()
                     }
                     existingSegments = emptyList()
                 }
             }
 
+            val cappedParts = minOf(spec.directSegments, spec.maxConnectionsPerHost).coerceIn(1, 16)
             var segments = existingSegments
             if (segments.isEmpty()) {
                 segments = createAndPersistSegments(
                     partFile = partFile,
                     totalBytes = totalBytes,
-                    supportsRange = probe.supportsRange,
-                    requestedParts = spec.directSegments
+                    supportsRange = resolvedProbe.supportsRange,
+                    requestedParts = cappedParts
                 )
             }
 
@@ -567,7 +759,7 @@ class DirectDownloadSession(
             runSegmentLoop(
                 partFile = partFile,
                 targetUrl = effectiveUrl,
-                probe = probe,
+                probe = resolvedProbe,
                 cookieHeader = cookieHeader,
                 initialSegments = segments,
                 onRestartSingleStream = { singleStreamRestart = true }
@@ -587,7 +779,7 @@ class DirectDownloadSession(
                 runSegmentLoop(
                     partFile = partFile,
                     targetUrl = effectiveUrl,
-                    probe = probe.copy(supportsRange = false),
+                    probe = resolvedProbe.copy(supportsRange = false),
                     cookieHeader = cookieHeader,
                     initialSegments = singleSeg,
                     onRestartSingleStream = {}
@@ -608,23 +800,40 @@ class DirectDownloadSession(
             }
 
             finishing = true
+            val checksumResult = verifyChecksumIfRequested(partFile)
             listener.onStatus("جاري المعالجة…")
 
-            val preferredName = resolveFinalDisplayName(spec, probe)
+            val preferredName = resolveFinalDisplayName(spec, resolvedProbe)
+            val targetSubfolder = spec.profileSubfolder.ifBlank { spec.profileCategory.defaultSubfolder }
             val saved = DirectDownloader.saveDirectToDownloads(
                 ctx = ctx,
                 sourceFile = partFile,
                 mimeType = effectiveMime,
-                preferredName = preferredName
+                preferredName = preferredName,
+                subfolder = targetSubfolder,
+                existsPolicy = spec.existsPolicy
             )
             savedOk = true
             runBlocking { segmentDao.deleteByTaskId(spec.taskId) }
-            return saved
+            return saved.copy(checksumStatus = checksumResult)
         } finally {
             if (savedOk || cancelled) {
                 runCatching { dir.deleteRecursively() }
             }
         }
+    }
+
+    private fun verifyChecksumIfRequested(file: File): String {
+        val expected = spec.expectedChecksum.trim()
+        if (expected.isBlank()) return ""
+        listener.onStatus("جاري التحقق من السلامة…")
+        val ok = VeloUrlSecurity.verifyChecksum(file, expected, spec.checksumAlgorithm)
+        if (!ok) {
+            throw DownloadFailedException(
+                "فشل التحقق من Checksum (${spec.checksumAlgorithm.ifBlank { VeloUrlSecurity.detectChecksumAlgorithm(expected) }})"
+            )
+        }
+        return "VERIFIED"
     }
 
     private fun resolveFinalDisplayName(spec: DownloadSpec, probe: DirectFileInfo): String {
@@ -713,6 +922,16 @@ class DirectDownloadSession(
             (curr - seg.startByte).coerceAtLeast(0L)
         }
 
+        fun computeSegmentFractions(): List<Float> = initialSegments.map { seg ->
+            val len = if (seg.endByte >= seg.startByte) (seg.endByte - seg.startByte + 1L) else 0L
+            if (len <= 0L) {
+                if (completedFlags[seg.id]?.get() == true) 1f else 0f
+            } else {
+                val done = ((offsets[seg.id]?.get() ?: seg.currentOffset) - seg.startByte).coerceAtLeast(0L)
+                (done.toDouble() / len.toDouble()).toFloat().coerceIn(0f, 1f)
+            }
+        }
+
         runBlocking(Dispatchers.IO) {
             var lastSpeedSampleBytes = computeDownloaded()
             var lastSpeedSampleMs = System.currentTimeMillis()
@@ -720,10 +939,10 @@ class DirectDownloadSession(
 
             val tickerJob = launch {
                 while (isActive) {
-                    delay(1000L)
+                    delay(900L)
                     if (cancelled || paused) continue
 
-                    // Persist every segment's current offset once per second
+                    // Persist every segment's current offset once per tick
                     for (seg in initialSegments) {
                         val curr = offsets[seg.id]?.get() ?: seg.currentOffset
                         val done = completedFlags[seg.id]?.get() ?: seg.completed
@@ -746,6 +965,7 @@ class DirectDownloadSession(
                     val frac = if (totalBytes > 0L) {
                         (dl.toDouble() / totalBytes.toDouble()).toFloat().coerceIn(0f, 1f)
                     } else 0f
+                    val activeConn = initialSegments.count { !(completedFlags[it.id]?.get() ?: false) }
 
                     listener.onProgress(
                         ProgressUpdate(
@@ -753,7 +973,9 @@ class DirectDownloadSession(
                             downloadedBytes = dl,
                             totalBytes = totalBytes,
                             speedText = speedStr,
-                            etaText = etaStr
+                            etaText = etaStr,
+                            activeConnections = activeConn,
+                            segmentFractions = computeSegmentFractions()
                         )
                     )
                 }
@@ -806,7 +1028,9 @@ class DirectDownloadSession(
                         downloadedBytes = dl,
                         totalBytes = totalBytes,
                         speedText = "",
-                        etaText = ""
+                        etaText = "",
+                        activeConnections = 0,
+                        segmentFractions = computeSegmentFractions()
                     )
                 )
             }
@@ -837,6 +1061,9 @@ class DirectDownloadSession(
         onRestartSingleStream: () -> Unit
     ) {
         var retry = 0
+        val urlsToTry = (listOf(targetUrl) + spec.mirrors).filter { it.isNotBlank() }.distinct()
+        var urlIdx = 0
+
         while (true) {
             if (cancelled) throw DownloadCancelledException()
             if (waitingForNetwork) throw DownloadWaitingNetworkException()
@@ -853,13 +1080,22 @@ class DirectDownloadSession(
                 throw DownloadWaitingNetworkException()
             }
 
+            val currentUrl = urlsToTry[urlIdx.coerceIn(0, urlsToTry.lastIndex)]
             val reqBuilder = Request.Builder()
-                .url(targetUrl)
-                .header("User-Agent", DirectDownloader.DESKTOP_UA)
+                .url(currentUrl)
+                .header("User-Agent", effectiveUserAgent)
                 .header("Accept", "*/*")
 
+            spec.customHeaders.forEach { (k, v) ->
+                if (k.isNotBlank() && v.isNotBlank() && !k.equals("User-Agent", true)) {
+                    reqBuilder.header(k.trim(), v.trim())
+                }
+            }
             if (probe.refererUrl.isNotBlank()) {
                 reqBuilder.header("Referer", probe.refererUrl)
+            }
+            if (spec.basicAuthHeader.isNotBlank()) {
+                reqBuilder.header("Authorization", spec.basicAuthHeader)
             }
             if (cookieHeader.isNotBlank()) {
                 reqBuilder.header("Cookie", cookieHeader)
@@ -874,7 +1110,7 @@ class DirectDownloadSession(
                 }
             }
 
-            val call = DirectDownloader.httpClient.newCall(reqBuilder.build())
+            val call = tunedClient.newCall(reqBuilder.build())
             activeCalls.add(call)
             var response: Response? = null
             try {
@@ -889,7 +1125,12 @@ class DirectDownloadSession(
 
                 if (!response.isSuccessful && code != 206) {
                     val isPermanent = code in listOf(401, 403, 404, 410, 451)
-                    if (isPermanent || retry >= MAX_SEGMENT_RETRIES) {
+                    if (isPermanent && urlIdx + 1 < urlsToTry.size) {
+                        urlIdx++
+                        retry = 0
+                        continue
+                    }
+                    if (isPermanent || retry >= maxSegmentRetries) {
                         throw DownloadFailedException("HTTP $code")
                     }
                     retry++
@@ -943,10 +1184,16 @@ class DirectDownloadSession(
                     return
                 } else if (!paused && !cancelled && !waitingForNetwork) {
                     // Stream closed early before reaching seg.endByte; retry from currentOffset!
-                    if (retry >= MAX_SEGMENT_RETRIES) {
-                        throw DownloadFailedException("Stream ended prematurely at ${offsetAtom.get()}")
+                    if (retry >= maxSegmentRetries) {
+                        if (urlIdx + 1 < urlsToTry.size) {
+                            urlIdx++
+                            retry = 0
+                        } else {
+                            throw DownloadFailedException("Stream ended prematurely at ${offsetAtom.get()}")
+                        }
+                    } else {
+                        retry++
                     }
-                    retry++
                     delay(backoffMs(retry))
                 } else {
                     return
@@ -955,10 +1202,16 @@ class DirectDownloadSession(
                 if (cancelled) throw DownloadCancelledException()
                 if (waitingForNetwork || !isNetworkAvailable()) throw DownloadWaitingNetworkException()
                 if (paused) return
-                if (retry >= MAX_SEGMENT_RETRIES) {
-                    throw DownloadFailedException(e.message ?: "Connection dropped after $MAX_SEGMENT_RETRIES retries")
+                if (retry >= maxSegmentRetries) {
+                    if (urlIdx + 1 < urlsToTry.size) {
+                        urlIdx++
+                        retry = 0
+                    } else {
+                        throw DownloadFailedException(e.message ?: "Connection dropped after $maxSegmentRetries retries")
+                    }
+                } else {
+                    retry++
                 }
-                retry++
                 delay(backoffMs(retry))
             } finally {
                 activeCalls.remove(call)
@@ -970,9 +1223,5 @@ class DirectDownloadSession(
     private fun backoffMs(retry: Int): Long {
         val shift = (retry - 1).coerceIn(0, 5)
         return minOf(30_000L, 1_000L * (1L shl shift))
-    }
-
-    companion object {
-        private const val MAX_SEGMENT_RETRIES = 10
     }
 }

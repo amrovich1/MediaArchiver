@@ -74,7 +74,18 @@ data class PreferencesBackupSnapshot(
     val smartQualityEnabled: Boolean = true,
     val hideInRecents: Boolean = false,
     val concurrentFragments: Int = 4,
-    val directSegments: Int = 8
+    val directSegments: Int = 8,
+    val fileTypeProfilesJson: String = "",
+    val maxConnectionsPerHost: Int = 8,
+    val connectTimeoutSec: Int = 20,
+    val readTimeoutSec: Int = 35,
+    val maxRetries: Int = 10,
+    val maxRedirects: Int = 10,
+    val userAgentPreset: String = UserAgentPreset.DESKTOP.name,
+    val customUserAgent: String = "",
+    val torrentWifiOnly: Boolean = true,
+    val torrentMaxActive: Int = 3,
+    val torrentSeedAfterFinish: Boolean = false
 )
 
 data class UserPreferences(
@@ -104,8 +115,30 @@ data class UserPreferences(
     val concurrentFragments: Int = 4,
     val directSegments: Int = 8,
     val lastSuccessClient: String? = null,
-    val lastSuccessClientCookies: Boolean = false
-)
+    val lastSuccessClientCookies: Boolean = false,
+    val fileTypeProfiles: Map<DownloadFileCategory, FileTypeProfile> = defaultFileTypeProfiles(),
+    val maxConnectionsPerHost: Int = 8,
+    val connectTimeoutSec: Int = 20,
+    val readTimeoutSec: Int = 35,
+    val maxRetries: Int = 10,
+    val maxRedirects: Int = 10,
+    val userAgentPreset: UserAgentPreset = UserAgentPreset.DESKTOP,
+    val customUserAgent: String = "",
+    val torrentWifiOnly: Boolean = true,
+    val torrentMaxActive: Int = 3,
+    val torrentSeedAfterFinish: Boolean = false
+) {
+    fun profileFor(category: DownloadFileCategory): FileTypeProfile =
+        fileTypeProfiles[category] ?: FileTypeProfile(category = category)
+
+    fun effectiveUserAgent(): String = when (userAgentPreset) {
+        UserAgentPreset.DESKTOP -> "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+        UserAgentPreset.MOBILE -> "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+        UserAgentPreset.CUSTOM -> customUserAgent.trim().ifBlank {
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+        }
+    }
+}
 
 class SettingsDataStore(private val context: Context) {
 
@@ -140,6 +173,34 @@ class SettingsDataStore(private val context: Context) {
         val LAST_SUCCESS_CLIENT = stringPreferencesKey("last_success_client")
         val LAST_SUCCESS_CLIENT_SET = booleanPreferencesKey("last_success_client_set")
         val LAST_SUCCESS_CLIENT_COOKIES = booleanPreferencesKey("last_success_client_cookies")
+        val FILE_TYPE_PROFILES = stringPreferencesKey("file_type_profiles_json")
+        val MAX_CONNECTIONS_PER_HOST = intPreferencesKey("max_connections_per_host")
+        val CONNECT_TIMEOUT_SEC = intPreferencesKey("connect_timeout_sec")
+        val READ_TIMEOUT_SEC = intPreferencesKey("read_timeout_sec")
+        val MAX_RETRIES = intPreferencesKey("max_retries")
+        val MAX_REDIRECTS = intPreferencesKey("max_redirects")
+        val USER_AGENT_PRESET = stringPreferencesKey("user_agent_preset")
+        val CUSTOM_USER_AGENT = stringPreferencesKey("custom_user_agent")
+        val TORRENT_WIFI_ONLY = booleanPreferencesKey("torrent_wifi_only")
+        val TORRENT_MAX_ACTIVE = intPreferencesKey("torrent_max_active")
+        val TORRENT_SEED_AFTER_FINISH = booleanPreferencesKey("torrent_seed_after_finish")
+    }
+
+    private fun decodeProfiles(raw: String?): Map<DownloadFileCategory, FileTypeProfile> {
+        val defaults = defaultFileTypeProfiles().toMutableMap()
+        if (raw.isNullOrBlank()) return defaults
+        val stored = runCatching {
+            json.decodeFromString<List<FileTypeProfile>>(raw)
+        }.getOrNull() ?: return defaults
+        stored.forEach { profile ->
+            defaults[profile.category] = profile.copy(
+                segments = profile.segments.coerceIn(1, 16),
+                speedLimitKbps = profile.speedLimitKbps.coerceAtLeast(0),
+                subfolder = profile.subfolder.trim().ifBlank { profile.category.defaultSubfolder },
+                filenameTemplate = profile.filenameTemplate.trim().ifBlank { "{title}" }
+            )
+        }
+        return defaults
     }
 
     val preferences: Flow<UserPreferences> = context.veloDataStore.data.map { prefs ->
@@ -191,7 +252,20 @@ class SettingsDataStore(private val context: Context) {
             concurrentFragments = (prefs[Keys.CONCURRENT_FRAGMENTS] ?: 4).coerceIn(1, 8),
             directSegments = (prefs[Keys.DIRECT_SEGMENTS] ?: 8).coerceIn(1, 16),
             lastSuccessClient = storedClient,
-            lastSuccessClientCookies = prefs[Keys.LAST_SUCCESS_CLIENT_COOKIES] ?: false
+            lastSuccessClientCookies = prefs[Keys.LAST_SUCCESS_CLIENT_COOKIES] ?: false,
+            fileTypeProfiles = decodeProfiles(prefs[Keys.FILE_TYPE_PROFILES]),
+            maxConnectionsPerHost = (prefs[Keys.MAX_CONNECTIONS_PER_HOST] ?: 8).coerceIn(1, 16),
+            connectTimeoutSec = (prefs[Keys.CONNECT_TIMEOUT_SEC] ?: 20).coerceIn(5, 120),
+            readTimeoutSec = (prefs[Keys.READ_TIMEOUT_SEC] ?: 35).coerceIn(5, 180),
+            maxRetries = (prefs[Keys.MAX_RETRIES] ?: 10).coerceIn(1, 30),
+            maxRedirects = (prefs[Keys.MAX_REDIRECTS] ?: 10).coerceIn(1, 20),
+            userAgentPreset = runCatching {
+                UserAgentPreset.valueOf(prefs[Keys.USER_AGENT_PRESET] ?: UserAgentPreset.DESKTOP.name)
+            }.getOrDefault(UserAgentPreset.DESKTOP),
+            customUserAgent = prefs[Keys.CUSTOM_USER_AGENT].orEmpty(),
+            torrentWifiOnly = prefs[Keys.TORRENT_WIFI_ONLY] ?: true,
+            torrentMaxActive = (prefs[Keys.TORRENT_MAX_ACTIVE] ?: 3).coerceIn(1, 3),
+            torrentSeedAfterFinish = prefs[Keys.TORRENT_SEED_AFTER_FINISH] ?: false
         )
     }
 
@@ -292,6 +366,50 @@ class SettingsDataStore(private val context: Context) {
         context.veloDataStore.edit { it[Keys.DIRECT_SEGMENTS] = count.coerceIn(1, 16) }
     }
 
+    suspend fun setFileProfile(profile: FileTypeProfile) {
+        context.veloDataStore.edit { prefs ->
+            val current = decodeProfiles(prefs[Keys.FILE_TYPE_PROFILES]).toMutableMap()
+            current[profile.category] = profile.copy(
+                segments = profile.segments.coerceIn(1, 16),
+                speedLimitKbps = profile.speedLimitKbps.coerceAtLeast(0),
+                subfolder = profile.subfolder.trim().ifBlank { profile.category.defaultSubfolder },
+                filenameTemplate = profile.filenameTemplate.trim().ifBlank { "{title}" }
+            )
+            prefs[Keys.FILE_TYPE_PROFILES] = json.encodeToString(current.values.toList())
+        }
+    }
+
+    suspend fun setNetworkTuning(
+        maxConnectionsPerHost: Int,
+        connectTimeoutSec: Int,
+        readTimeoutSec: Int,
+        maxRetries: Int,
+        maxRedirects: Int
+    ) {
+        context.veloDataStore.edit {
+            it[Keys.MAX_CONNECTIONS_PER_HOST] = maxConnectionsPerHost.coerceIn(1, 16)
+            it[Keys.CONNECT_TIMEOUT_SEC] = connectTimeoutSec.coerceIn(5, 120)
+            it[Keys.READ_TIMEOUT_SEC] = readTimeoutSec.coerceIn(5, 180)
+            it[Keys.MAX_RETRIES] = maxRetries.coerceIn(1, 30)
+            it[Keys.MAX_REDIRECTS] = maxRedirects.coerceIn(1, 20)
+        }
+    }
+
+    suspend fun setUserAgent(preset: UserAgentPreset, customUa: String) {
+        context.veloDataStore.edit {
+            it[Keys.USER_AGENT_PRESET] = preset.name
+            it[Keys.CUSTOM_USER_AGENT] = customUa.trim()
+        }
+    }
+
+    suspend fun setTorrentSettings(wifiOnly: Boolean, maxActive: Int, seedAfterFinish: Boolean) {
+        context.veloDataStore.edit {
+            it[Keys.TORRENT_WIFI_ONLY] = wifiOnly
+            it[Keys.TORRENT_MAX_ACTIVE] = maxActive.coerceIn(1, 3)
+            it[Keys.TORRENT_SEED_AFTER_FINISH] = seedAfterFinish
+        }
+    }
+
     suspend fun setLastSuccessfulClient(client: String?, useCookies: Boolean) {
         context.veloDataStore.edit {
             it[Keys.LAST_SUCCESS_CLIENT_SET] = true
@@ -348,6 +466,7 @@ class SettingsDataStore(private val context: Context) {
             it[Keys.SMART_QUALITY_ENABLED] = true
             it[Keys.CONCURRENT_FRAGMENTS] = 4
             it[Keys.DIRECT_SEGMENTS] = 8
+            it.remove(Keys.FILE_TYPE_PROFILES)
         }
     }
 
@@ -357,6 +476,16 @@ class SettingsDataStore(private val context: Context) {
             it[Keys.CONFIRM_BEFORE_DOWNLOAD] = false
             it[Keys.GLOBAL_SPEED_LIMIT_KBPS] = 0
             it[Keys.SCHEDULE_CHARGING_ONLY] = false
+            it[Keys.MAX_CONNECTIONS_PER_HOST] = 8
+            it[Keys.CONNECT_TIMEOUT_SEC] = 20
+            it[Keys.READ_TIMEOUT_SEC] = 35
+            it[Keys.MAX_RETRIES] = 10
+            it[Keys.MAX_REDIRECTS] = 10
+            it[Keys.USER_AGENT_PRESET] = UserAgentPreset.DESKTOP.name
+            it[Keys.CUSTOM_USER_AGENT] = ""
+            it[Keys.TORRENT_WIFI_ONLY] = true
+            it[Keys.TORRENT_MAX_ACTIVE] = 3
+            it[Keys.TORRENT_SEED_AFTER_FINISH] = false
         }
     }
 
@@ -384,7 +513,18 @@ class SettingsDataStore(private val context: Context) {
             smartQualityEnabled = current.smartQualityEnabled,
             hideInRecents = current.hideInRecents,
             concurrentFragments = current.concurrentFragments,
-            directSegments = current.directSegments
+            directSegments = current.directSegments,
+            fileTypeProfilesJson = json.encodeToString(current.fileTypeProfiles.values.toList()),
+            maxConnectionsPerHost = current.maxConnectionsPerHost,
+            connectTimeoutSec = current.connectTimeoutSec,
+            readTimeoutSec = current.readTimeoutSec,
+            maxRetries = current.maxRetries,
+            maxRedirects = current.maxRedirects,
+            userAgentPreset = current.userAgentPreset.name,
+            customUserAgent = current.customUserAgent,
+            torrentWifiOnly = current.torrentWifiOnly,
+            torrentMaxActive = current.torrentMaxActive,
+            torrentSeedAfterFinish = current.torrentSeedAfterFinish
         )
     }
 
@@ -412,6 +552,19 @@ class SettingsDataStore(private val context: Context) {
             it[Keys.HIDE_IN_RECENTS] = snap.hideInRecents
             it[Keys.CONCURRENT_FRAGMENTS] = snap.concurrentFragments.coerceIn(1, 8)
             it[Keys.DIRECT_SEGMENTS] = snap.directSegments.coerceIn(1, 16)
+            if (snap.fileTypeProfilesJson.isNotBlank()) {
+                it[Keys.FILE_TYPE_PROFILES] = snap.fileTypeProfilesJson
+            }
+            it[Keys.MAX_CONNECTIONS_PER_HOST] = snap.maxConnectionsPerHost.coerceIn(1, 16)
+            it[Keys.CONNECT_TIMEOUT_SEC] = snap.connectTimeoutSec.coerceIn(5, 120)
+            it[Keys.READ_TIMEOUT_SEC] = snap.readTimeoutSec.coerceIn(5, 180)
+            it[Keys.MAX_RETRIES] = snap.maxRetries.coerceIn(1, 30)
+            it[Keys.MAX_REDIRECTS] = snap.maxRedirects.coerceIn(1, 20)
+            it[Keys.USER_AGENT_PRESET] = snap.userAgentPreset
+            it[Keys.CUSTOM_USER_AGENT] = snap.customUserAgent
+            it[Keys.TORRENT_WIFI_ONLY] = snap.torrentWifiOnly
+            it[Keys.TORRENT_MAX_ACTIVE] = snap.torrentMaxActive.coerceIn(1, 3)
+            it[Keys.TORRENT_SEED_AFTER_FINISH] = snap.torrentSeedAfterFinish
             it[Keys.ONBOARDING_COMPLETED] = true
         }
     }

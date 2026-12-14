@@ -10,14 +10,14 @@
     <string name="nav_settings">الإعدادات</string>
 
     <!-- Capture Screen -->
-    <string name="capture_url_label">رابط الفيديو أو الصوت أو قائمة التشغيل</string>
+    <string name="capture_url_label">رابط فيديو، ملف، تورنت، أو عدة روابط (أو نطاق [001-100])</string>
     <string name="capture_url_placeholder">https://...</string>
     <string name="action_paste">لصق</string>
     <string name="action_clear">مسح</string>
     <string name="clipboard_detected_title">تم اكتشاف رابط في الحافظة</string>
     <string name="clipboard_use_link">استخدام الرابط</string>
     <string name="clipboard_dismiss">تجاهل</string>
-    <string name="inspect_loading">جارٍ تحليل الرابط والجودات والترجمات…</string>
+    <string name="inspect_loading">جارٍ تحليل الرابط ومسارات التحميل والصيغ…</string>
     <string name="inspect_failed_fallback">تعذر فحص التفاصيل. سيُستخدم أفضل خيار متوافق حتى %dp.</string>
     <string name="mode_video">فيديو</string>
     <string name="mode_audio">صوت</string>
@@ -450,4 +450,124 @@
     <string name="capture_page_download_selected">تحميل المحدد (%d)</string>
     <string name="action_open_file">فتح الملف</string>
     <string name="action_retry_resume">استكمال / إعادة</string>
+
+    <!-- Universal Downloader: Profiles, Accounts, Sniffer, Torrent, Security & Trace -->
+    <string name="settings_profiles_section">بروفايلات الملفات والشبكة</string>
+    <string name="settings_accounts_section">حسابات المنصات</string>
+    <string name="settings_accounts_sub">تسجيل دخول داخل التطبيق (مشفّر)</string>
+
+    <string name="cat_video">فيديو</string>
+    <string name="cat_audio">صوتيات</string>
+    <string name="cat_image">صور</string>
+    <string name="cat_document">مستندات</string>
+    <string name="cat_archive">أرشيفات</string>
+    <string name="cat_apk">تطبيقات APK</string>
+    <string name="cat_torrent">تورنت</string>
+    <string name="cat_other">أخرى</string>
+
+    <string name="profiles_saved_toast">تم حفظ إعدادات البروفايل ✓</string>
+    <string name="profiles_category_title">تخصيص أنواع الملفات</string>
+    <string name="profiles_subfolder_label">المجلد الفرعي (داخل Downloads/Velo)</string>
+    <string name="profiles_template_label">قالب اسم الملف</string>
+    <string name="profiles_exists_policy_label">عند وجود ملف بنفس الاسم</string>
+    <string name="policy_auto_rename">إعادة تسمية تلقائية</string>
+    <string name="policy_replace">استبدال</string>
+    <string name="policy_ask">سؤال</string>
+    <string name="profiles_segments_label">عدد الأجزاء الافتراضي</string>
+    <string name="profiles_open_after_label">الفتح التلقائي بعد التحميل</string>
+    <string name="profiles_open_after_apk_disabled">معطّل تلقائياً لملفات APK والتنفيذية لحمايتك</string>
+    <string name="profiles_open_after_sub">فتح الملفات الآمنة تلقائياً فور اكتمالها</string>
+    <string name="profiles_save_button">حفظ الإعدادات</string>
+    <string name="profiles_network_tuning_title">ضبط الشبكة و HTTP العام</string>
+    <string name="profiles_max_conn_host">أقصى اتصالات لكل مضيف</string>
+    <string name="profiles_connect_timeout">مهلة الاتصال</string>
+    <string name="profiles_read_timeout">مهلة القراءة</string>
+    <string name="profiles_max_retries">أقصى محاولات إعادة</string>
+    <string name="profiles_max_redirects">أقصى إعادة توجيه</string>
+    <string name="profiles_ua_title">هوية المتصفح (User-Agent)</string>
+    <string name="ua_desktop">سطح المكتب</string>
+    <string name="ua_mobile">هاتف</string>
+    <string name="ua_custom">مخصص</string>
+    <string name="profiles_torrent_title">محرك التورنت والـ Magnet</string>
+    <string name="profiles_torrent_wifi_only">تحميل التورنت عبر Wi-Fi فقط</string>
+    <string name="profiles_torrent_wifi_sub">إيقاف مهام التورنت تلقائياً على بيانات الهاتف</string>
+    <string name="profiles_torrent_max_active">أقصى مهام تورنت نشطة</string>
+    <string name="profiles_torrent_seed_after">مشاركة مؤقتة (Seed) بعد الاكتمال</string>
+    <string name="profiles_torrent_seed_sub">مشاركة لفترة وجيزة أو إيقاف فوري عند 100%</string>
+
+    <string name="accounts_locked_title">قسم الحسابات مقفل</string>
+    <string name="accounts_unlock_action">فتح القفل</string>
+    <string name="accounts_advisory_title">تسجيل دخول اختياري للمحتوى الخاص</string>
+    <string name="accounts_advisory_body">الروابط العامة لا تحتاج لتسجيل دخول نهائياً. أضف حسابك فقط عند الحاجة لمحتوى خاص أو محمي. تحفظ الجلسات مشفّرة محلياً عبر Android Keystore.</string>
+    <string name="accounts_biometric_title">حماية الحسابات بقفل الجهاز</string>
+    <string name="accounts_biometric_sub">طلب البصمة أو رمز القفل قبل عرض الجلسات</string>
+    <string name="accounts_add_custom">إضافة موقع مخصص</string>
+    <string name="account_status_signed_in">مسجّل الدخول</string>
+    <string name="account_status_expired">الجلسة منتهية</string>
+    <string name="account_status_signed_out">غير مسجّل</string>
+    <string name="accounts_youtube_manual_note">يفضّل تسجيل الدخول أو استيراد الكوكيز إذا طلب يوتيوب تحققاً.</string>
+    <string name="account_sign_in">تسجيل الدخول</string>
+    <string name="account_relogin">إعادة الدخول</string>
+    <string name="account_import_cookies">استيراد كوكيز</string>
+    <string name="account_verify_session">فحص الجلسة</string>
+    <string name="action_delete">حذف</string>
+    <string name="account_save_session">حفظ الجلسة</string>
+    <string name="accounts_flag_secure_hint">نافذة دخول محمية (يُمنع التقاط الشاشة)</string>
+
+    <string name="sniffer_desktop_mode">وضع الكمبيوتر</string>
+    <string name="sniffer_blob_notice">تم رصد بث Blob/MSE؛ شغّل الفيديو أو بدّل لجودة مباشرة إذا تعذر الالتقاط.</string>
+    <string name="sniffer_hint_bar">تصفّح الصفحة وشغّل أي فيديو أو ملف لالتقاط رابطه المباشر تلقائياً.</string>
+    <string name="sniffer_captured_badge">الملتقط (%d)</string>
+    <string name="sniffer_sheet_title">الروابط الملتقطة (%d)</string>
+    <string name="sniffer_empty_captured">لم يُلتقط أي رابط وسائط بعد. شغّل الفيديو أو حدّث الصفحة.</string>
+    <string name="action_download">تحميل</string>
+    <string name="sniffer_download_selected">تحميل المحدد (%d)</string>
+
+    <string name="action_webview_sniffer">متصفح الالتقاط</string>
+    <string name="action_force_direct">تحميل كملف مباشر</string>
+    <string name="capture_file_category_label">تصنيف الملف</string>
+    <string name="category_auto_tag">تلقائي</string>
+    <string name="category_auto_detect">كشف تلقائي</string>
+
+    <string name="torrent_sequential_title">تحميل متسلسل للأجزاء</string>
+    <string name="torrent_sequential_sub">تنزيل القطع بالترتيب لتسريع المعاينة</string>
+    <string name="torrent_download_selected">تحميل المحدد (%d)</string>
+
+    <string name="trace_card_title">أثر المحاولات</string>
+    <string name="trace_steps_unit">خطوات</string>
+    <string name="action_copy_trace">نسخ الأثر</string>
+
+    <string name="universal_advanced_title">خيارات متقدمة (هيدرز / مرآة / تحقق / حساب)</string>
+    <string name="universal_advanced_active_fmt">%d مفعّل</string>
+    <string name="universal_advanced_sub">Referer وهيدرز مخصصة ومرايا وبصمة SHA-256 والحسابات</string>
+    <string name="adv_referer_label">ترويسة المرجع (Referer)</string>
+    <string name="adv_headers_label">ترويسات مخصصة (Key: Value بكل سطر)</string>
+    <string name="adv_basic_user">مستخدم Basic Auth</string>
+    <string name="adv_basic_pass">كلمة مرور Basic Auth</string>
+    <string name="adv_mirrors_label">روابط مرآة بديلة (سطر لكل رابط)</string>
+    <string name="adv_checksum_label">بصمة التحقق المتوقعة (MD5 / SHA-1 / SHA-256)</string>
+    <string name="adv_account_session_label">جلسة الحساب المستخدمة</string>
+    <string name="adv_manage_accounts">إدارة الحسابات</string>
+
+    <string name="security_http_title">رابط HTTP غير مشفّر</string>
+    <string name="security_http_proceed">متابعة التحميل</string>
+    <string name="security_http_body">هذا الرابط يستخدم بروتوكول HTTP بدون تشفير TLS. هل تريد المتابعة على مسؤوليتك؟</string>
+    <string name="security_apk_title">تنبيه ملف تنفيذي / حزمة APK</string>
+    <string name="security_apk_proceed">تحميل الملف</string>
+    <string name="security_apk_body">أنت على وشك تحميل ملف تطبيقي أو تنفيذي. تأكد من موثوقية المصدر وتحقق من البصمة قبل فتحه يدوياً.</string>
+    <string name="duplicate_title">تم تحميل ملف مشابه مسبقاً</string>
+    <string name="duplicate_download_again">تحميل نسخة جديدة</string>
+    <string name="duplicate_body">يوجد سجل سابق لـ \"%1$s\" (الحالة: %2$s). هل تريد تحميله مرة أخرى؟</string>
+    <string name="auth_prompt_title">قد يتطلب المحتوى تسجيل دخول</string>
+    <string name="auth_prompt_default">هذا الرابط يطلب جلسة حساب مسجّلة أو كوكيز متصفح.</string>
+    <string name="sniffer_prompt_title">جرّب متصفح الالتقاط أو الوضع المباشر</string>
+    <string name="sniffer_prompt_default">تعذر الاستخراج الآلي للوسائط. هل تريد فتح الصفحة في متصفح الالتقاط أو فرض التحميل المباشر؟</string>
+
+    <string name="queue_connections_fmt">×%d</string>
+    <string name="action_refresh_link">تحديث الرابط</string>
+    <string name="checksum_verified_badge">✓ تم التحقق من البصمة (%s)</string>
+    <string name="checksum_mismatch_badge">⚠ تطابق البصمة فشل (%s)</string>
+    <string name="link_refreshed_toast">تم تحديث الرابط وإعادته للطابور ✓</string>
+    <string name="link_refresh_failed_toast">تعذر تحديث الرابط المنتهي</string>
+    <string name="apk_auto_open_blocked">تم تحميل حزمة APK. الفتح التلقائي معطّل لحمايتك.</string>
 </resources>

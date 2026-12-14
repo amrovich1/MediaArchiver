@@ -138,6 +138,14 @@ dependencies {
     implementation("androidx.datastore:datastore-preferences:1.1.1")
     implementation("io.coil-kt:coil-compose:2.7.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("commons-net:commons-net:3.11.1")
+    implementation("androidx.webkit:webkit:1.12.1")
+
+    val libtorrentVersion = "2.1.0-39"
+    implementation("org.libtorrent4j:libtorrent4j:$libtorrentVersion")
+    implementation("org.libtorrent4j:libtorrent4j-android-arm64:$libtorrentVersion")
+    implementation("org.libtorrent4j:libtorrent4j-android-arm:$libtorrentVersion")
+    implementation("org.libtorrent4j:libtorrent4j-android-x86_64:$libtorrentVersion")
 
     val media3Version = "1.5.1"
     implementation("androidx.media3:media3-exoplayer:$media3Version")
@@ -157,4 +165,5 @@ dependencies {
     testImplementation("androidx.test:core-ktx:1.6.1")
     testImplementation("androidx.room:room-testing:$roomVersion")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.8.1")
+    testImplementation("org.json:json:20240303")
 }

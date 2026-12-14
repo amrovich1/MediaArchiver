@@ -29,20 +29,26 @@ import com.mediaarchiver.data.db.EngineKind
 import com.mediaarchiver.data.db.TaskStatus
 import com.mediaarchiver.data.db.VeloDatabase
 import com.mediaarchiver.data.db.VideoContainer
+import com.mediaarchiver.data.prefs.DownloadFileCategory
 import com.mediaarchiver.data.prefs.SettingsDataStore
 import com.mediaarchiver.data.prefs.UserPreferences
 import com.mediaarchiver.domain.ErrorDiagnostics
 import com.mediaarchiver.engine.ActiveDownloadSession
 import com.mediaarchiver.engine.DirectDownloadSession
+import com.mediaarchiver.engine.DirectDownloader
 import com.mediaarchiver.engine.DownloadCancelledException
 import com.mediaarchiver.engine.DownloadFailedException
 import com.mediaarchiver.engine.DownloadSession
 import com.mediaarchiver.engine.DownloadSpec
 import com.mediaarchiver.engine.DownloadWaitingNetworkException
 import com.mediaarchiver.engine.Downloader
+import com.mediaarchiver.engine.FtpDownloadSession
 import com.mediaarchiver.engine.ProgressUpdate
+import com.mediaarchiver.engine.TorrentDownloadSession
+import com.mediaarchiver.engine.TorrentEngine
 import com.mediaarchiver.engine.formatBytes
 import com.mediaarchiver.engine.parseExtraClipsSpec
+import com.mediaarchiver.security.VeloUrlSecurity
 import com.mediaarchiver.worker.QueueScheduleWorker
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -50,21 +56,32 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
+
+data class TaskTelemetry(
+    val activeConnections: Int = 0,
+    val segmentFractions: List<Float> = emptyList()
+)
 
 object QueueRuntimeState {
     val waitingForWifi = MutableStateFlow(false)
     val waitingForInternet = MutableStateFlow(false)
     val waitingForCharging = MutableStateFlow(false)
     val activeRunningCount = MutableStateFlow(0)
+    val taskTelemetry = MutableStateFlow<Map<Long, TaskTelemetry>>(emptyMap())
+    val openFileEvents = MutableSharedFlow<Pair<String, String>>(extraBufferCapacity = 4)
 }
 
 class DownloadService : Service() {
@@ -130,6 +147,10 @@ class DownloadService : Service() {
             ACTION_CANCEL_TASK -> {
                 val id = intent.getLongExtra(EXTRA_TASK_ID, -1L)
                 if (id > 0) scope.launch { handleCancelTask(id) }
+            }
+            ACTION_REFRESH_LINK -> {
+                val id = intent.getLongExtra(EXTRA_TASK_ID, -1L)
+                if (id > 0) scope.launch { handleRefreshLink(id) }
             }
             ACTION_PAUSE_ALL -> scope.launch { handlePauseAll() }
             ACTION_RESUME_ALL -> scope.launch { handleResumeAll() }
@@ -204,12 +225,16 @@ class DownloadService : Service() {
             val userMax = currentPrefs.maxConcurrentDownloads.coerceIn(1, 20)
             val ytPoolCap = computeYtdlpMaxPool(userMax)
             val directPoolCap = userMax
+            val torrentPoolCap = currentPrefs.torrentMaxActive.coerceIn(1, 3)
 
             var ytRunning = sessions.entries.count { (id, sess) ->
                 !sess.isPaused() && sessionEngines[id] == EngineKind.YTDLP
             }
             var directRunning = sessions.entries.count { (id, sess) ->
-                !sess.isPaused() && sessionEngines[id] == EngineKind.DIRECT
+                !sess.isPaused() && (sessionEngines[id] == EngineKind.DIRECT || sessionEngines[id] == EngineKind.FTP)
+            }
+            var torrentRunning = sessions.entries.count { (id, sess) ->
+                !sess.isPaused() && sessionEngines[id] == EngineKind.TORRENT
             }
 
             val candidates = dao.getNextQueued(30)
@@ -232,7 +257,15 @@ class DownloadService : Service() {
                         waitingChargingAny = true
                         dao.updateStatus(task.id, TaskStatus.QUEUED, getString(R.string.queue_charging_waiting))
                     }
-                    task.engineKind == EngineKind.DIRECT && directRunning < directPoolCap -> {
+                    task.engineKind == EngineKind.TORRENT && currentPrefs.torrentWifiOnly && !isOnWifi() -> {
+                        dao.updateStatus(task.id, TaskStatus.PAUSED, getString(R.string.queue_wifi_waiting))
+                    }
+                    task.engineKind == EngineKind.TORRENT && torrentRunning < torrentPoolCap -> {
+                        launchTaskSession(task)
+                        torrentRunning++
+                        launched++
+                    }
+                    (task.engineKind == EngineKind.DIRECT || task.engineKind == EngineKind.FTP) && directRunning < directPoolCap -> {
                         launchTaskSession(task)
                         directRunning++
                         launched++
@@ -279,12 +312,33 @@ class DownloadService : Service() {
             it.ext.equals(task.targetFormat, ignoreCase = true)
         } ?: currentPrefs.defaultVideoContainer
 
-        val effectiveTemplate = task.filenameTemplate.ifBlank { currentPrefs.filenameTemplate }
-        val effectiveSpeedLimit = if (task.speedLimitKbps > 0) {
-            task.speedLimitKbps
-        } else {
-            currentPrefs.globalSpeedLimitKbps
+        val category = runCatching {
+            DownloadFileCategory.valueOf(task.profileCategory)
+        }.getOrElse {
+            DownloadFileCategory.classify(
+                url = task.url,
+                mimeType = task.mimeType,
+                fileName = task.title,
+                engineKind = task.engineKind
+            )
         }
+        val profile = currentPrefs.profileFor(category)
+
+        val effectiveTemplate = task.filenameTemplate
+            .ifBlank { profile.filenameTemplate }
+            .ifBlank { currentPrefs.filenameTemplate }
+
+        val effectiveSpeedLimit = when {
+            task.speedLimitKbps > 0 -> task.speedLimitKbps
+            profile.speedLimitKbps > 0 -> profile.speedLimitKbps
+            else -> currentPrefs.globalSpeedLimitKbps
+        }
+
+        val parsedHeaders = parseHeadersJson(task.customHeadersJson)
+        val parsedMirrors = parseMirrorsJson(task.mirrorsJson)
+        val parsedTorrentIndices = task.torrentSelectedIndices
+            .split(',')
+            .mapNotNull { it.trim().toIntOrNull() }
 
         val spec = DownloadSpec(
             taskId = task.id,
@@ -317,7 +371,28 @@ class DownloadService : Service() {
             etag = task.etag,
             lastModified = task.lastModified,
             supportsRange = task.supportsRange,
-            directSegments = currentPrefs.directSegments
+            directSegments = profile.segments.coerceIn(1, 16),
+            profileCategory = category,
+            profileSubfolder = profile.subfolder,
+            existsPolicy = profile.existsPolicy,
+            openAfterDownload = profile.openAfterDownload,
+            customHeaders = parsedHeaders,
+            basicAuthHeader = task.basicAuthHeader,
+            mirrors = parsedMirrors,
+            expectedChecksum = task.expectedChecksum,
+            checksumAlgorithm = task.checksumAlgorithm,
+            useAccountDomain = task.useAccountDomain,
+            pageSourceUrl = task.pageSourceUrl,
+            maxConnectionsPerHost = currentPrefs.maxConnectionsPerHost,
+            connectTimeoutSec = currentPrefs.connectTimeoutSec,
+            readTimeoutSec = currentPrefs.readTimeoutSec,
+            maxRetries = currentPrefs.maxRetries,
+            maxRedirects = currentPrefs.maxRedirects,
+            customUserAgent = currentPrefs.effectiveUserAgent(),
+            torrentSelectedIndices = parsedTorrentIndices,
+            torrentSequential = task.torrentSequential,
+            torrentSeedAfterFinish = currentPrefs.torrentSeedAfterFinish,
+            torrentWifiOnly = currentPrefs.torrentWifiOnly
         )
 
         val initialStatus = "جاري تحليل الرابط…"
@@ -346,6 +421,14 @@ class DownloadService : Service() {
             }
 
             override fun onProgress(update: ProgressUpdate) {
+                if (update.segmentFractions.isNotEmpty() || update.activeConnections > 0) {
+                    QueueRuntimeState.taskTelemetry.update { current ->
+                        current + (task.id to TaskTelemetry(
+                            activeConnections = update.activeConnections,
+                            segmentFractions = update.segmentFractions
+                        ))
+                    }
+                }
                 val now = SystemClock.elapsedRealtime()
                 val delta = kotlin.math.abs(update.fraction - lastDbFraction)
                 val shouldPersist = update.fraction >= 0.995f ||
@@ -373,8 +456,8 @@ class DownloadService : Service() {
             }
         }
 
-        val session: ActiveDownloadSession = if (spec.engineKind == EngineKind.DIRECT) {
-            DirectDownloadSession(
+        val session: ActiveDownloadSession = when (spec.engineKind) {
+            EngineKind.DIRECT -> DirectDownloadSession(
                 ctx = applicationContext,
                 spec = spec,
                 segmentDao = segmentDao,
@@ -382,8 +465,21 @@ class DownloadService : Service() {
                 isNetworkAvailable = { isNetworkAvailable() && (!currentPrefs.wifiOnly || isOnWifi()) },
                 listener = listener
             )
-        } else {
-            DownloadSession(
+            EngineKind.FTP -> FtpDownloadSession(
+                ctx = applicationContext,
+                spec = spec,
+                isNetworkAvailable = { isNetworkAvailable() && (!currentPrefs.wifiOnly || isOnWifi()) },
+                listener = listener
+            )
+            EngineKind.TORRENT -> TorrentDownloadSession(
+                ctx = applicationContext,
+                spec = spec,
+                isNetworkAvailable = { isNetworkAvailable() },
+                isWifiConnected = { isOnWifi() },
+                maxActiveTorrents = currentPrefs.torrentMaxActive,
+                listener = listener
+            )
+            EngineKind.YTDLP -> DownloadSession(
                 ctx = applicationContext,
                 spec = spec,
                 listener = listener,
@@ -398,8 +494,31 @@ class DownloadService : Service() {
         startElapsedTimer(task.id)
 
         scope.launch {
-            runSession(task, session)
+            runSession(task, spec, session)
         }
+    }
+
+    private fun parseHeadersJson(raw: String): Map<String, String> {
+        if (raw.isBlank()) return emptyMap()
+        return runCatching {
+            val obj = JSONObject(raw)
+            val map = LinkedHashMap<String, String>()
+            val keys = obj.keys()
+            while (keys.hasNext()) {
+                val k = keys.next()
+                val v = obj.optString(k)
+                if (k.isNotBlank() && v.isNotBlank()) map[k] = v
+            }
+            map
+        }.getOrDefault(emptyMap())
+    }
+
+    private fun parseMirrorsJson(raw: String): List<String> {
+        if (raw.isBlank()) return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            (0 until arr.length()).mapNotNull { arr.optString(it).takeIf { s -> s.isNotBlank() } }
+        }.getOrDefault(emptyList())
     }
 
     private fun startElapsedTimer(taskId: Long) {
@@ -428,7 +547,11 @@ class DownloadService : Service() {
         return "$baseStatus • $timer"
     }
 
-    private suspend fun runSession(task: DownloadTaskEntity, session: ActiveDownloadSession) {
+    private suspend fun runSession(
+        task: DownloadTaskEntity,
+        spec: DownloadSpec,
+        session: ActiveDownloadSession
+    ) {
         var successMessage: String? = null
         var cancelled = false
         var waitingNetwork = false
@@ -445,6 +568,17 @@ class DownloadService : Service() {
                 completedAt = System.currentTimeMillis(),
                 message = saved.displayPath
             )
+            if (saved.checksumStatus.isNotBlank()) {
+                dao.updateChecksumStatus(task.id, saved.checksumStatus)
+            }
+            if (spec.openAfterDownload &&
+                saved.contentUri.isNotBlank() &&
+                !VeloUrlSecurity.isExecutableOrPackage(saved.displayPath, spec.mimeType)
+            ) {
+                QueueRuntimeState.openFileEvents.tryEmit(
+                    saved.contentUri to spec.mimeType.ifBlank { "*/*" }
+                )
+            }
             successMessage = "${task.title}\n${saved.displayPath}"
         } catch (_: DownloadCancelledException) {
             cancelled = true
@@ -453,12 +587,16 @@ class DownloadService : Service() {
             waitingNetwork = true
             val currentInDb = dao.getById(task.id)
             if (currentInDb != null && currentInDb.status != TaskStatus.PAUSED) {
-                val msg = if (currentPrefs.wifiOnly && !isOnWifi() && isNetworkAvailable()) {
+                val msg = if ((currentPrefs.wifiOnly || spec.engineKind == EngineKind.TORRENT && spec.torrentWifiOnly) &&
+                    !isOnWifi() && isNetworkAvailable()
+                ) {
                     getString(R.string.queue_wifi_waiting)
                 } else {
                     getString(R.string.queue_network_waiting)
                 }
-                val nextStatus = if (currentPrefs.wifiOnly && !isOnWifi() && isNetworkAvailable()) {
+                val nextStatus = if ((currentPrefs.wifiOnly || spec.engineKind == EngineKind.TORRENT && spec.torrentWifiOnly) &&
+                    !isOnWifi() && isNetworkAvailable()
+                ) {
                     TaskStatus.PAUSED
                 } else {
                     TaskStatus.QUEUED
@@ -499,6 +637,7 @@ class DownloadService : Service() {
             sessionEngines.remove(task.id)
             sessionBaseStatus.remove(task.id)
             sessionStartElapsedMs.remove(task.id)
+            QueueRuntimeState.taskTelemetry.update { it - task.id }
             QueueRuntimeState.activeRunningCount.value = sessions.size
         }
 
@@ -551,6 +690,23 @@ class DownloadService : Service() {
         }
         updateActiveStateAndNotification()
         dispatchNextTasks()
+    }
+
+    private suspend fun handleRefreshLink(taskId: Long) {
+        val task = dao.getById(taskId) ?: return
+        val pageUrl = task.pageSourceUrl.ifBlank { task.refererUrl }.ifBlank { task.url }
+        dao.updateStatus(taskId, TaskStatus.QUEUED, "جاري تحديث الرابط…")
+        val refreshed = DirectDownloader.refreshExpiredLink(
+            ctx = applicationContext,
+            pageUrl = pageUrl,
+            originalTitle = task.title
+        )
+        if (refreshed != null) {
+            dao.updateRefreshedUrl(taskId, refreshed.first, refreshed.second)
+            dispatchNextTasks()
+        } else {
+            dao.markFailed(taskId, "تعذر تحديث الرابط تلقائياً من الصفحة الأصلية", "تعذر تحديث الرابط", System.currentTimeMillis())
+        }
     }
 
     private suspend fun handlePauseAll() {
@@ -867,7 +1023,9 @@ class DownloadService : Service() {
         sessions.values.forEach { it.pause(waitingForNetwork = true) }
         sessions.clear()
         sessionEngines.clear()
+        QueueRuntimeState.taskTelemetry.value = emptyMap()
         QueueRuntimeState.activeRunningCount.value = 0
+        runCatching { TorrentEngine.shutdown() }
         releaseWakeLock()
         scope.cancel()
         super.onDestroy()
@@ -878,6 +1036,7 @@ class DownloadService : Service() {
         const val ACTION_PAUSE_TASK = "com.mediaarchiver.PAUSE_TASK"
         const val ACTION_RESUME_TASK = "com.mediaarchiver.RESUME_TASK"
         const val ACTION_CANCEL_TASK = "com.mediaarchiver.CANCEL_TASK"
+        const val ACTION_REFRESH_LINK = "com.mediaarchiver.REFRESH_LINK"
         const val ACTION_PAUSE_ALL = "com.mediaarchiver.PAUSE_ALL"
         const val ACTION_RESUME_ALL = "com.mediaarchiver.RESUME_ALL"
         const val ACTION_CANCEL_ALL = "com.mediaarchiver.CANCEL_ALL"
@@ -906,6 +1065,13 @@ class DownloadService : Service() {
 
         fun cancelTask(ctx: Context, taskId: Long) {
             sendAction(ctx, ACTION_CANCEL_TASK, taskId)
+        }
+
+        fun refreshTaskLink(ctx: Context, taskId: Long) {
+            val intent = Intent(ctx, DownloadService::class.java)
+                .setAction(ACTION_REFRESH_LINK)
+                .putExtra(EXTRA_TASK_ID, taskId)
+            runCatching { ContextCompat.startForegroundService(ctx, intent) }
         }
 
         fun pauseAll(ctx: Context) {

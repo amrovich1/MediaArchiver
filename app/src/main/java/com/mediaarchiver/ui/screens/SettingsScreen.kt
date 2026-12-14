@@ -63,8 +63,18 @@ fun SettingsScreen(
     val colors = VeloDS.colors
     val reduceMotion = VeloDS.reduceMotion
 
+    val requestedSection by viewModel.requestedSection.collectAsStateWithLifecycle()
     var showVaultStatsSheet by remember { mutableStateOf(false) }
     var activeSectionName by rememberSaveable { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(requestedSection) {
+        val req = requestedSection
+        if (req != null) {
+            activeSectionName = req.name
+            viewModel.consumeRequestedSection()
+        }
+    }
+
     val activeSection = activeSectionName?.let { name ->
         SettingsSection.entries.firstOrNull { it.name == name }
     }
@@ -129,6 +139,8 @@ fun SettingsScreen(
 
     val appearanceTitle = str(R.string.settings_appearance_section)
     val downloadsTitle = str(R.string.settings_download_section)
+    val profilesTitle = str(R.string.settings_profiles_section)
+    val accountsTitle = str(R.string.settings_accounts_section)
     val engineTitle = str(R.string.settings_engine_section)
     val storageTitle = str(R.string.settings_storage_section)
     val networkTitle = str(R.string.settings_network_section)
@@ -147,6 +159,17 @@ fun SettingsScreen(
         str(R.string.settings_embed_artwork), str(R.string.settings_smart_quality),
         "quality", "audio", "video", "mkv", "webm", "flac", "bitrate", "artwork", "smart",
         "جودة", "تحميل", "غلاف", "ذكية"
+    )
+    val showProfiles = matches(
+        profilesTitle, str(R.string.profiles_category_title), str(R.string.profiles_network_tuning_title),
+        str(R.string.profiles_ua_title), str(R.string.profiles_torrent_title),
+        "profiles", "torrent", "user-agent", "timeout", "retries", "redirects", "subfolder",
+        "بروفايلات", "أنواع", "تورنت", "شبكة", "مهلة"
+    )
+    val showAccounts = matches(
+        accountsTitle, str(R.string.accounts_advisory_title), str(R.string.accounts_biometric_title),
+        "accounts", "login", "sign in", "instagram", "facebook", "reddit", "x", "twitter", "tiktok",
+        "حسابات", "تسجيل", "دخول", "بصمة"
     )
     val showEngine = matches(
         engineTitle, str(R.string.settings_concurrent), str(R.string.settings_concurrent_fragments),
@@ -178,8 +201,8 @@ fun SettingsScreen(
         "update", "version", "github", "abi", "تحديث", "إصدار", "حول"
     )
 
-    val hasAnyMatch = showAppearance || showDownloads || showEngine ||
-        showStorage || showNetwork || showPrivacy || showAbout
+    val hasAnyMatch = showAppearance || showDownloads || showProfiles || showAccounts ||
+        showEngine || showStorage || showNetwork || showPrivacy || showAbout
 
     val currentThemeLabel = when (prefs.themeMode) {
         ThemeMode.SOFT_DARK -> str(R.string.theme_soft_dark)
@@ -277,6 +300,16 @@ fun SettingsScreen(
                         )
                     }
 
+                    if (showProfiles) {
+                        SettingsCategoryCard(
+                            title = profilesTitle,
+                            subtitle = "Video • Audio • Docs • APK • Torrent • HTTP",
+                            icon = VeloIcons.Folder,
+                            sectionTag = "section_profiles",
+                            onClick = { activeSectionName = SettingsSection.PROFILES.name }
+                        )
+                    }
+
                     if (showEngine) {
                         val verText = uiState.engineVersionText.ifBlank {
                             prefs.engineVersion.ifBlank { str(R.string.settings_engine_unknown) }
@@ -317,6 +350,16 @@ fun SettingsScreen(
                         )
                     }
 
+                    if (showAccounts) {
+                        SettingsCategoryCard(
+                            title = accountsTitle,
+                            subtitle = str(R.string.settings_accounts_sub),
+                            icon = VeloIcons.Public,
+                            sectionTag = "section_accounts",
+                            onClick = { activeSectionName = SettingsSection.ACCOUNTS.name }
+                        )
+                    }
+
                     if (showPrivacy) {
                         val cookiesBadge = if (uiState.hasCookies) str(R.string.settings_cookies_loaded_short)
                         else str(R.string.settings_cookies_none_short)
@@ -347,13 +390,17 @@ fun SettingsScreen(
                 val sectionTitle = when (currentSection) {
                     SettingsSection.APPEARANCE -> appearanceTitle
                     SettingsSection.DOWNLOADS -> downloadsTitle
+                    SettingsSection.PROFILES -> profilesTitle
+                    SettingsSection.ACCOUNTS -> accountsTitle
                     SettingsSection.ENGINE -> engineTitle
                     SettingsSection.STORAGE -> storageTitle
                     SettingsSection.NETWORK -> networkTitle
                     SettingsSection.PRIVACY -> privacyTitle
                     SettingsSection.ABOUT -> aboutTitle
                 }
-                val canReset = currentSection != SettingsSection.STORAGE && currentSection != SettingsSection.ABOUT
+                val canReset = currentSection != SettingsSection.STORAGE &&
+                    currentSection != SettingsSection.ABOUT &&
+                    currentSection != SettingsSection.ACCOUNTS
 
                 Column(
                     modifier = Modifier
@@ -387,6 +434,14 @@ fun SettingsScreen(
                         SettingsSection.DOWNLOADS -> DownloadsSettingsSubPage(
                             prefs = prefs,
                             viewModel = viewModel
+                        )
+                        SettingsSection.PROFILES -> FileProfilesSubPage(
+                            prefs = prefs,
+                            viewModel = viewModel,
+                            onShowMessage = onShowMessage
+                        )
+                        SettingsSection.ACCOUNTS -> AccountsSettingsSubPage(
+                            onShowMessage = onShowMessage
                         )
                         SettingsSection.ENGINE -> EngineSettingsSubPage(
                             prefs = prefs,

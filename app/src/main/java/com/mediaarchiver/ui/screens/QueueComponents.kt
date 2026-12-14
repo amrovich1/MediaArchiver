@@ -42,6 +42,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.mediaarchiver.R
+import com.mediaarchiver.TaskTelemetry
 import com.mediaarchiver.data.db.DownloadTaskEntity
 import com.mediaarchiver.data.db.EngineKind
 import com.mediaarchiver.data.db.TaskStatus
@@ -56,6 +57,7 @@ import com.mediaarchiver.ui.designsystem.VeloDS
 import com.mediaarchiver.ui.designsystem.VeloIcons
 import com.mediaarchiver.ui.designsystem.VeloLinearProgress
 import com.mediaarchiver.ui.designsystem.VeloRadii
+import com.mediaarchiver.ui.designsystem.VeloSegmentProgressBar
 import com.mediaarchiver.ui.designsystem.VeloSpacing
 import com.mediaarchiver.ui.designsystem.rememberVeloHaptics
 import com.mediaarchiver.ui.theme.str
@@ -161,11 +163,13 @@ internal fun QueueControlStrip(
 @Composable
 internal fun QueueTaskBentoCard(
     task: DownloadTaskEntity,
+    telemetry: TaskTelemetry? = null,
     canReorder: Boolean,
     onTogglePauseResume: () -> Unit,
     onMoveTop: () -> Unit,
     onDragReorderStep: (Int) -> Unit,
     onOpenOptions: () -> Unit,
+    onRefreshLink: () -> Unit = {},
     onCancel: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -196,16 +200,19 @@ internal fun QueueTaskBentoCard(
     val badgeColor = when (task.status) {
         TaskStatus.DOWNLOADING -> colors.accent
         TaskStatus.PAUSED -> colors.warning
+        TaskStatus.FAILED -> colors.danger
         else -> colors.textSecondary
     }
     val badgeBg = when (task.status) {
         TaskStatus.DOWNLOADING -> colors.accentSoft
         TaskStatus.PAUSED -> colors.surfaceHigh
+        TaskStatus.FAILED -> colors.dangerSoft
         else -> colors.surfaceHigh
     }
     val statusText = when (task.status) {
         TaskStatus.DOWNLOADING -> str(R.string.phase_downloading)
         TaskStatus.PAUSED -> str(R.string.phase_paused)
+        TaskStatus.FAILED -> str(R.string.phase_failed)
         else -> str(R.string.phase_queued)
     }
 
@@ -414,7 +421,8 @@ internal fun QueueTaskBentoCard(
                     task.progress >= 0.99f &&
                     (task.statusMessage.contains("المعالجة") ||
                         task.statusMessage.contains("دمج") ||
-                        task.statusMessage.contains("الحفظ"))
+                        task.statusMessage.contains("الحفظ") ||
+                        task.statusMessage.contains("التحقق"))
                 val progressValue = when {
                     task.status == TaskStatus.PAUSED -> task.progress.coerceIn(0f, 1f)
                     isProcessingPhase -> null
@@ -422,22 +430,47 @@ internal fun QueueTaskBentoCard(
                     task.status == TaskStatus.QUEUED -> task.progress.takeIf { it > 0.005f }
                     else -> null
                 }
+                val segs = telemetry?.segmentFractions.orEmpty()
                 if (task.status == TaskStatus.DOWNLOADING || task.status == TaskStatus.PAUSED || task.downloadedBytes > 0L) {
-                    VeloLinearProgress(
-                        progress = progressValue,
+                    VeloSegmentProgressBar(
+                        segmentFractions = segs,
+                        fallbackProgress = progressValue,
                         height = 6.dp,
                         color = if (task.status == TaskStatus.PAUSED) colors.warning else colors.accent
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                 }
                 if (task.statusMessage.isNotBlank()) {
-                    Text(
-                        text = task.statusMessage,
-                        style = VeloDS.type.caption.copy(fontWeight = FontWeight.Medium),
-                        color = if (task.status == TaskStatus.PAUSED) colors.warning else colors.accent,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = task.statusMessage,
+                            style = VeloDS.type.caption.copy(fontWeight = FontWeight.Medium),
+                            color = if (task.status == TaskStatus.PAUSED) colors.warning else colors.accent,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        val conns = telemetry?.activeConnections ?: 0
+                        if (conns > 1) {
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(VeloRadii.pill))
+                                    .background(colors.accentSoft)
+                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                            ) {
+                                Text(
+                                    text = str(R.string.queue_connections_fmt, conns),
+                                    style = VeloDS.type.monoTabular.copy(fontWeight = FontWeight.Bold),
+                                    color = colors.accent
+                                )
+                            }
+                        }
+                    }
                     Spacer(modifier = Modifier.height(2.dp))
                 }
                 if (task.totalBytes > 0L || task.downloadedBytes > 0L || task.speedText.isNotBlank()) {
@@ -512,6 +545,17 @@ internal fun QueueTaskBentoCard(
                             modifier = Modifier.size(18.dp)
                         )
                     }
+                    Spacer(modifier = Modifier.width(6.dp))
+                }
+
+                if (task.status == TaskStatus.FAILED) {
+                    VeloButton(
+                        text = str(R.string.action_refresh_link),
+                        leadingIcon = VeloIcons.Refresh,
+                        variant = VeloButtonVariant.Secondary,
+                        onClick = onRefreshLink,
+                        modifier = Modifier.testTag("refresh_link_${task.id}")
+                    )
                     Spacer(modifier = Modifier.width(6.dp))
                 }
 

@@ -35,4 +35,7 @@ class ManageQueueUseCase(
     suspend fun updateSchedule(taskId: Long, scheduledAtMs: Long, requireCharging: Boolean) {
         repository.updateTaskSchedule(taskId, scheduledAtMs, requireCharging)
     }
+
+    suspend fun refreshExpiredLink(taskId: Long): Boolean =
+        repository.refreshExpiredTaskLink(taskId)
 }

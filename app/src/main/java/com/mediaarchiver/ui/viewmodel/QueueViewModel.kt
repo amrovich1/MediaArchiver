@@ -27,6 +27,7 @@ class QueueViewModel(application: Application) : AndroidViewModel(application) {
     val waitingForWifi: StateFlow<Boolean> = QueueRuntimeState.waitingForWifi
     val waitingForCharging: StateFlow<Boolean> = QueueRuntimeState.waitingForCharging
     val waitingForInternet: StateFlow<Boolean> = QueueRuntimeState.waitingForInternet
+    val taskTelemetry: StateFlow<Map<Long, com.mediaarchiver.TaskTelemetry>> = QueueRuntimeState.taskTelemetry
 
     private val _taskPendingCancel = MutableStateFlow<DownloadTaskEntity?>(null)
     val taskPendingCancel: StateFlow<DownloadTaskEntity?> = _taskPendingCancel.asStateFlow()
@@ -116,5 +117,9 @@ class QueueViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             queueUseCase.updateSchedule(taskId, scheduledAtMs, requireCharging)
         }
+    }
+
+    fun refreshExpiredLink(taskId: Long) {
+        com.mediaarchiver.DownloadService.refreshTaskLink(getApplication(), taskId)
     }
 }

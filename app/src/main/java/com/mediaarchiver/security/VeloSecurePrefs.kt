@@ -5,16 +5,46 @@ import android.content.SharedPreferences
 import android.net.Uri
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
+import okhttp3.OkHttpClient
+import okhttp3.Request
 import java.io.File
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.Base64
 import java.util.Locale
+import java.util.concurrent.TimeUnit
+
+enum class AccountStatus {
+    SIGNED_IN,
+    EXPIRED,
+    SIGNED_OUT
+}
 
 data class SiteCookieEntry(
     val domain: String,
     val lineCount: Int,
-    val updatedAtMs: Long
+    val updatedAtMs: Long,
+    val status: AccountStatus = AccountStatus.SIGNED_IN
+)
+
+data class PlatformAccountPreset(
+    val domain: String,
+    val displayName: String,
+    val loginUrl: String,
+    val verifyUrl: String,
+    val supportsEmbeddedLogin: Boolean = true
+)
+
+data class PlatformAccountItem(
+    val domain: String,
+    val displayName: String,
+    val loginUrl: String,
+    val verifyUrl: String,
+    val status: AccountStatus,
+    val cookieCount: Int,
+    val updatedAtMs: Long,
+    val isCustom: Boolean = false,
+    val supportsEmbeddedLogin: Boolean = true
 )
 
 object VeloSecurePrefs {
@@ -27,9 +57,32 @@ object VeloSecurePrefs {
     private const val KEY_PIN_SALT = "pin_salt"
     private const val KEY_APP_LOCK = "app_lock_enabled"
     private const val KEY_BIOMETRIC_LOCK = "biometric_lock_enabled"
+    private const val KEY_ACCOUNTS_BIOMETRIC_LOCK = "accounts_biometric_lock"
     private const val KEY_SITE_DOMAINS = "site_cookie_domains"
     private const val SITE_COOKIE_PREFIX = "site_cookie_body_"
     private const val SITE_COOKIE_TIME_PREFIX = "site_cookie_time_"
+    private const val SITE_COOKIE_STATUS_PREFIX = "site_cookie_status_"
+
+    val PLATFORM_ACCOUNT_PRESETS: List<PlatformAccountPreset> = listOf(
+        PlatformAccountPreset("x.com", "Twitter / X", "https://x.com/i/flow/login", "https://x.com/home"),
+        PlatformAccountPreset("instagram.com", "Instagram", "https://www.instagram.com/accounts/login/", "https://www.instagram.com/"),
+        PlatformAccountPreset("facebook.com", "Facebook", "https://m.facebook.com/login/", "https://m.facebook.com/"),
+        PlatformAccountPreset("tiktok.com", "TikTok", "https://www.tiktok.com/login", "https://www.tiktok.com/"),
+        PlatformAccountPreset("reddit.com", "Reddit", "https://www.reddit.com/login/", "https://www.reddit.com/"),
+        PlatformAccountPreset("pinterest.com", "Pinterest", "https://www.pinterest.com/login/", "https://www.pinterest.com/"),
+        PlatformAccountPreset("vimeo.com", "Vimeo", "https://vimeo.com/log_in", "https://vimeo.com/"),
+        PlatformAccountPreset("twitch.tv", "Twitch", "https://www.twitch.tv/login", "https://www.twitch.tv/"),
+        PlatformAccountPreset("bilibili.com", "Bilibili", "https://passport.bilibili.com/login", "https://www.bilibili.com/"),
+        PlatformAccountPreset("soundcloud.com", "SoundCloud", "https://soundcloud.com/signin", "https://soundcloud.com/"),
+        PlatformAccountPreset("t.me", "Telegram", "https://web.telegram.org/", "https://t.me/"),
+        PlatformAccountPreset(
+            domain = "youtube.com",
+            displayName = "YouTube",
+            loginUrl = "https://accounts.google.com/",
+            verifyUrl = "https://www.youtube.com/",
+            supportsEmbeddedLogin = false
+        )
+    )
 
     val SUPPORTED_COOKIE_DOMAINS = listOf(
         "youtube.com",
@@ -103,7 +156,7 @@ object VeloSecurePrefs {
         getPrefs(ctx).edit().putString(KEY_VISITOR_DATA, value.trim()).apply()
     }
 
-    // ---------- App Lock (PIN + Biometric) ----------
+    // ---------- App Lock & Accounts Biometric Lock ----------
 
     fun isAppLockEnabled(ctx: Context): Boolean =
         getPrefs(ctx).getBoolean(KEY_APP_LOCK, false) && hasPin(ctx)
@@ -117,6 +170,13 @@ object VeloSecurePrefs {
 
     fun setBiometricEnabled(ctx: Context, enabled: Boolean) {
         getPrefs(ctx).edit().putBoolean(KEY_BIOMETRIC_LOCK, enabled).apply()
+    }
+
+    fun isAccountsBiometricLockEnabled(ctx: Context): Boolean =
+        getPrefs(ctx).getBoolean(KEY_ACCOUNTS_BIOMETRIC_LOCK, false)
+
+    fun setAccountsBiometricLockEnabled(ctx: Context, enabled: Boolean) {
+        getPrefs(ctx).edit().putBoolean(KEY_ACCOUNTS_BIOMETRIC_LOCK, enabled).apply()
     }
 
     fun hasPin(ctx: Context): Boolean =
@@ -157,7 +217,7 @@ object VeloSecurePrefs {
         return Base64.getEncoder().encodeToString(digest)
     }
 
-    // ---------- Per-Site Cookies Manager ----------
+    // ---------- Per-Site Accounts & Cookies Manager ----------
 
     fun normalizeDomain(rawDomain: String): String {
         val trimmed = rawDomain.trim().lowercase(Locale.US)
@@ -169,6 +229,7 @@ object VeloSecurePrefs {
         return extracted
             .removePrefix("www.")
             .removePrefix("m.")
+            .removePrefix("mobile.")
             .replace(Regex("[^a-z0-9.-]"), "")
     }
 
@@ -183,9 +244,108 @@ object VeloSecurePrefs {
             .putStringSet(KEY_SITE_DOMAINS, existingDomains)
             .putString("$SITE_COOKIE_PREFIX$domain", cleanContent)
             .putLong("$SITE_COOKIE_TIME_PREFIX$domain", System.currentTimeMillis())
+            .putString("$SITE_COOKIE_STATUS_PREFIX$domain", AccountStatus.SIGNED_IN.name)
             .apply()
         writeSiteCookieFile(ctx, domain, cleanContent)
         return true
+    }
+
+    /**
+     * Converts an HTTP `Cookie` header captured from WebView CookieManager into
+     * Netscape cookies.txt format and persists it encrypted without logging cookie values.
+     */
+    fun saveWebViewCookiesAsNetscape(ctx: Context, rawDomain: String, rawCookieHeader: String): Int {
+        val domain = normalizeDomain(rawDomain)
+        if (domain.isBlank() || rawCookieHeader.isBlank()) return 0
+        val expiry = (System.currentTimeMillis() / 1000L) + 180L * 24L * 3600L
+        val lines = ArrayList<String>()
+        lines.add("# Netscape HTTP Cookie File")
+        lines.add("# Velo Encrypted Account Cookies")
+        var count = 0
+        rawCookieHeader.split(';').forEach { pair ->
+            val trimmed = pair.trim()
+            val eqIdx = trimmed.indexOf('=')
+            if (eqIdx > 0) {
+                val name = trimmed.substring(0, eqIdx).trim()
+                val value = trimmed.substring(eqIdx + 1).trim()
+                if (name.isNotBlank() && value.isNotBlank()) {
+                    lines.add(".$domain\tTRUE\t/\tTRUE\t$expiry\t$name\t$value")
+                    count++
+                }
+            }
+        }
+        if (count == 0) return 0
+        val ok = setSiteCookies(ctx, domain, lines.joinToString("\n"))
+        return if (ok) count else 0
+    }
+
+    fun setAccountStatus(ctx: Context, rawDomain: String, status: AccountStatus) {
+        val domain = normalizeDomain(rawDomain)
+        if (domain.isBlank()) return
+        getPrefs(ctx).edit().putString("$SITE_COOKIE_STATUS_PREFIX$domain", status.name).apply()
+    }
+
+    /**
+     * Lightweight on-demand validation using stored cookies for a given account domain.
+     * Updates status to SIGNED_IN or EXPIRED without throwing or logging secrets.
+     */
+    fun verifyAccountSession(ctx: Context, rawDomain: String): AccountStatus {
+        val domain = normalizeDomain(rawDomain)
+        val prefs = getPrefs(ctx)
+        val body = prefs.getString("$SITE_COOKIE_PREFIX$domain", null)
+        if (body.isNullOrBlank()) {
+            return AccountStatus.SIGNED_OUT
+        }
+        val preset = PLATFORM_ACCOUNT_PRESETS.firstOrNull { it.domain == domain }
+        val verifyUrl = preset?.verifyUrl ?: "https://$domain/"
+        val cookieHeader = buildHeaderFromNetscape(body)
+        if (cookieHeader.isBlank()) {
+            setAccountStatus(ctx, domain, AccountStatus.EXPIRED)
+            return AccountStatus.EXPIRED
+        }
+
+        val resultStatus = runCatching {
+            val client = OkHttpClient.Builder()
+                .followRedirects(false)
+                .connectTimeout(7, TimeUnit.SECONDS)
+                .readTimeout(7, TimeUnit.SECONDS)
+                .build()
+            val req = Request.Builder()
+                .url(verifyUrl)
+                .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
+                .header("Cookie", cookieHeader)
+                .get()
+                .build()
+            client.newCall(req).execute().use { resp ->
+                val location = resp.header("Location").orEmpty().lowercase(Locale.US)
+                val redirectedToLogin = resp.code in 300..399 &&
+                    (location.contains("login") || location.contains("signin") || location.contains("accounts.google"))
+                when {
+                    resp.code == 401 || resp.code == 403 || redirectedToLogin -> AccountStatus.EXPIRED
+                    resp.code in 200..399 -> AccountStatus.SIGNED_IN
+                    else -> AccountStatus.EXPIRED
+                }
+            }
+        }.getOrDefault(AccountStatus.EXPIRED)
+
+        setAccountStatus(ctx, domain, resultStatus)
+        return resultStatus
+    }
+
+    private fun buildHeaderFromNetscape(netscapeBody: String): String {
+        val pairs = ArrayList<String>()
+        netscapeBody.lines().forEach { raw ->
+            val line = raw.trim()
+            if (line.isEmpty()) return@forEach
+            val clean = if (line.startsWith("#HttpOnly_")) line.removePrefix("#HttpOnly_")
+            else if (line.startsWith("#")) return@forEach
+            else line
+            val parts = clean.split('\t')
+            if (parts.size >= 7 && parts[5].isNotBlank()) {
+                pairs.add("${parts[5].trim()}=${parts[6].trim()}")
+            }
+        }
+        return pairs.joinToString("; ")
     }
 
     fun removeSiteCookies(ctx: Context, rawDomain: String) {
@@ -198,6 +358,7 @@ object VeloSecurePrefs {
             .putStringSet(KEY_SITE_DOMAINS, existingDomains)
             .remove("$SITE_COOKIE_PREFIX$domain")
             .remove("$SITE_COOKIE_TIME_PREFIX$domain")
+            .remove("$SITE_COOKIE_STATUS_PREFIX$domain")
             .apply()
         siteCookieFile(ctx, domain).delete()
     }
@@ -209,6 +370,7 @@ object VeloSecurePrefs {
         for (domain in existing) {
             editor.remove("$SITE_COOKIE_PREFIX$domain")
             editor.remove("$SITE_COOKIE_TIME_PREFIX$domain")
+            editor.remove("$SITE_COOKIE_STATUS_PREFIX$domain")
             siteCookieFile(ctx, domain).delete()
         }
         editor.apply()
@@ -221,8 +383,54 @@ object VeloSecurePrefs {
             val body = prefs.getString("$SITE_COOKIE_PREFIX$domain", null) ?: return@mapNotNull null
             val lines = body.lines().count { it.isNotBlank() && !it.startsWith("#") }
             val updated = prefs.getLong("$SITE_COOKIE_TIME_PREFIX$domain", 0L)
-            SiteCookieEntry(domain = domain, lineCount = lines.coerceAtLeast(1), updatedAtMs = updated)
+            val status = runCatching {
+                AccountStatus.valueOf(prefs.getString("$SITE_COOKIE_STATUS_PREFIX$domain", AccountStatus.SIGNED_IN.name)!!)
+            }.getOrDefault(AccountStatus.SIGNED_IN)
+            SiteCookieEntry(
+                domain = domain,
+                lineCount = lines.coerceAtLeast(1),
+                updatedAtMs = updated,
+                status = status
+            )
         }.sortedBy { it.domain }
+    }
+
+    fun listPlatformAccounts(ctx: Context): List<PlatformAccountItem> {
+        val savedMap = listSiteCookies(ctx).associateBy { it.domain }
+        val items = ArrayList<PlatformAccountItem>()
+        for (preset in PLATFORM_ACCOUNT_PRESETS) {
+            val saved = savedMap[preset.domain]
+            items.add(
+                PlatformAccountItem(
+                    domain = preset.domain,
+                    displayName = preset.displayName,
+                    loginUrl = preset.loginUrl,
+                    verifyUrl = preset.verifyUrl,
+                    status = saved?.status ?: AccountStatus.SIGNED_OUT,
+                    cookieCount = saved?.lineCount ?: 0,
+                    updatedAtMs = saved?.updatedAtMs ?: 0L,
+                    isCustom = false,
+                    supportsEmbeddedLogin = preset.supportsEmbeddedLogin
+                )
+            )
+        }
+        val presetDomains = PLATFORM_ACCOUNT_PRESETS.map { it.domain }.toSet()
+        savedMap.values.filter { it.domain !in presetDomains }.forEach { entry ->
+            items.add(
+                PlatformAccountItem(
+                    domain = entry.domain,
+                    displayName = entry.domain,
+                    loginUrl = "https://${entry.domain}/",
+                    verifyUrl = "https://${entry.domain}/",
+                    status = entry.status,
+                    cookieCount = entry.lineCount,
+                    updatedAtMs = entry.updatedAtMs,
+                    isCustom = true,
+                    supportsEmbeddedLogin = true
+                )
+            )
+        }
+        return items
     }
 
     fun resolveCookiesFileForUrl(ctx: Context, url: String, globalFallback: File): File? {

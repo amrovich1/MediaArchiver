@@ -139,6 +139,34 @@ class MainActivity : FragmentActivity() {
         }
 
         when (i.action) {
+            Intent.ACTION_VIEW -> {
+                val dataUri = i.data
+                val dataStr = dataUri?.toString().orEmpty()
+                when {
+                    dataStr.startsWith("magnet:", ignoreCase = true) -> {
+                        sharedUrl.value = dataStr
+                    }
+                    dataStr.startsWith("http://", ignoreCase = true) ||
+                        dataStr.startsWith("https://", ignoreCase = true) ||
+                        dataStr.startsWith("ftp://", ignoreCase = true) -> {
+                        sharedUrl.value = cleanUrl(dataStr) ?: dataStr
+                    }
+                    dataUri != null && (
+                        dataStr.endsWith(".torrent", ignoreCase = true) ||
+                            i.type.equals("application/x-bittorrent", ignoreCase = true) ||
+                            contentResolver.getType(dataUri).equals("application/x-bittorrent", ignoreCase = true)
+                        ) -> {
+                        sharedUrl.value = dataStr
+                    }
+                    else -> {
+                        val candidate = cleanUrl(dataStr)
+                        if (candidate != null) {
+                            sharedUrl.value = candidate
+                        }
+                    }
+                }
+            }
+
             Intent.ACTION_SEND -> {
                 val imageUris = if (i.type?.startsWith("image/", ignoreCase = true) == true) {
                     extractSharedImageUris(i)
