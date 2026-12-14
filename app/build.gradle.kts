@@ -28,7 +28,7 @@ android {
 
     splits {
         abi {
-            isEnable = false
+            isEnable = gradle.startParameter.taskNames.any { it.contains("Release", ignoreCase = true) }
             reset()
             include("arm64-v8a", "armeabi-v7a", "x86_64")
             isUniversalApk = false
