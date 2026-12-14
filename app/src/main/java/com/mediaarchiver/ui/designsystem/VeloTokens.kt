@@ -119,19 +119,29 @@ val VeloWarmLightTokens = VeloColorTokens(
     shadowColor = Color(0x12181B20)
 )
 
-val VeloCairoFamily = FontFamily(
-    Font(R.font.cairo, FontWeight.Normal),
-    Font(R.font.cairo, FontWeight.Medium),
-    Font(R.font.cairo, FontWeight.SemiBold),
-    Font(R.font.cairo, FontWeight.Bold)
+val VeloArabicFamily = FontFamily(
+    Font(R.font.ibm_plex_sans_arabic, FontWeight.Normal),
+    Font(R.font.ibm_plex_sans_arabic, FontWeight.Medium),
+    Font(R.font.ibm_plex_sans_arabic, FontWeight.SemiBold),
+    Font(R.font.ibm_plex_sans_arabic, FontWeight.Bold)
 )
 
-val VeloJakartaFamily = FontFamily(
-    Font(R.font.plus_jakarta_sans, FontWeight.Normal),
-    Font(R.font.plus_jakarta_sans, FontWeight.Medium),
-    Font(R.font.plus_jakarta_sans, FontWeight.SemiBold),
-    Font(R.font.plus_jakarta_sans, FontWeight.Bold)
+val VeloEnglishFamily = FontFamily(
+    Font(R.font.outfit, FontWeight.Normal),
+    Font(R.font.outfit, FontWeight.Medium),
+    Font(R.font.outfit, FontWeight.SemiBold),
+    Font(R.font.outfit, FontWeight.Bold)
 )
+
+val VeloMonoFamily = FontFamily(
+    Font(R.font.jetbrains_mono, FontWeight.Normal),
+    Font(R.font.jetbrains_mono, FontWeight.Medium),
+    Font(R.font.jetbrains_mono, FontWeight.SemiBold),
+    Font(R.font.jetbrains_mono, FontWeight.Bold)
+)
+
+val VeloCairoFamily = VeloArabicFamily
+val VeloJakartaFamily = VeloEnglishFamily
 
 /**
  * Strict 6-level Velo Typography Scale.
@@ -147,21 +157,22 @@ data class VeloTypeScale(
 )
 
 fun buildVeloTypeScale(isArabic: Boolean): VeloTypeScale {
-    val primaryFamily = if (isArabic) VeloCairoFamily else VeloJakartaFamily
+    val primaryFamily = if (isArabic) VeloArabicFamily else VeloEnglishFamily
+    val letterSp = if (isArabic) 0.sp else (-0.15).sp
     return VeloTypeScale(
         display = TextStyle(
             fontFamily = primaryFamily,
             fontWeight = FontWeight.Bold,
             fontSize = 26.sp,
-            lineHeight = 34.sp,
-            letterSpacing = 0.sp
+            lineHeight = 35.sp,
+            letterSpacing = letterSp
         ),
         headline = TextStyle(
             fontFamily = primaryFamily,
             fontWeight = FontWeight.Bold,
             fontSize = 20.sp,
             lineHeight = 28.sp,
-            letterSpacing = 0.sp
+            letterSpacing = letterSp
         ),
         title = TextStyle(
             fontFamily = primaryFamily,
@@ -173,19 +184,19 @@ fun buildVeloTypeScale(isArabic: Boolean): VeloTypeScale {
         body = TextStyle(
             fontFamily = primaryFamily,
             fontWeight = FontWeight.Normal,
-            fontSize = 14.sp,
-            lineHeight = 21.sp,
+            fontSize = 14.5.sp,
+            lineHeight = 22.sp,
             letterSpacing = 0.sp
         ),
         caption = TextStyle(
             fontFamily = primaryFamily,
             fontWeight = FontWeight.Medium,
             fontSize = 12.sp,
-            lineHeight = 17.sp,
+            lineHeight = 18.sp,
             letterSpacing = 0.sp
         ),
         monoTabular = TextStyle(
-            fontFamily = VeloJakartaFamily,
+            fontFamily = VeloMonoFamily,
             fontWeight = FontWeight.Medium,
             fontSize = 12.sp,
             lineHeight = 17.sp,

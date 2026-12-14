@@ -411,4 +411,24 @@
     <string name="shortcut_library_short">المكتبة</string>
     <string name="shortcut_library_long">تصفح السجل والمكتبة المؤرشفة</string>
     <string name="widget_description">وصول سريع لالتقاط وتتبع التحميلات في Velo</string>
+
+    <!-- New UI & Engine Settings -->
+    <string name="settings_concurrent_fragments">الأجزاء المتزامنة لكل تحميل</string>
+    <string name="settings_concurrent_fragments_sub">عدد الاتصالات المتوازية لكل ملف (1 إلى 8). الافتراضي 4 لأفضل سرعة.</string>
+    <string name="settings_chunk_size_label">حجم مقطع HTTP</string>
+    <string name="settings_chunk_size_value">10 ميجابايت</string>
+    <string name="settings_naming_section">التسمية والتنظيم</string>
+    <string name="settings_subpage_tap_hint">اضغط لفتح الصفحة</string>
+
+    <string name="capture_section_clip_chapters">القص والفصول</string>
+    <string name="capture_section_format_subs">الصيغة والترجمة والتحويل</string>
+    <string name="capture_section_schedule_speed">الجدولة وحد السرعة</string>
+    <string name="capture_section_template">قالب اسم الملف</string>
+
+    <string name="library_quick_filters">الفلاتر السريعة والتجميع</string>
+    <string name="library_grouping_title">تجميع العناصر</string>
+    <string name="library_smart_searches">عمليات البحث المحفوظة</string>
+    <string name="library_active_filters_fmt">%d فلتر نشط</string>
+    <string name="detail_metadata_title">بيانات الوسائط</string>
+    <string name="detail_source_link">الرابط المصدر</string>
 </resources>

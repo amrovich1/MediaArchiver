@@ -407,14 +407,16 @@ internal fun QueueTaskBentoCard(
 
             if (task.status == TaskStatus.DOWNLOADING || task.status == TaskStatus.PAUSED) {
                 Spacer(modifier = Modifier.height(8.dp))
-                val progressValue = if (task.progress > 0f || task.status == TaskStatus.PAUSED) {
+                val progressValue = if (task.status == TaskStatus.PAUSED) {
+                    task.progress.coerceIn(0f, 1f)
+                } else if (task.progress > 0.005f) {
                     task.progress.coerceIn(0f, 1f)
                 } else {
                     null
                 }
                 VeloLinearProgress(
                     progress = progressValue,
-                    height = 3.dp,
+                    height = 6.dp,
                     color = if (task.status == TaskStatus.PAUSED) colors.warning else colors.accent
                 )
                 Spacer(modifier = Modifier.height(6.dp))
@@ -426,7 +428,7 @@ internal fun QueueTaskBentoCard(
                     val bytesInfo = if (task.totalBytes > 0) {
                         "${formatBytes(task.downloadedBytes)} / ${formatBytes(task.totalBytes)}"
                     } else {
-                        task.statusMessage
+                        task.statusMessage.ifBlank { str(R.string.notif_preparing) }
                     }
                     Text(
                         text = bytesInfo,

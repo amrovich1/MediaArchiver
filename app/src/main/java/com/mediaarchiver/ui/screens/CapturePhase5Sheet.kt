@@ -46,6 +46,7 @@ import com.mediaarchiver.ui.designsystem.VeloButton
 import com.mediaarchiver.ui.designsystem.VeloButtonVariant
 import com.mediaarchiver.ui.designsystem.VeloCardTone
 import com.mediaarchiver.ui.designsystem.VeloChip
+import com.mediaarchiver.ui.designsystem.VeloCollapsibleCard
 import com.mediaarchiver.ui.designsystem.VeloDS
 import com.mediaarchiver.ui.designsystem.VeloDialog
 import com.mediaarchiver.ui.designsystem.VeloIcons
@@ -75,10 +76,10 @@ internal fun SmartQualityBanner(
 
     VeloBentoCard(
         tone = VeloCardTone.Elevated,
+        neonColor = colors.accent,
         contentPadding = PaddingValues(horizontal = VeloSpacing.sm, vertical = VeloSpacing.xs),
         modifier = Modifier
             .fillMaxWidth()
-            .border(0.75.dp, colors.accent.copy(alpha = 0.4f), RoundedCornerShape(VeloRadii.lg))
             .testTag("smart_quality_banner")
     ) {
         Row(
@@ -150,8 +151,8 @@ internal fun CaptureAdvancedPhase5Sections(
     videoContainer: VideoContainer,
     audioBitrateKbps: Int,
     embedArtwork: Boolean,
-    clipEnabled: Boolean,
-    extraClips: List<Pair<Int, Int>>,
+    selectedSubtitleLang: String?,
+    onSelectSubtitle: (String?) -> Unit,
     taskFilenameTemplate: String,
     taskSpeedLimitKbps: Int,
     scheduledDelayMinutes: Int,
@@ -159,261 +160,238 @@ internal fun CaptureAdvancedPhase5Sections(
     onSetVideoContainer: (VideoContainer) -> Unit,
     onSetAudioBitrate: (Int) -> Unit,
     onSetEmbedArtwork: (Boolean) -> Unit,
-    onAddExtraClip: () -> Unit,
-    onRemoveExtraClip: (Int) -> Unit,
-    onSelectChapter: (ChapterOption) -> Unit,
     onFilenameTemplateChange: (String) -> Unit,
     onSetSpeedLimit: (Int) -> Unit,
     onSetScheduledDelay: (Int) -> Unit,
     onSetRequireCharging: (Boolean) -> Unit
 ) {
     val colors = VeloDS.colors
-    val durationSec = info?.durationSec ?: 0
-    val isPlaylist = info?.isPlaylist == true
 
-    // Chapters & Multi-clip helper when single media
-    if (!isPlaylist && info != null && info.chapters.isNotEmpty()) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Icon(
-                imageVector = VeloIcons.Playlist,
-                contentDescription = null,
-                tint = colors.accent,
-                modifier = Modifier.size(18.dp)
-            )
+    val formatSummary = listOfNotNull(
+        if (!audioOnly) videoContainer.label else if (audioFormat != AudioFormat.FLAC) "${audioBitrateKbps} kbps" else audioFormat.label,
+        if (embedArtwork) str(R.string.settings_embed_artwork) else null,
+        selectedSubtitleLang?.uppercase()
+    ).joinToString(" • ")
+
+    // 2. Format, Subtitles & Conversion (Collapsed by default)
+    VeloCollapsibleCard(
+        title = str(R.string.capture_section_format_subs),
+        subtitle = formatSummary,
+        leadingIcon = VeloIcons.Convert,
+        defaultExpanded = false,
+        headerTag = "capture_format_section"
+    ) {
+        if (!audioOnly) {
             Text(
-                text = str(R.string.capture_chapters_title, info.chapters.size),
-                style = VeloDS.type.title,
-                color = colors.textPrimary
+                text = str(R.string.settings_video_container),
+                style = VeloDS.type.caption.copy(fontWeight = FontWeight.SemiBold),
+                color = colors.textSecondary
+            )
+            VeloSegmentedControl(
+                items = VideoContainer.entries.map {
+                    VeloSegmentItem(it, it.label, "container_${it.ext}")
+                },
+                selected = videoContainer,
+                onSelect = onSetVideoContainer
+            )
+        } else if (audioFormat != AudioFormat.FLAC) {
+            Text(
+                text = str(R.string.settings_audio_bitrate),
+                style = VeloDS.type.caption.copy(fontWeight = FontWeight.SemiBold),
+                color = colors.textSecondary
+            )
+            VeloSegmentedControl(
+                items = listOf(
+                    VeloSegmentItem(128, "128k", "bitrate_128"),
+                    VeloSegmentItem(192, "192k", "bitrate_192"),
+                    VeloSegmentItem(320, "320k", "bitrate_320")
+                ),
+                selected = audioBitrateKbps,
+                onSelect = onSetAudioBitrate
             )
         }
+
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs)
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            info.chapters.take(15).forEach { chapter ->
-                VeloChip(
-                    label = "${chapter.title.take(24)} (${formatTime(chapter.startSec)})",
-                    selected = false,
-                    onClick = { onSelectChapter(chapter) }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = str(R.string.settings_embed_artwork),
+                    style = VeloDS.type.body.copy(fontWeight = FontWeight.Medium),
+                    color = colors.textPrimary
+                )
+                Text(
+                    text = str(R.string.settings_embed_artwork_sub),
+                    style = VeloDS.type.caption,
+                    color = colors.textSecondary
                 )
             }
+            VeloToggle(
+                checked = embedArtwork,
+                onCheckedChange = onSetEmbedArtwork,
+                contentDesc = str(R.string.settings_embed_artwork),
+                modifier = Modifier.testTag("capture_embed_artwork_toggle")
+            )
         }
-    }
 
-    if (!isPlaylist && clipEnabled && durationSec > 0) {
-        VeloButton(
-            text = str(R.string.clip_add_extra_segment),
-            leadingIcon = VeloIcons.Add,
-            variant = VeloButtonVariant.Secondary,
-            fillWidth = true,
-            onClick = onAddExtraClip,
-            modifier = Modifier.testTag("add_extra_clip_button")
-        )
-        if (extraClips.isNotEmpty()) {
+        if (!audioOnly && info != null && info.subtitles.isNotEmpty()) {
+            Text(
+                text = str(R.string.subtitles_title),
+                style = VeloDS.type.caption.copy(fontWeight = FontWeight.SemiBold),
+                color = colors.textSecondary
+            )
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs),
                 verticalArrangement = Arrangement.spacedBy(VeloSpacing.xs)
             ) {
-                extraClips.forEachIndexed { idx, (s, e) ->
+                VeloChip(
+                    label = str(R.string.subtitles_none),
+                    selected = selectedSubtitleLang == null,
+                    onClick = { onSelectSubtitle(null) }
+                )
+                info.subtitles.forEach { sub ->
                     VeloChip(
-                        label = "${formatTime(s)}-${formatTime(e)} ✕",
-                        selected = true,
-                        numeric = true,
-                        onClick = { onRemoveExtraClip(idx) }
+                        label = sub.label,
+                        selected = selectedSubtitleLang == sub.langCode,
+                        onClick = { onSelectSubtitle(sub.langCode) }
                     )
                 }
             }
         }
     }
 
-    // Format Conversion & Cover Embedding
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        Icon(
-            imageVector = VeloIcons.Convert,
-            contentDescription = null,
-            tint = colors.accent,
-            modifier = Modifier.size(18.dp)
-        )
-        Text(
-            text = str(R.string.capture_conversion_title),
-            style = VeloDS.type.title,
-            color = colors.textPrimary
-        )
-    }
+    val scheduleSummary = listOfNotNull(
+        if (scheduledDelayMinutes > 0) "+${scheduledDelayMinutes}m" else str(R.string.schedule_now),
+        if (requireCharging) str(R.string.schedule_charging_badge) else null,
+        if (taskSpeedLimitKbps > 0) "${taskSpeedLimitKbps} KB/s" else str(R.string.speed_limit_unlimited)
+    ).joinToString(" • ")
 
-    if (!audioOnly) {
-        VeloSegmentedControl(
-            items = VideoContainer.entries.map {
-                VeloSegmentItem(it, it.label, "container_${it.ext}")
-            },
-            selected = videoContainer,
-            onSelect = onSetVideoContainer
-        )
-    } else if (audioFormat != AudioFormat.FLAC) {
-        VeloSegmentedControl(
-            items = listOf(
-                VeloSegmentItem(128, "128k", "bitrate_128"),
-                VeloSegmentItem(192, "192k", "bitrate_192"),
-                VeloSegmentItem(320, "320k", "bitrate_320")
-            ),
-            selected = audioBitrateKbps,
-            onSelect = onSetAudioBitrate
-        )
-    }
-
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
+    // 3. Schedule & Speed Limit (Collapsed by default)
+    VeloCollapsibleCard(
+        title = str(R.string.capture_section_schedule_speed),
+        subtitle = scheduleSummary,
+        leadingIcon = VeloIcons.Schedule,
+        defaultExpanded = false,
+        headerTag = "capture_schedule_section"
     ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = str(R.string.settings_embed_artwork),
-                style = VeloDS.type.body.copy(fontWeight = FontWeight.Medium),
-                color = colors.textPrimary
-            )
-            Text(
-                text = str(R.string.settings_embed_artwork_sub),
-                style = VeloDS.type.caption,
-                color = colors.textSecondary
-            )
-        }
-        VeloToggle(
-            checked = embedArtwork,
-            onCheckedChange = onSetEmbedArtwork,
-            contentDesc = str(R.string.settings_embed_artwork),
-            modifier = Modifier.testTag("capture_embed_artwork_toggle")
-        )
-    }
-
-    // Scheduling & Speed Limit
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        Icon(
-            imageVector = VeloIcons.Schedule,
-            contentDescription = null,
-            tint = colors.accent,
-            modifier = Modifier.size(18.dp)
-        )
         Text(
             text = str(R.string.capture_schedule_title),
-            style = VeloDS.type.title,
-            color = colors.textPrimary
+            style = VeloDS.type.caption.copy(fontWeight = FontWeight.SemiBold),
+            color = colors.textSecondary
         )
-    }
-
-    FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs),
-        verticalArrangement = Arrangement.spacedBy(VeloSpacing.xs)
-    ) {
-        listOf(
-            0 to str(R.string.schedule_now),
-            15 to str(R.string.schedule_in_15m),
-            60 to str(R.string.schedule_in_1h),
-            180 to str(R.string.schedule_in_3h)
-        ).forEach { (mins, label) ->
-            VeloChip(
-                label = label,
-                selected = scheduledDelayMinutes == mins,
-                onClick = { onSetScheduledDelay(mins) },
-                modifier = Modifier.testTag("schedule_delay_$mins")
-            )
-        }
-    }
-
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.weight(1f)
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs),
+            verticalArrangement = Arrangement.spacedBy(VeloSpacing.xs)
         ) {
-            Icon(
-                imageVector = VeloIcons.Charging,
-                contentDescription = null,
-                tint = colors.accent,
-                modifier = Modifier.size(18.dp)
-            )
-            Text(
-                text = str(R.string.schedule_charging_only),
-                style = VeloDS.type.body,
-                color = colors.textPrimary
-            )
+            listOf(
+                0 to str(R.string.schedule_now),
+                15 to str(R.string.schedule_in_15m),
+                60 to str(R.string.schedule_in_1h),
+                180 to str(R.string.schedule_in_3h)
+            ).forEach { (mins, label) ->
+                VeloChip(
+                    label = label,
+                    selected = scheduledDelayMinutes == mins,
+                    onClick = { onSetScheduledDelay(mins) },
+                    modifier = Modifier.testTag("schedule_delay_$mins")
+                )
+            }
         }
-        VeloToggle(
-            checked = requireCharging,
-            onCheckedChange = onSetRequireCharging,
-            contentDesc = str(R.string.schedule_charging_only),
-            modifier = Modifier.testTag("capture_charging_only_toggle")
-        )
-    }
 
-    Text(
-        text = str(R.string.speed_limit_title),
-        style = VeloDS.type.caption.copy(fontWeight = FontWeight.SemiBold),
-        color = colors.textSecondary
-    )
-    FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs),
-        verticalArrangement = Arrangement.spacedBy(VeloSpacing.xs)
-    ) {
-        listOf(
-            0 to str(R.string.speed_limit_unlimited),
-            512 to "512 KB/s",
-            1024 to "1 MB/s",
-            3072 to "3 MB/s"
-        ).forEach { (kbps, label) ->
-            VeloChip(
-                label = label,
-                selected = taskSpeedLimitKbps == kbps,
-                numeric = kbps > 0,
-                onClick = { onSetSpeedLimit(kbps) }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                Icon(
+                    imageVector = VeloIcons.Charging,
+                    contentDescription = null,
+                    tint = colors.accent,
+                    modifier = Modifier.size(18.dp)
+                )
+                Text(
+                    text = str(R.string.schedule_charging_only),
+                    style = VeloDS.type.body,
+                    color = colors.textPrimary
+                )
+            }
+            VeloToggle(
+                checked = requireCharging,
+                onCheckedChange = onSetRequireCharging,
+                contentDesc = str(R.string.schedule_charging_only),
+                modifier = Modifier.testTag("capture_charging_only_toggle")
             )
         }
-    }
 
-    // Per-Task Filename Template Override
-    VeloTextField(
-        value = taskFilenameTemplate,
-        onValueChange = onFilenameTemplateChange,
-        label = str(R.string.template_override_label),
-        placeholder = "{platform}_{title}_{quality}",
-        leadingIcon = VeloIcons.Template,
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("capture_filename_template_input")
-    )
-    if (taskFilenameTemplate.isNotBlank()) {
-        val sample = remember(taskFilenameTemplate, info?.title, info?.platform) {
-            FilenameTemplateFormatter.formatFilename(
-                template = taskFilenameTemplate,
-                title = info?.title ?: "Sample",
-                platform = info?.platform ?: "YouTube",
-                channel = info?.uploader ?: "Channel",
-                quality = "1080p",
-                id = info?.mediaId ?: "id"
-            )
-        }
         Text(
-            text = sample,
-            style = VeloDS.type.monoTabular,
-            color = colors.accent,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
+            text = str(R.string.speed_limit_title),
+            style = VeloDS.type.caption.copy(fontWeight = FontWeight.SemiBold),
+            color = colors.textSecondary
         )
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs),
+            verticalArrangement = Arrangement.spacedBy(VeloSpacing.xs)
+        ) {
+            listOf(
+                0 to str(R.string.speed_limit_unlimited),
+                512 to "512 KB/s",
+                1024 to "1 MB/s",
+                3072 to "3 MB/s"
+            ).forEach { (kbps, label) ->
+                VeloChip(
+                    label = label,
+                    selected = taskSpeedLimitKbps == kbps,
+                    numeric = kbps > 0,
+                    onClick = { onSetSpeedLimit(kbps) }
+                )
+            }
+        }
+    }
+
+    // 4. Custom Filename Template (Collapsed by default)
+    VeloCollapsibleCard(
+        title = str(R.string.capture_section_template),
+        subtitle = taskFilenameTemplate.ifBlank { "{platform}_{title}_{quality}" },
+        leadingIcon = VeloIcons.Template,
+        defaultExpanded = false,
+        headerTag = "capture_template_section"
+    ) {
+        VeloTextField(
+            value = taskFilenameTemplate,
+            onValueChange = onFilenameTemplateChange,
+            label = str(R.string.template_override_label),
+            placeholder = "{platform}_{title}_{quality}",
+            leadingIcon = VeloIcons.Template,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("capture_filename_template_input")
+        )
+        if (taskFilenameTemplate.isNotBlank()) {
+            val sample = remember(taskFilenameTemplate, info?.title, info?.platform) {
+                FilenameTemplateFormatter.formatFilename(
+                    template = taskFilenameTemplate,
+                    title = info?.title ?: "Sample",
+                    platform = info?.platform ?: "YouTube",
+                    channel = info?.uploader ?: "Channel",
+                    quality = "1080p",
+                    id = info?.mediaId ?: "id"
+                )
+            }
+            Text(
+                text = sample,
+                style = VeloDS.type.monoTabular,
+                color = colors.accent,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }
 

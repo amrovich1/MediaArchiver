@@ -36,6 +36,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -45,14 +46,15 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.mediaarchiver.R
 import com.mediaarchiver.ui.designsystem.VeloDS
-import com.mediaarchiver.ui.designsystem.VeloJakartaFamily
+import com.mediaarchiver.ui.designsystem.VeloEnglishFamily
 import com.mediaarchiver.ui.designsystem.VeloLinearProgress
 import com.mediaarchiver.ui.designsystem.VeloRadii
+import com.mediaarchiver.ui.designsystem.veloNeonBorder
 import com.mediaarchiver.ui.theme.str
 
 /**
- * Calm geometric "V" monogram logo for Velo with single Soft Teal accent,
- * subtle breathing aura, and reduce-motion support.
+ * Geometric "V" monogram logo for Velo with vivid neon glow aura, dual-arm bloom,
+ * traveling shimmer highlight, and reduce-motion support.
  */
 @Composable
 fun VeloLogo(
@@ -90,11 +92,11 @@ fun VeloLogo(
 
     val infiniteTransition = rememberInfiniteTransition(label = "velo_logo_cycle")
     val breathAlpha by infiniteTransition.animateFloat(
-        initialValue = 0.25f,
-        targetValue = if (isActiveDownloading) 0.78f else 0.45f,
+        initialValue = if (isActiveDownloading) 0.52f else 0.42f,
+        targetValue = if (isActiveDownloading) 1.0f else 0.84f,
         animationSpec = infiniteRepeatable(
             animation = tween(
-                durationMillis = if (isActiveDownloading) 1200 else 2600,
+                durationMillis = if (isActiveDownloading) 1100 else 2200,
                 easing = FastOutSlowInEasing
             ),
             repeatMode = RepeatMode.Reverse
@@ -105,16 +107,24 @@ fun VeloLogo(
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 3200, easing = LinearEasing),
+            animation = tween(durationMillis = 2600, easing = LinearEasing),
             repeatMode = RepeatMode.Restart
         ),
         label = "shimmer_phase"
     )
 
-    val effectiveBreath = if (reduceMotion) 0.35f else breathAlpha
-    val effectiveShimmer = if (reduceMotion) 0.4f else shimmerPhase
+    val effectiveBreath = if (reduceMotion) 0.62f else breathAlpha
+    val effectiveShimmer = if (reduceMotion) 0.45f else shimmerPhase
     val primaryAccent = colors.accent
-    val secondaryStroke = colors.textPrimary.copy(alpha = 0.88f)
+    val neonCore = remember(primaryAccent, colors.isDark) {
+        lerp(primaryAccent, Color.White, if (colors.isDark) 0.62f else 0.30f)
+    }
+    val secondaryStroke = if (colors.isDark) {
+        lerp(colors.textPrimary, primaryAccent, 0.25f)
+    } else {
+        colors.textPrimary.copy(alpha = 0.90f)
+    }
+    val darkGlowMultiplier = if (colors.isDark) 1.25f else 0.78f
 
     Box(
         modifier = modifier
@@ -129,20 +139,22 @@ fun VeloLogo(
         Canvas(modifier = Modifier.matchParentSize()) {
             val w = this.size.width
             val h = this.size.height
-            val strokeW = w * 0.16f
+            val strokeW = w * 0.155f
 
-            // Restrained single-accent aura
+            // Multi-stop neon bloom behind the V emblem (vivid in Soft Dark & AMOLED)
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(
-                        primaryAccent.copy(alpha = effectiveBreath * 0.26f),
-                        Color.Transparent
+                    colorStops = arrayOf(
+                        0.00f to neonCore.copy(alpha = (0.28f * effectiveBreath * darkGlowMultiplier).coerceAtMost(0.58f)),
+                        0.42f to primaryAccent.copy(alpha = (0.34f * effectiveBreath * darkGlowMultiplier).coerceAtMost(0.56f)),
+                        0.76f to primaryAccent.copy(alpha = (0.14f * effectiveBreath * darkGlowMultiplier).coerceAtMost(0.28f)),
+                        1.00f to Color.Transparent
                     ),
-                    center = Offset(w * 0.5f, h * 0.56f),
-                    radius = w * 0.68f
+                    center = Offset(w * 0.5f, h * 0.54f),
+                    radius = w * 0.72f
                 ),
-                radius = w * 0.68f,
-                center = Offset(w * 0.5f, h * 0.56f)
+                radius = w * 0.72f,
+                center = Offset(w * 0.5f, h * 0.54f)
             )
 
             val leftPath = Path().apply {
@@ -166,13 +178,25 @@ fun VeloLogo(
             rightMeasure.getSegment(0f, rightMeasure.length * rightProgress, rightPartial, true)
 
             val highlightOffset = (effectiveShimmer * 1.4f - 0.2f)
+
+            // Outer + mid neon glow halo for left V arm
+            drawPath(
+                path = leftPartial,
+                color = primaryAccent.copy(alpha = (0.24f * effectiveBreath * darkGlowMultiplier).coerceAtMost(0.45f)),
+                style = Stroke(width = strokeW * 2.25f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+            )
+            drawPath(
+                path = leftPartial,
+                color = primaryAccent.copy(alpha = (0.42f * effectiveBreath * darkGlowMultiplier).coerceAtMost(0.70f)),
+                style = Stroke(width = strokeW * 1.50f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+            )
             drawPath(
                 path = leftPartial,
                 brush = Brush.linearGradient(
                     colors = listOf(
                         primaryAccent,
-                        primaryAccent.copy(alpha = 0.85f),
-                        Color.White.copy(alpha = 0.45f + effectiveBreath * 0.2f),
+                        neonCore.copy(alpha = 0.82f + effectiveBreath * 0.18f),
+                        Color.White.copy(alpha = 0.55f + effectiveBreath * 0.35f),
                         primaryAccent
                     ),
                     start = Offset(0f, h * highlightOffset),
@@ -182,9 +206,23 @@ fun VeloLogo(
             )
 
             if (rightProgress > 0f) {
+                // Soft neon glow halo for right V arm
                 drawPath(
                     path = rightPartial,
-                    color = secondaryStroke,
+                    color = primaryAccent.copy(alpha = (0.18f * effectiveBreath * darkGlowMultiplier).coerceAtMost(0.35f)),
+                    style = Stroke(width = strokeW * 2.0f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+                )
+                drawPath(
+                    path = rightPartial,
+                    brush = Brush.linearGradient(
+                        colors = listOf(
+                            secondaryStroke,
+                            neonCore.copy(alpha = 0.70f + effectiveBreath * 0.25f),
+                            secondaryStroke
+                        ),
+                        start = Offset(w, h * (1f - highlightOffset)),
+                        end = Offset(w * 0.5f, h * (0.4f - highlightOffset))
+                    ),
                     style = Stroke(width = strokeW, cap = StrokeCap.Round, join = StrokeJoin.Round)
                 )
             }
@@ -193,13 +231,18 @@ fun VeloLogo(
                 val dotFraction = ((drawProgress.value - 0.72f) / 0.28f).coerceIn(0f, 1f)
                 val dotCenter = Offset(w * 0.50f, h * 0.86f)
                 drawCircle(
-                    color = primaryAccent.copy(alpha = effectiveBreath * 0.32f * dotFraction),
-                    radius = w * 0.11f * dotFraction,
+                    color = primaryAccent.copy(alpha = (0.45f * effectiveBreath * darkGlowMultiplier).coerceAtMost(0.75f) * dotFraction),
+                    radius = w * (0.12f + 0.03f * effectiveBreath) * dotFraction,
                     center = dotCenter
                 )
                 drawCircle(
-                    color = primaryAccent.copy(alpha = (0.75f + effectiveBreath * 0.25f) * dotFraction),
-                    radius = w * 0.06f * dotFraction,
+                    color = primaryAccent.copy(alpha = (0.85f + effectiveBreath * 0.15f) * dotFraction),
+                    radius = w * 0.065f * dotFraction,
+                    center = dotCenter
+                )
+                drawCircle(
+                    color = Color.White.copy(alpha = 0.85f * effectiveBreath * dotFraction),
+                    radius = w * 0.028f * dotFraction,
                     center = dotCenter
                 )
             }
@@ -228,14 +271,14 @@ fun VeloBrandHeader(
                 Surface(
                     shape = RoundedCornerShape(VeloRadii.md),
                     color = colors.surfaceHigh,
-                    modifier = Modifier.border(
-                        0.75.dp,
-                        colors.hairline.copy(alpha = 0.7f),
-                        RoundedCornerShape(VeloRadii.md)
+                    modifier = Modifier.veloNeonBorder(
+                        cornerRadius = VeloRadii.md,
+                        borderWidth = 1.15.dp,
+                        glowIntensity = if (isActiveDownloading) 1.35f else 1.05f
                     )
                 ) {
                     VeloLogo(
-                        size = 40.dp,
+                        size = 42.dp,
                         isActiveDownloading = isActiveDownloading,
                         pulseTrigger = activeCount,
                         modifier = Modifier.padding(4.dp)
@@ -244,7 +287,7 @@ fun VeloBrandHeader(
                 Text(
                     text = str(R.string.app_name),
                     style = VeloDS.type.headline.copy(
-                        fontFamily = VeloJakartaFamily,
+                        fontFamily = VeloEnglishFamily,
                         fontWeight = FontWeight.Bold
                     ),
                     color = colors.textPrimary

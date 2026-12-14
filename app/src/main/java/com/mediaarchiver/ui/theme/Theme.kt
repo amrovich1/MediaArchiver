@@ -33,9 +33,10 @@ import com.mediaarchiver.ui.designsystem.LocalReduceMotion
 import com.mediaarchiver.ui.designsystem.LocalVeloColors
 import com.mediaarchiver.ui.designsystem.LocalVeloType
 import com.mediaarchiver.ui.designsystem.VeloAmoledTokens
-import com.mediaarchiver.ui.designsystem.VeloCairoFamily
+import com.mediaarchiver.ui.designsystem.VeloArabicFamily
 import com.mediaarchiver.ui.designsystem.VeloColorTokens
-import com.mediaarchiver.ui.designsystem.VeloJakartaFamily
+import com.mediaarchiver.ui.designsystem.VeloEnglishFamily
+import com.mediaarchiver.ui.designsystem.VeloMonoFamily
 import com.mediaarchiver.ui.designsystem.VeloRadii
 import com.mediaarchiver.ui.designsystem.VeloSoftDarkTokens
 import com.mediaarchiver.ui.designsystem.VeloTypeScale
@@ -52,11 +53,11 @@ private val VeloShapes = Shapes(
     extraLarge = RoundedCornerShape(VeloRadii.xl)
 )
 
-val CairoFontFamily = VeloCairoFamily
-val JakartaFontFamily = VeloJakartaFamily
+val CairoFontFamily = VeloArabicFamily
+val JakartaFontFamily = VeloEnglishFamily
 
 val VeloNumericStyle = TextStyle(
-    fontFamily = VeloJakartaFamily,
+    fontFamily = VeloMonoFamily,
     fontFeatureSettings = "tnum",
     letterSpacing = 0.sp
 )

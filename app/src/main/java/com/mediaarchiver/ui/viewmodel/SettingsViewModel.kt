@@ -117,6 +117,10 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch { settingsStore.setMaxConcurrentDownloads(count) }
     }
 
+    fun setConcurrentFragments(count: Int) {
+        viewModelScope.launch { settingsStore.setConcurrentFragments(count) }
+    }
+
     fun setDefaultMediaType(type: MediaType) {
         viewModelScope.launch { settingsStore.setDefaultMediaType(type) }
     }
@@ -219,8 +223,11 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                         it.copy(hasCookies = false, poToken = "", visitorData = "")
                     }
                 }
+                SettingsSection.ENGINE -> {
+                    settingsStore.setConcurrentFragments(4)
+                    settingsStore.setMaxConcurrentDownloads(1)
+                }
                 SettingsSection.STORAGE,
-                SettingsSection.ENGINE,
                 SettingsSection.ABOUT -> Unit
             }
             _uiState.update { it.copy(diagnosticMessage = doneMessage) }

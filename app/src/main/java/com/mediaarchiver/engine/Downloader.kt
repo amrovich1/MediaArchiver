@@ -1065,6 +1065,8 @@ class DownloadSession(
         request.addOption("--continue")
         request.addOption("--retries", "3")
         request.addOption("--fragment-retries", "3")
+        request.addOption("--concurrent-fragments", spec.concurrentFragments.coerceIn(1, 8).toString())
+        request.addOption("--http-chunk-size", "10M")
 
         if (spec.embedArtwork && (spec.audioOnly || spec.videoContainer != VideoContainer.WEBM)) {
             request.addOption("--embed-thumbnail")

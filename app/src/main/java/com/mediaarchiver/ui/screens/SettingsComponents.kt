@@ -46,6 +46,151 @@ import com.mediaarchiver.ui.designsystem.VeloToggle
 import com.mediaarchiver.ui.theme.str
 
 @Composable
+internal fun SettingsCategoryCard(
+    title: String,
+    subtitle: String,
+    icon: ImageVector,
+    sectionTag: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = VeloDS.colors
+    VeloBentoCard(
+        tone = VeloCardTone.Default,
+        contentPadding = PaddingValues(horizontal = VeloSpacing.md, vertical = VeloSpacing.sm),
+        onClick = onClick,
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag(sectionTag)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 52.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(VeloSpacing.sm)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(42.dp)
+                    .clip(RoundedCornerShape(VeloRadii.md))
+                    .background(colors.accentSoft),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = colors.accent,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = VeloDS.type.title,
+                    color = colors.textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = subtitle,
+                    style = VeloDS.type.caption,
+                    color = colors.textSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Icon(
+                imageVector = VeloIcons.ChevronRight,
+                contentDescription = str(R.string.settings_subpage_tap_hint),
+                tint = colors.textSecondary,
+                modifier = Modifier.size(20.dp)
+            )
+        }
+    }
+}
+
+@Composable
+internal fun SettingsSubPageHeader(
+    title: String,
+    onBack: () -> Unit,
+    onReset: (() -> Unit)? = null,
+    resetTag: String? = null
+) {
+    val colors = VeloDS.colors
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 52.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs),
+            modifier = Modifier.weight(1f)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .background(colors.surface)
+                    .border(0.75.dp, colors.hairline.copy(alpha = 0.7f), CircleShape)
+                    .clickable(onClick = onBack)
+                    .testTag("settings_subpage_back"),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = VeloIcons.Back,
+                    contentDescription = str(R.string.onboarding_back),
+                    tint = colors.textPrimary,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+            Text(
+                text = title,
+                style = VeloDS.type.headline,
+                color = colors.textPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        if (onReset != null) {
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .background(colors.surface)
+                    .border(0.75.dp, colors.hairline.copy(alpha = 0.7f), CircleShape)
+                    .clickable(onClick = onReset)
+                    .then(if (resetTag != null) Modifier.testTag(resetTag) else Modifier),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = VeloIcons.Reset,
+                    contentDescription = str(R.string.settings_reset_section),
+                    tint = colors.textSecondary,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun SettingsItemCard(
+    modifier: Modifier = Modifier,
+    tone: VeloCardTone = VeloCardTone.Default,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    VeloBentoCard(
+        tone = tone,
+        modifier = modifier.fillMaxWidth(),
+        content = content
+    )
+}
+
+@Composable
 internal fun SettingsBentoSection(
     title: String,
     subtitle: String,

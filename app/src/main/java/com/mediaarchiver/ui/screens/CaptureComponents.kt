@@ -22,8 +22,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import com.mediaarchiver.ui.designsystem.VeloCollapsibleCard
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.DropdownMenu
@@ -89,10 +93,10 @@ internal fun ClipboardSuggestionBanner(
     val colors = VeloDS.colors
     VeloBentoCard(
         tone = VeloCardTone.Elevated,
+        neonColor = colors.accent,
         contentPadding = PaddingValues(horizontal = VeloSpacing.sm, vertical = VeloSpacing.xs),
         modifier = Modifier
             .fillMaxWidth()
-            .border(0.75.dp, colors.accent.copy(alpha = 0.45f), RoundedCornerShape(VeloRadii.lg))
             .testTag("clipboard_banner")
     ) {
         Row(
@@ -171,33 +175,13 @@ internal fun CaptureRecentsCard(
     val colors = VeloDS.colors
     Column(verticalArrangement = Arrangement.spacedBy(VeloSpacing.sm)) {
         if (recentLinks.isNotEmpty()) {
-            VeloBentoCard(
-                tone = VeloCardTone.Default,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("capture_recents_card")
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(
-                            imageVector = VeloIcons.History,
-                            contentDescription = null,
-                            tint = colors.accent,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Text(
-                            text = str(R.string.capture_recents_title),
-                            style = VeloDS.type.title,
-                            color = colors.textPrimary
-                        )
-                    }
+            VeloCollapsibleCard(
+                title = str(R.string.capture_recents_title),
+                subtitle = "${recentLinks.size}",
+                leadingIcon = VeloIcons.History,
+                defaultExpanded = false,
+                headerTag = "capture_recents_card",
+                trailingHeaderContent = {
                     Text(
                         text = str(R.string.action_clear),
                         style = VeloDS.type.caption.copy(fontWeight = FontWeight.SemiBold),
@@ -207,10 +191,9 @@ internal fun CaptureRecentsCard(
                             .clickable { onClearRecents() }
                             .padding(horizontal = 8.dp, vertical = 4.dp)
                     )
-                }
-
-                Spacer(modifier = Modifier.height(VeloSpacing.xs))
-
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) {
                 Column(verticalArrangement = Arrangement.spacedBy(VeloSpacing.xs)) {
                     recentLinks.forEach { item ->
                         Row(
@@ -279,7 +262,7 @@ internal fun CaptureRecentsCard(
             }
         }
 
-        // Compact supported platforms chip trigger instead of an entire card
+        // Compact supported platforms chip trigger with neon border
         VeloBentoCard(
             tone = VeloCardTone.Low,
             contentPadding = PaddingValues(horizontal = VeloSpacing.md, vertical = VeloSpacing.sm),
@@ -295,7 +278,8 @@ internal fun CaptureRecentsCard(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f)
                 ) {
                     Icon(
                         imageVector = VeloIcons.Public,
@@ -341,34 +325,42 @@ internal fun SupportedPlatformsSheet(
             style = VeloDS.type.headline,
             color = colors.textPrimary
         )
-        Text(
-            text = str(R.string.capture_platforms_subtitle),
-            style = VeloDS.type.body,
-            color = colors.textSecondary
-        )
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs),
-            verticalArrangement = Arrangement.spacedBy(VeloSpacing.xs)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f, fill = false)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(VeloSpacing.sm)
         ) {
-            SUPPORTED_PLATFORMS.forEach { platform ->
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(VeloRadii.pill))
-                        .background(colors.surfaceHigh)
-                        .border(0.75.dp, colors.hairline, RoundedCornerShape(VeloRadii.pill))
-                        .padding(horizontal = 12.dp, vertical = 6.dp)
-                ) {
-                    Text(
-                        text = platform,
-                        style = VeloDS.type.monoTabular,
-                        color = colors.textPrimary
-                    )
+            Text(
+                text = str(R.string.capture_platforms_subtitle),
+                style = VeloDS.type.body,
+                color = colors.textSecondary
+            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs),
+                verticalArrangement = Arrangement.spacedBy(VeloSpacing.xs)
+            ) {
+                SUPPORTED_PLATFORMS.forEach { platform ->
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(VeloRadii.pill))
+                            .background(colors.surfaceHigh)
+                            .border(0.75.dp, colors.hairline, RoundedCornerShape(VeloRadii.pill))
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                    ) {
+                        Text(
+                            text = platform,
+                            style = VeloDS.type.monoTabular,
+                            color = colors.textPrimary
+                        )
+                    }
                 }
             }
         }
-        Spacer(modifier = Modifier.height(4.dp))
+        Spacer(modifier = Modifier.height(2.dp))
         VeloButton(
-            text = str(R.string.action_cancel),
+            text = str(R.string.action_done),
             onClick = onDismiss,
             variant = VeloButtonVariant.Secondary,
             fillWidth = true
@@ -746,195 +738,222 @@ internal fun CaptureAdvancedSheet(
             color = colors.textPrimary
         )
 
-        if (!audioOnly && info != null && info.subtitles.isNotEmpty()) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Icon(
-                    imageVector = VeloIcons.Subtitles,
-                    contentDescription = null,
-                    tint = colors.accent,
-                    modifier = Modifier.size(18.dp)
-                )
-                Text(
-                    text = str(R.string.subtitles_title),
-                    style = VeloDS.type.title,
-                    color = colors.textPrimary
-                )
-            }
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs),
-                verticalArrangement = Arrangement.spacedBy(VeloSpacing.xs)
-            ) {
-                VeloChip(
-                    label = str(R.string.subtitles_none),
-                    selected = selectedSubtitleLang == null,
-                    onClick = { onSelectSubtitle(null) }
-                )
-                info.subtitles.forEach { sub ->
-                    VeloChip(
-                        label = sub.label,
-                        selected = selectedSubtitleLang == sub.langCode,
-                        onClick = { onSelectSubtitle(sub.langCode) }
-                    )
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f, fill = false)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(VeloSpacing.sm)
+        ) {
+            if (!isPlaylist) {
+                val trimSubtitle = if (clipEnabled && clipCheck != null && clipCheck.errorType == null) {
+                    "${formatTime(clipCheck.startSec)} – ${formatTime(clipCheck.endSec)}"
+                } else if (clipEnabled) {
+                    str(R.string.clip_enable)
+                } else if (info != null && info.chapters.isNotEmpty()) {
+                    str(R.string.capture_chapters_title, info.chapters.size)
+                } else {
+                    null
                 }
-            }
-        }
 
-        if (!isPlaylist) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                // 1. Trim & Chapters (Collapsed by default)
+                VeloCollapsibleCard(
+                    title = str(R.string.capture_section_clip_chapters),
+                    subtitle = trimSubtitle,
+                    leadingIcon = VeloIcons.Clip,
+                    defaultExpanded = false,
+                    headerTag = "capture_clip_section"
                 ) {
-                    Icon(
-                        imageVector = VeloIcons.Clip,
-                        contentDescription = null,
-                        tint = colors.accent,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Text(
-                        text = str(R.string.clip_enable),
-                        style = VeloDS.type.title,
-                        color = colors.textPrimary
-                    )
-                }
-                VeloToggle(
-                    checked = clipEnabled,
-                    onCheckedChange = onSetClipEnabled,
-                    contentDesc = str(R.string.clip_enable),
-                    modifier = Modifier.testTag("clip_toggle")
-                )
-            }
-
-            AnimatedVisibility(visible = clipEnabled) {
-                Column(verticalArrangement = Arrangement.spacedBy(VeloSpacing.xs)) {
-                    if (durationSec > 1) {
-                        val startVal = (clipCheck?.startSec ?: 0)
-                            .coerceIn(0, durationSec - 1).toFloat()
-                        val endVal = (clipCheck?.endSec ?: durationSec)
-                            .coerceIn(startVal.roundToInt() + 1, durationSec).toFloat()
-                        RangeSlider(
-                            value = startVal..endVal,
-                            onValueChange = { range ->
-                                val s = range.start.roundToInt()
-                                val e = range.endInclusive.roundToInt().coerceAtLeast(s + 1)
-                                onClipRangeChange(s, e)
-                            },
-                            valueRange = 0f..durationSec.toFloat(),
-                            colors = SliderDefaults.colors(
-                                thumbColor = colors.accent,
-                                activeTrackColor = colors.accent,
-                                inactiveTrackColor = colors.surfaceHighest
-                            ),
-                            modifier = Modifier.testTag("clip_range_slider")
-                        )
-                    }
-
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs)
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        VeloTextField(
-                            value = fromText,
-                            onValueChange = onFromChange,
-                            label = str(R.string.clip_from),
-                            placeholder = "0:00",
-                            numeric = true,
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("clip_from_input")
+                        Text(
+                            text = str(R.string.clip_enable),
+                            style = VeloDS.type.body.copy(fontWeight = FontWeight.Medium),
+                            color = colors.textPrimary
                         )
-                        VeloTextField(
-                            value = toText,
-                            onValueChange = onToChange,
-                            label = str(R.string.clip_to),
-                            placeholder = "1:30",
-                            numeric = true,
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("clip_to_input")
+                        VeloToggle(
+                            checked = clipEnabled,
+                            onCheckedChange = onSetClipEnabled,
+                            contentDesc = str(R.string.clip_enable),
+                            modifier = Modifier.testTag("clip_toggle")
                         )
                     }
 
-                    if (durationSec > 0) {
-                        val clipLen = if (clipCheck != null && clipCheck.errorType == null) {
-                            clipCheck.endSec - clipCheck.startSec
-                        } else 0
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(
-                                text = str(R.string.clip_duration, formatTime(durationSec)),
-                                style = VeloDS.type.monoTabular,
-                                color = colors.textSecondary
-                            )
-                            if (clipLen > 0) {
-                                Text(
-                                    text = str(R.string.clip_selected_range, formatTime(clipLen)),
-                                    style = VeloDS.type.monoTabular.copy(fontWeight = FontWeight.SemiBold),
-                                    color = colors.accent
+                    AnimatedVisibility(visible = clipEnabled) {
+                        Column(verticalArrangement = Arrangement.spacedBy(VeloSpacing.xs)) {
+                            if (durationSec > 1) {
+                                val startVal = (clipCheck?.startSec ?: 0)
+                                    .coerceIn(0, durationSec - 1).toFloat()
+                                val endVal = (clipCheck?.endSec ?: durationSec)
+                                    .coerceIn(startVal.roundToInt() + 1, durationSec).toFloat()
+                                RangeSlider(
+                                    value = startVal..endVal,
+                                    onValueChange = { range ->
+                                        val s = range.start.roundToInt()
+                                        val e = range.endInclusive.roundToInt().coerceAtLeast(s + 1)
+                                        onClipRangeChange(s, e)
+                                    },
+                                    valueRange = 0f..durationSec.toFloat(),
+                                    colors = SliderDefaults.colors(
+                                        thumbColor = colors.accent,
+                                        activeTrackColor = colors.accent,
+                                        inactiveTrackColor = colors.surfaceHighest
+                                    ),
+                                    modifier = Modifier.testTag("clip_range_slider")
                                 )
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs)
+                            ) {
+                                VeloTextField(
+                                    value = fromText,
+                                    onValueChange = onFromChange,
+                                    label = str(R.string.clip_from),
+                                    placeholder = "0:00",
+                                    numeric = true,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("clip_from_input")
+                                )
+                                VeloTextField(
+                                    value = toText,
+                                    onValueChange = onToChange,
+                                    label = str(R.string.clip_to),
+                                    placeholder = "1:30",
+                                    numeric = true,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("clip_to_input")
+                                )
+                            }
+
+                            if (durationSec > 0) {
+                                val clipLen = if (clipCheck != null && clipCheck.errorType == null) {
+                                    clipCheck.endSec - clipCheck.startSec
+                                } else 0
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = str(R.string.clip_duration, formatTime(durationSec)),
+                                        style = VeloDS.type.monoTabular,
+                                        color = colors.textSecondary
+                                    )
+                                    if (clipLen > 0) {
+                                        Text(
+                                            text = str(R.string.clip_selected_range, formatTime(clipLen)),
+                                            style = VeloDS.type.monoTabular.copy(fontWeight = FontWeight.SemiBold),
+                                            color = colors.accent
+                                        )
+                                    }
+                                }
+                            }
+
+                            val clipErrText = when (clipCheck?.errorType) {
+                                ClipError.FORMAT -> str(R.string.clip_error_format)
+                                ClipError.NEED_END -> str(R.string.clip_error_need_end)
+                                ClipError.ORDER -> str(R.string.clip_error_order)
+                                ClipError.START_BOUNDS -> str(R.string.clip_error_start_bounds, formatTime(durationSec))
+                                ClipError.END_BOUNDS -> str(R.string.clip_error_end_bounds, formatTime(durationSec))
+                                null -> null
+                            }
+                            if (clipErrText != null && (fromText.isNotBlank() || toText.isNotBlank())) {
+                                Text(
+                                    text = clipErrText,
+                                    style = VeloDS.type.caption,
+                                    color = colors.danger
+                                )
+                            }
+
+                            if (durationSec > 0) {
+                                VeloButton(
+                                    text = str(R.string.clip_add_extra_segment),
+                                    leadingIcon = VeloIcons.Add,
+                                    variant = VeloButtonVariant.Secondary,
+                                    fillWidth = true,
+                                    onClick = onAddExtraClip,
+                                    modifier = Modifier.testTag("add_extra_clip_button")
+                                )
+                                if (extraClips.isNotEmpty()) {
+                                    FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs),
+                                        verticalArrangement = Arrangement.spacedBy(VeloSpacing.xs)
+                                    ) {
+                                        extraClips.forEachIndexed { idx, (s, e) ->
+                                            VeloChip(
+                                                label = "${formatTime(s)}-${formatTime(e)} ✕",
+                                                selected = true,
+                                                numeric = true,
+                                                onClick = { onRemoveExtraClip(idx) }
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
 
-                    val clipErrText = when (clipCheck?.errorType) {
-                        ClipError.FORMAT -> str(R.string.clip_error_format)
-                        ClipError.NEED_END -> str(R.string.clip_error_need_end)
-                        ClipError.ORDER -> str(R.string.clip_error_order)
-                        ClipError.START_BOUNDS -> str(R.string.clip_error_start_bounds, formatTime(durationSec))
-                        ClipError.END_BOUNDS -> str(R.string.clip_error_end_bounds, formatTime(durationSec))
-                        null -> null
-                    }
-                    if (clipErrText != null && (fromText.isNotBlank() || toText.isNotBlank())) {
+                    if (info != null && info.chapters.isNotEmpty()) {
                         Text(
-                            text = clipErrText,
-                            style = VeloDS.type.caption,
-                            color = colors.danger
+                            text = str(R.string.capture_chapters_title, info.chapters.size),
+                            style = VeloDS.type.caption.copy(fontWeight = FontWeight.SemiBold),
+                            color = colors.textSecondary
                         )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs)
+                        ) {
+                            info.chapters.take(15).forEach { chapter ->
+                                VeloChip(
+                                    label = "${chapter.title.take(24)} (${formatTime(chapter.startSec)})",
+                                    selected = false,
+                                    onClick = { onSelectChapter(chapter) }
+                                )
+                            }
+                        }
                     }
                 }
             }
+
+            CaptureAdvancedPhase5Sections(
+                info = info,
+                audioOnly = audioOnly,
+                audioFormat = audioFormat,
+                videoContainer = videoContainer,
+                audioBitrateKbps = audioBitrateKbps,
+                embedArtwork = embedArtwork,
+                selectedSubtitleLang = selectedSubtitleLang,
+                onSelectSubtitle = onSelectSubtitle,
+                taskFilenameTemplate = taskFilenameTemplate,
+                taskSpeedLimitKbps = taskSpeedLimitKbps,
+                scheduledDelayMinutes = scheduledDelayMinutes,
+                requireCharging = requireCharging,
+                onSetVideoContainer = onSetVideoContainer,
+                onSetAudioBitrate = onSetAudioBitrate,
+                onSetEmbedArtwork = onSetEmbedArtwork,
+                onFilenameTemplateChange = onFilenameTemplateChange,
+                onSetSpeedLimit = onSetSpeedLimit,
+                onSetScheduledDelay = onSetScheduledDelay,
+                onSetRequireCharging = onSetRequireCharging
+            )
         }
 
-        CaptureAdvancedPhase5Sections(
-            info = info,
-            audioOnly = audioOnly,
-            audioFormat = audioFormat,
-            videoContainer = videoContainer,
-            audioBitrateKbps = audioBitrateKbps,
-            embedArtwork = embedArtwork,
-            clipEnabled = clipEnabled,
-            extraClips = extraClips,
-            taskFilenameTemplate = taskFilenameTemplate,
-            taskSpeedLimitKbps = taskSpeedLimitKbps,
-            scheduledDelayMinutes = scheduledDelayMinutes,
-            requireCharging = requireCharging,
-            onSetVideoContainer = onSetVideoContainer,
-            onSetAudioBitrate = onSetAudioBitrate,
-            onSetEmbedArtwork = onSetEmbedArtwork,
-            onAddExtraClip = onAddExtraClip,
-            onRemoveExtraClip = onRemoveExtraClip,
-            onSelectChapter = onSelectChapter,
-            onFilenameTemplateChange = onFilenameTemplateChange,
-            onSetSpeedLimit = onSetSpeedLimit,
-            onSetScheduledDelay = onSetScheduledDelay,
-            onSetRequireCharging = onSetRequireCharging
-        )
-
-        Spacer(modifier = Modifier.height(4.dp))
+        Spacer(modifier = Modifier.height(2.dp))
         VeloButton(
             text = str(R.string.action_done),
+            leadingIcon = VeloIcons.Check,
             onClick = onDismiss,
             variant = VeloButtonVariant.Primary,
-            fillWidth = true
+            fillWidth = true,
+            modifier = Modifier.testTag("capture_advanced_done_button")
         )
     }
 }

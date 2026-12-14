@@ -1,0 +1,746 @@
+package com.mediaarchiver.ui.screens
+
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.mediaarchiver.BuildConfig
+import com.mediaarchiver.R
+import com.mediaarchiver.data.db.AudioFormat
+import com.mediaarchiver.data.db.MediaType
+import com.mediaarchiver.data.db.VideoContainer
+import com.mediaarchiver.data.prefs.AppLanguage
+import com.mediaarchiver.data.prefs.ThemeMode
+import com.mediaarchiver.data.prefs.UserPreferences
+import com.mediaarchiver.domain.FilenameTemplateFormatter
+import com.mediaarchiver.engine.UpdateCheckResult
+import com.mediaarchiver.ui.designsystem.VeloBentoCard
+import com.mediaarchiver.ui.designsystem.VeloButton
+import com.mediaarchiver.ui.designsystem.VeloButtonVariant
+import com.mediaarchiver.ui.designsystem.VeloCardTone
+import com.mediaarchiver.ui.designsystem.VeloChip
+import com.mediaarchiver.ui.designsystem.VeloDS
+import com.mediaarchiver.ui.designsystem.VeloIcons
+import com.mediaarchiver.ui.designsystem.VeloRadii
+import com.mediaarchiver.ui.designsystem.VeloSegmentItem
+import com.mediaarchiver.ui.designsystem.VeloSegmentedControl
+import com.mediaarchiver.ui.designsystem.VeloSpacing
+import com.mediaarchiver.ui.designsystem.VeloTextField
+import com.mediaarchiver.ui.theme.LocalLocalizedContext
+import com.mediaarchiver.ui.theme.str
+import com.mediaarchiver.ui.viewmodel.SettingsUiState
+import com.mediaarchiver.ui.viewmodel.SettingsViewModel
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun AppearanceSettingsSubPage(
+    prefs: UserPreferences,
+    themeLabel: String,
+    languageLabel: String,
+    viewModel: SettingsViewModel
+) {
+    val colors = VeloDS.colors
+
+    SettingsItemCard(tone = VeloCardTone.Elevated) {
+        SettingsLiveThemePreview(
+            themeLabel = themeLabel,
+            languageLabel = languageLabel
+        )
+    }
+
+    SettingsItemCard {
+        Text(
+            text = str(R.string.settings_language),
+            style = VeloDS.type.title,
+            color = colors.textPrimary
+        )
+        Spacer(modifier = Modifier.height(VeloSpacing.xs))
+        VeloSegmentedControl(
+            items = listOf(
+                VeloSegmentItem(AppLanguage.ARABIC, str(R.string.lang_arabic), "lang_arabic"),
+                VeloSegmentItem(AppLanguage.ENGLISH, str(R.string.lang_english), "lang_english"),
+                VeloSegmentItem(AppLanguage.SYSTEM, str(R.string.lang_system), "lang_system")
+            ),
+            selected = prefs.language,
+            onSelect = viewModel::setLanguage
+        )
+    }
+
+    SettingsItemCard {
+        Text(
+            text = str(R.string.settings_theme),
+            style = VeloDS.type.title,
+            color = colors.textPrimary
+        )
+        Spacer(modifier = Modifier.height(VeloSpacing.xs))
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs),
+            verticalArrangement = Arrangement.spacedBy(VeloSpacing.xs)
+        ) {
+            listOf(
+                ThemeMode.SOFT_DARK to str(R.string.theme_soft_dark),
+                ThemeMode.AMOLED to str(R.string.theme_amoled),
+                ThemeMode.LIGHT to str(R.string.theme_light),
+                ThemeMode.AUTO_TIME to str(R.string.theme_auto_time),
+                ThemeMode.SYSTEM to str(R.string.theme_system)
+            ).forEach { (mode, label) ->
+                VeloChip(
+                    label = label,
+                    selected = prefs.themeMode == mode,
+                    onClick = { viewModel.setThemeMode(mode) },
+                    modifier = Modifier.testTag("theme_${mode.name.lowercase()}")
+                )
+            }
+        }
+    }
+
+    SettingsItemCard {
+        SettingsSwitchRow(
+            title = str(R.string.settings_reduce_motion),
+            subtitle = str(R.string.settings_reduce_motion_sub),
+            checked = prefs.reduceMotion,
+            onCheckedChange = viewModel::setReduceMotion,
+            testTag = "switch_reduce_motion"
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun DownloadsSettingsSubPage(
+    prefs: UserPreferences,
+    viewModel: SettingsViewModel
+) {
+    val colors = VeloDS.colors
+
+    SettingsItemCard {
+        Text(
+            text = str(R.string.settings_default_mode),
+            style = VeloDS.type.title,
+            color = colors.textPrimary
+        )
+        Spacer(modifier = Modifier.height(VeloSpacing.xs))
+        VeloSegmentedControl(
+            items = listOf(
+                VeloSegmentItem(MediaType.VIDEO, str(R.string.mode_video), "default_mode_video"),
+                VeloSegmentItem(MediaType.AUDIO, str(R.string.mode_audio), "default_mode_audio")
+            ),
+            selected = prefs.defaultMediaType,
+            onSelect = viewModel::setDefaultMediaType
+        )
+    }
+
+    SettingsItemCard {
+        Text(
+            text = str(R.string.settings_default_quality),
+            style = VeloDS.type.title,
+            color = colors.textPrimary
+        )
+        Spacer(modifier = Modifier.height(VeloSpacing.xs))
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs),
+            verticalArrangement = Arrangement.spacedBy(VeloSpacing.xs)
+        ) {
+            listOf(360, 480, 720, 1080, 1440, 2160).forEach { h ->
+                VeloChip(
+                    label = "${h}p",
+                    selected = prefs.defaultMaxHeight == h,
+                    onClick = { viewModel.setDefaultQuality(h) },
+                    numeric = true
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(VeloSpacing.sm))
+        SettingsSwitchRow(
+            title = str(R.string.settings_smart_quality),
+            subtitle = str(R.string.settings_smart_quality_sub),
+            checked = prefs.smartQualityEnabled,
+            onCheckedChange = viewModel::setSmartQualityEnabled,
+            testTag = "switch_smart_quality"
+        )
+    }
+
+    SettingsItemCard {
+        Text(
+            text = str(R.string.settings_video_container),
+            style = VeloDS.type.title,
+            color = colors.textPrimary
+        )
+        Spacer(modifier = Modifier.height(VeloSpacing.xs))
+        VeloSegmentedControl(
+            items = VideoContainer.entries.map { container ->
+                VeloSegmentItem(
+                    value = container,
+                    label = container.label,
+                    testTag = "video_container_${container.ext}"
+                )
+            },
+            selected = prefs.defaultVideoContainer,
+            onSelect = viewModel::setDefaultVideoContainer
+        )
+    }
+
+    SettingsItemCard {
+        Text(
+            text = str(R.string.settings_default_audio),
+            style = VeloDS.type.title,
+            color = colors.textPrimary
+        )
+        Spacer(modifier = Modifier.height(VeloSpacing.xs))
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs),
+            verticalArrangement = Arrangement.spacedBy(VeloSpacing.xs)
+        ) {
+            AudioFormat.entries.forEach { fmt ->
+                VeloChip(
+                    label = fmt.label,
+                    selected = prefs.defaultAudioFormat == fmt,
+                    onClick = { viewModel.setDefaultAudioFormat(fmt) },
+                    numeric = true
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(VeloSpacing.sm))
+        Text(
+            text = str(R.string.settings_audio_bitrate),
+            style = VeloDS.type.caption.copy(fontWeight = FontWeight.SemiBold),
+            color = colors.textSecondary
+        )
+        Spacer(modifier = Modifier.height(VeloSpacing.xs))
+        VeloSegmentedControl(
+            items = listOf(
+                VeloSegmentItem(128, "128k", "bitrate_128"),
+                VeloSegmentItem(192, "192k", "bitrate_192"),
+                VeloSegmentItem(320, "320k", "bitrate_320")
+            ),
+            selected = prefs.defaultAudioBitrateKbps,
+            onSelect = viewModel::setDefaultAudioBitrateKbps
+        )
+    }
+
+    SettingsItemCard {
+        SettingsSwitchRow(
+            title = str(R.string.settings_embed_artwork),
+            subtitle = str(R.string.settings_embed_artwork_sub),
+            checked = prefs.embedArtwork,
+            onCheckedChange = viewModel::setEmbedArtwork,
+            testTag = "switch_embed_artwork"
+        )
+        Spacer(modifier = Modifier.height(VeloSpacing.xs))
+        SettingsSwitchRow(
+            title = str(R.string.settings_remember_choices),
+            subtitle = str(R.string.settings_remember_choices_sub),
+            checked = prefs.rememberCaptureChoices,
+            onCheckedChange = viewModel::setRememberCaptureChoices,
+            testTag = "switch_remember_choices"
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun EngineSettingsSubPage(
+    prefs: UserPreferences,
+    uiState: SettingsUiState,
+    viewModel: SettingsViewModel
+) {
+    val colors = VeloDS.colors
+    val verText = uiState.engineVersionText.ifBlank {
+        prefs.engineVersion.ifBlank { str(R.string.settings_engine_unknown) }
+    }
+
+    SettingsItemCard {
+        Text(
+            text = str(R.string.settings_concurrent),
+            style = VeloDS.type.title,
+            color = colors.textPrimary
+        )
+        Spacer(modifier = Modifier.height(VeloSpacing.xs))
+        VeloSegmentedControl(
+            items = listOf(
+                VeloSegmentItem(1, "1", "concurrent_1"),
+                VeloSegmentItem(2, "2", "concurrent_2"),
+                VeloSegmentItem(3, "3", "concurrent_3")
+            ),
+            selected = prefs.maxConcurrentDownloads,
+            onSelect = viewModel::setMaxConcurrent
+        )
+    }
+
+    SettingsItemCard {
+        Text(
+            text = str(R.string.settings_concurrent_fragments),
+            style = VeloDS.type.title,
+            color = colors.textPrimary
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = str(R.string.settings_concurrent_fragments_sub),
+            style = VeloDS.type.caption,
+            color = colors.textSecondary
+        )
+        Spacer(modifier = Modifier.height(VeloSpacing.xs))
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs),
+            verticalArrangement = Arrangement.spacedBy(VeloSpacing.xs)
+        ) {
+            (1..8).forEach { count ->
+                VeloChip(
+                    label = count.toString(),
+                    selected = prefs.concurrentFragments == count,
+                    numeric = true,
+                    onClick = { viewModel.setConcurrentFragments(count) },
+                    modifier = Modifier.testTag("concurrent_fragments_$count")
+                )
+            }
+        }
+    }
+
+    SettingsItemCard {
+        SettingsKeyValueRow(
+            label = str(R.string.settings_chunk_size_label),
+            value = str(R.string.settings_chunk_size_value),
+            highlightValue = true
+        )
+    }
+
+    SettingsItemCard {
+        SettingsKeyValueRow(
+            label = str(R.string.settings_engine_version),
+            value = verText,
+            highlightValue = true
+        )
+        Spacer(modifier = Modifier.height(VeloSpacing.sm))
+        VeloButton(
+            text = if (uiState.isUpdatingEngine) str(R.string.settings_updating_engine)
+            else str(R.string.settings_update_engine),
+            leadingIcon = VeloIcons.Refresh,
+            loading = uiState.isUpdatingEngine,
+            fillWidth = true,
+            onClick = viewModel::updateEngine,
+            modifier = Modifier.testTag("update_engine_button")
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun StorageSettingsSubPage(
+    prefs: UserPreferences,
+    uiState: SettingsUiState,
+    viewModel: SettingsViewModel,
+    onOpenVaultStats: () -> Unit,
+    onExportBackup: () -> Unit,
+    onImportBackup: () -> Unit,
+    onShowMessage: (String) -> Unit
+) {
+    val colors = VeloDS.colors
+    val localizedContext = LocalLocalizedContext.current
+    var templateDraft by remember(prefs.filenameTemplate) {
+        mutableStateOf(prefs.filenameTemplate)
+    }
+    val isArabicLocale = localizedContext.resources.configuration.locales[0]?.language == "ar"
+    val templateSavedMsg = str(R.string.settings_template_saved)
+
+    SettingsItemCard {
+        Text(
+            text = str(R.string.settings_filename_template),
+            style = VeloDS.type.title,
+            color = colors.textPrimary
+        )
+        Spacer(modifier = Modifier.height(VeloSpacing.xs))
+        VeloTextField(
+            value = templateDraft,
+            onValueChange = { templateDraft = it },
+            placeholder = "{title}",
+            numeric = true,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("filename_template_input")
+        )
+        Spacer(modifier = Modifier.height(VeloSpacing.xs))
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs),
+            verticalArrangement = Arrangement.spacedBy(VeloSpacing.xs)
+        ) {
+            FilenameTemplateFormatter.AVAILABLE_TOKENS.forEach { token ->
+                VeloChip(
+                    label = token,
+                    selected = templateDraft.contains(token, ignoreCase = true),
+                    numeric = true,
+                    onClick = {
+                        templateDraft = if (templateDraft.isBlank()) token
+                        else "${templateDraft.trimEnd()}_$token"
+                    }
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(VeloSpacing.xs))
+        Text(
+            text = str(
+                R.string.settings_template_preview,
+                FilenameTemplateFormatter.samplePreview(templateDraft, isArabicLocale)
+            ),
+            style = VeloDS.type.monoTabular,
+            color = colors.accent
+        )
+        if (templateDraft.trim() != prefs.filenameTemplate.trim()) {
+            Spacer(modifier = Modifier.height(VeloSpacing.xs))
+            VeloButton(
+                text = str(R.string.settings_template_save),
+                leadingIcon = VeloIcons.Check,
+                variant = VeloButtonVariant.Secondary,
+                fillWidth = true,
+                onClick = {
+                    viewModel.setFilenameTemplate(templateDraft)
+                    onShowMessage(templateSavedMsg)
+                },
+                modifier = Modifier.testTag("save_filename_template_button")
+            )
+        }
+    }
+
+    SettingsItemCard {
+        SettingsSwitchRow(
+            title = str(R.string.settings_auto_subfolder),
+            subtitle = str(R.string.settings_auto_subfolder_sub),
+            checked = prefs.autoSubfolderByPlatform,
+            onCheckedChange = viewModel::setAutoSubfolderByPlatform,
+            testTag = "switch_auto_subfolder"
+        )
+    }
+
+    SettingsItemCard {
+        SettingsKeyValueRow(
+            label = str(R.string.settings_vault_video_path),
+            value = "Movies/Velo"
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        SettingsKeyValueRow(
+            label = str(R.string.settings_vault_audio_path),
+            value = "Music/Velo"
+        )
+    }
+
+    SettingsItemCard {
+        VeloButton(
+            text = str(R.string.settings_storage_stats),
+            leadingIcon = VeloIcons.BarChart,
+            variant = VeloButtonVariant.Primary,
+            fillWidth = true,
+            onClick = onOpenVaultStats,
+            modifier = Modifier.testTag("settings_storage_stats_button")
+        )
+        Spacer(modifier = Modifier.height(VeloSpacing.xs))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs)
+        ) {
+            VeloButton(
+                text = str(R.string.settings_export_backup),
+                leadingIcon = VeloIcons.BackupExport,
+                variant = VeloButtonVariant.Secondary,
+                loading = uiState.isBackingUp,
+                onClick = onExportBackup,
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("settings_export_backup_button")
+            )
+            VeloButton(
+                text = str(R.string.settings_import_backup),
+                leadingIcon = VeloIcons.BackupImport,
+                variant = VeloButtonVariant.Secondary,
+                loading = uiState.isBackingUp,
+                onClick = onImportBackup,
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("settings_import_backup_button")
+            )
+        }
+        Spacer(modifier = Modifier.height(VeloSpacing.xs))
+        VeloButton(
+            text = str(R.string.settings_clear_cache),
+            leadingIcon = VeloIcons.Clean,
+            variant = VeloButtonVariant.Ghost,
+            fillWidth = true,
+            onClick = {
+                viewModel.clearTempCache { freed ->
+                    localizedContext.getString(R.string.settings_cache_cleared, freed)
+                }
+            },
+            modifier = Modifier.testTag("clear_cache_button")
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun NetworkSettingsSubPage(
+    prefs: UserPreferences,
+    viewModel: SettingsViewModel
+) {
+    val colors = VeloDS.colors
+
+    SettingsItemCard {
+        SettingsSwitchRow(
+            title = str(R.string.settings_wifi_only),
+            subtitle = str(R.string.settings_wifi_only_sub),
+            checked = prefs.wifiOnly,
+            onCheckedChange = viewModel::setWifiOnly,
+            testTag = "switch_wifi_only"
+        )
+    }
+
+    SettingsItemCard {
+        SettingsSwitchRow(
+            title = str(R.string.settings_confirm_size),
+            subtitle = str(R.string.settings_confirm_size_sub),
+            checked = prefs.confirmBeforeDownload,
+            onCheckedChange = viewModel::setConfirmBeforeDownload,
+            testTag = "switch_confirm_size"
+        )
+    }
+
+    SettingsItemCard {
+        Text(
+            text = str(R.string.settings_speed_limit),
+            style = VeloDS.type.title,
+            color = colors.textPrimary
+        )
+        Spacer(modifier = Modifier.height(VeloSpacing.xs))
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs),
+            verticalArrangement = Arrangement.spacedBy(VeloSpacing.xs)
+        ) {
+            listOf(0, 512, 1024, 2048, 5120).forEach { limit ->
+                val label = if (limit == 0) str(R.string.speed_limit_unlimited)
+                else str(R.string.speed_limit_kbps_fmt, limit)
+                VeloChip(
+                    label = label,
+                    selected = prefs.globalSpeedLimitKbps == limit,
+                    numeric = limit > 0,
+                    onClick = { viewModel.setGlobalSpeedLimitKbps(limit) },
+                    modifier = Modifier.testTag("settings_speed_limit_$limit")
+                )
+            }
+        }
+    }
+
+    SettingsItemCard {
+        SettingsSwitchRow(
+            title = str(R.string.settings_charging_only),
+            subtitle = str(R.string.settings_charging_only_sub),
+            checked = prefs.scheduleChargingOnly,
+            onCheckedChange = viewModel::setScheduleChargingOnly,
+            testTag = "switch_charging_only"
+        )
+    }
+}
+
+@Composable
+internal fun PrivacySettingsSubPage(
+    uiState: SettingsUiState,
+    viewModel: SettingsViewModel,
+    onImportCookies: () -> Unit
+) {
+    val colors = VeloDS.colors
+    val localizedContext = LocalLocalizedContext.current
+
+    SettingsItemCard {
+        VeloButton(
+            text = if (uiState.hasCookies) str(R.string.settings_replace_cookies)
+            else str(R.string.settings_import_cookies),
+            leadingIcon = VeloIcons.Cookie,
+            variant = VeloButtonVariant.Secondary,
+            fillWidth = true,
+            onClick = onImportCookies,
+            modifier = Modifier.testTag("import_cookies_button")
+        )
+        if (uiState.hasCookies) {
+            Spacer(modifier = Modifier.height(VeloSpacing.xs))
+            VeloButton(
+                text = str(R.string.settings_delete_cookies),
+                leadingIcon = VeloIcons.Delete,
+                variant = VeloButtonVariant.Destructive,
+                fillWidth = true,
+                onClick = {
+                    viewModel.deleteCookies(
+                        localizedContext.getString(R.string.settings_cookies_deleted)
+                    )
+                },
+                modifier = Modifier.testTag("delete_cookies_button")
+            )
+        }
+    }
+
+    SettingsItemCard {
+        VeloTextField(
+            value = uiState.poToken,
+            onValueChange = viewModel::onPoTokenChange,
+            label = str(R.string.settings_po_token),
+            placeholder = "web.gvs+...",
+            numeric = true,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("po_token_input")
+        )
+        Spacer(modifier = Modifier.height(VeloSpacing.sm))
+        VeloTextField(
+            value = uiState.visitorData,
+            onValueChange = viewModel::onVisitorDataChange,
+            label = str(R.string.settings_visitor_data),
+            numeric = true,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("visitor_data_input")
+        )
+        Spacer(modifier = Modifier.height(VeloSpacing.sm))
+        VeloButton(
+            text = str(R.string.settings_save_advanced),
+            leadingIcon = VeloIcons.Check,
+            variant = VeloButtonVariant.Primary,
+            fillWidth = true,
+            onClick = {
+                viewModel.saveAdvancedTokens(
+                    localizedContext.getString(R.string.settings_advanced_saved)
+                )
+            },
+            modifier = Modifier.testTag("save_advanced_tokens_button")
+        )
+        Spacer(modifier = Modifier.height(VeloSpacing.xs))
+        Text(
+            text = str(R.string.settings_po_hint),
+            style = VeloDS.type.caption,
+            color = colors.textSecondary
+        )
+    }
+}
+
+@Composable
+internal fun AboutSettingsSubPage(
+    uiState: SettingsUiState,
+    viewModel: SettingsViewModel
+) {
+    val colors = VeloDS.colors
+    val activityContext = LocalContext.current
+    val primaryAbi = Build.SUPPORTED_ABIS.firstOrNull().orEmpty().ifBlank { "arm64-v8a" }
+
+    SettingsItemCard {
+        SettingsKeyValueRow(
+            label = str(R.string.settings_app_version),
+            value = "v${BuildConfig.VERSION_NAME}",
+            highlightValue = true
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        SettingsKeyValueRow(
+            label = str(R.string.settings_device_abi),
+            value = primaryAbi
+        )
+    }
+
+    SettingsItemCard {
+        when (val update = uiState.appUpdateResult) {
+            is UpdateCheckResult.UpdateAvailable -> {
+                VeloBentoCard(
+                    tone = VeloCardTone.Elevated,
+                    cornerRadius = VeloRadii.md,
+                    contentPadding = PaddingValues(VeloSpacing.sm),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(VeloRadii.pill))
+                                .background(colors.accentSoft)
+                                .padding(horizontal = 8.dp, vertical = 2.dp)
+                        ) {
+                            Text(
+                                text = str(R.string.settings_update_available, update.latestVersion),
+                                style = VeloDS.type.caption.copy(fontWeight = FontWeight.Bold),
+                                color = colors.accent
+                            )
+                        }
+                    }
+                    if (update.releaseNotes.isNotBlank()) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = update.releaseNotes,
+                            style = VeloDS.type.caption,
+                            color = colors.textSecondary,
+                            maxLines = 3
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    VeloButton(
+                        text = str(R.string.settings_update_now),
+                        leadingIcon = VeloIcons.Capture,
+                        variant = VeloButtonVariant.Primary,
+                        fillWidth = true,
+                        onClick = {
+                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(update.downloadUrl))
+                            activityContext.startActivity(intent)
+                        },
+                        modifier = Modifier.testTag("app_update_now_button")
+                    )
+                }
+                Spacer(modifier = Modifier.height(VeloSpacing.sm))
+            }
+            is UpdateCheckResult.UpToDate -> {
+                Text(
+                    text = str(R.string.settings_up_to_date, update.currentVersion),
+                    style = VeloDS.type.caption,
+                    color = colors.success
+                )
+                Spacer(modifier = Modifier.height(VeloSpacing.xs))
+            }
+            is UpdateCheckResult.Error -> {
+                Text(
+                    text = str(R.string.settings_update_check_failed, update.message),
+                    style = VeloDS.type.caption,
+                    color = colors.danger
+                )
+                Spacer(modifier = Modifier.height(VeloSpacing.xs))
+            }
+            null -> Unit
+        }
+
+        VeloButton(
+            text = if (uiState.isCheckingAppUpdate) str(R.string.settings_checking_update)
+            else str(R.string.settings_check_app_update),
+            leadingIcon = VeloIcons.Update,
+            variant = VeloButtonVariant.Secondary,
+            loading = uiState.isCheckingAppUpdate,
+            fillWidth = true,
+            onClick = { viewModel.checkForAppUpdate(silent = false) },
+            modifier = Modifier.testTag("check_app_update_button")
+        )
+    }
+}

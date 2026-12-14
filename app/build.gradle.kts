@@ -28,7 +28,7 @@ android {
 
     splits {
         abi {
-            isEnable = true
+            isEnable = false
             reset()
             include("arm64-v8a", "armeabi-v7a", "x86_64")
             isUniversalApk = false
@@ -36,6 +36,12 @@ android {
     }
 
     signingConfigs {
+        create("debugConfig") {
+            storeFile = file("${rootDir}/debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
         create("release") {
             val ciKeystore = file("contentslayer.jks")
             val ciPass = System.getenv("KS_PASS")
@@ -50,7 +56,7 @@ android {
 
     buildTypes {
         debug {
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("debugConfig")
         }
 
         release {
@@ -65,7 +71,7 @@ android {
             if (ciKeystore.exists() && !ciPass.isNullOrEmpty()) {
                 signingConfig = signingConfigs.getByName("release")
             } else {
-                signingConfig = signingConfigs.getByName("debug")
+                signingConfig = signingConfigs.getByName("debugConfig")
             }
         }
     }

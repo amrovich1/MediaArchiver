@@ -64,11 +64,13 @@ import com.mediaarchiver.ui.designsystem.VeloButton
 import com.mediaarchiver.ui.designsystem.VeloButtonVariant
 import com.mediaarchiver.ui.designsystem.VeloCardTone
 import com.mediaarchiver.ui.designsystem.VeloChip
+import com.mediaarchiver.ui.designsystem.VeloCollapsibleCard
 import com.mediaarchiver.ui.designsystem.VeloDS
 import com.mediaarchiver.ui.designsystem.VeloIcons
 import com.mediaarchiver.ui.designsystem.VeloRadii
 import com.mediaarchiver.ui.designsystem.VeloSpacing
 import com.mediaarchiver.ui.designsystem.VeloTextField
+import com.mediaarchiver.ui.designsystem.veloNeonBorder
 import com.mediaarchiver.ui.theme.str
 import java.text.DateFormat
 import java.util.Date
@@ -196,7 +198,7 @@ internal fun SharedTransitionScope.LibraryDetailScreen(
                     .aspectRatio(16f / 9f)
                     .clip(RoundedCornerShape(VeloRadii.xl))
                     .background(colors.surfaceHigh)
-                    .border(0.75.dp, colors.hairline.copy(alpha = 0.65f), RoundedCornerShape(VeloRadii.xl))
+                    .veloNeonBorder(cornerRadius = VeloRadii.xl, glowIntensity = 1.0f)
                     .clickable(enabled = !isFailed) { onPlayVideoOrAudio() },
                 contentAlignment = Alignment.Center
             ) {
@@ -252,8 +254,8 @@ internal fun SharedTransitionScope.LibraryDetailScreen(
                 }
             }
 
-            // Title + Metadata Bento Card
-            VeloBentoCard(tone = VeloCardTone.Default, modifier = Modifier.fillMaxWidth()) {
+            // Title + Primary Actions Bento Card
+            VeloBentoCard(tone = VeloCardTone.Elevated, modifier = Modifier.fillMaxWidth()) {
                 Text(
                     text = task.title,
                     style = VeloDS.type.headline,
@@ -267,31 +269,49 @@ internal fun SharedTransitionScope.LibraryDetailScreen(
                 )
 
                 Spacer(modifier = Modifier.height(VeloSpacing.xs))
-
-                DetailInfoRow(label = str(R.string.filter_section_platform), value = platformName)
-                if (task.channelName.isNotBlank()) {
-                    DetailInfoRow(label = str(R.string.detail_channel), value = task.channelName)
-                }
-                if (task.isFromPlaylist) {
-                    DetailInfoRow(label = str(R.string.detail_playlist), value = task.playlistTitle)
-                }
-                DetailInfoRow(
-                    label = str(R.string.detail_format),
-                    value = buildString {
-                        append(if (task.isAudioOnly) task.targetFormat.uppercase() else "${task.maxHeight}p ${task.targetFormat.uppercase()}")
-                        if (task.fileSizeBytes > 0L) append(" • ${formatBytes(task.fileSizeBytes)}")
-                    }
+                Text(
+                    text = listOfNotNull(
+                        platformName,
+                        if (task.isAudioOnly) task.targetFormat.uppercase() else "${task.maxHeight}p ${task.targetFormat.uppercase()}",
+                        if (task.fileSizeBytes > 0L) formatBytes(task.fileSizeBytes) else null
+                    ).joinToString(" • "),
+                    style = VeloDS.type.monoTabular,
+                    color = colors.accent
                 )
-                if (task.hasClip) {
-                    DetailInfoRow(
-                        label = str(R.string.detail_clip),
-                        value = "${formatTime(task.clipStartSec)} → ${formatTime(task.clipEndSec)}"
+
+                Spacer(modifier = Modifier.height(VeloSpacing.sm))
+
+                if (!isFailed) {
+                    VeloButton(
+                        text = str(R.string.action_play),
+                        leadingIcon = VeloIcons.Play,
+                        variant = VeloButtonVariant.Primary,
+                        fillWidth = true,
+                        onClick = onPlayVideoOrAudio,
+                        modifier = Modifier.testTag("detail_play_button")
                     )
+                    if (!task.isAudioOnly) {
+                        Spacer(modifier = Modifier.height(VeloSpacing.xs))
+                        VeloButton(
+                            text = str(R.string.detail_play_audio_only),
+                            leadingIcon = VeloIcons.Headphones,
+                            variant = VeloButtonVariant.Secondary,
+                            fillWidth = true,
+                            onClick = onPlayAudioOnly,
+                            modifier = Modifier.testTag("detail_play_audio_only")
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(VeloSpacing.xs))
                 }
-                DetailInfoRow(label = str(R.string.detail_date), value = dateLabel)
-                if (task.displayPath.isNotBlank()) {
-                    DetailInfoRow(label = str(R.string.detail_path), value = task.displayPath)
-                }
+
+                VeloButton(
+                    text = str(R.string.action_redownload),
+                    leadingIcon = VeloIcons.Refresh,
+                    variant = if (isFailed) VeloButtonVariant.Primary else VeloButtonVariant.Ghost,
+                    fillWidth = true,
+                    onClick = onRedownload,
+                    modifier = Modifier.testTag("detail_redownload_button")
+                )
 
                 if (isFailed && task.errorMessage.isNotBlank()) {
                     val advice = remember(task.errorMessage) {
@@ -314,15 +334,11 @@ internal fun SharedTransitionScope.LibraryDetailScreen(
                     Spacer(modifier = Modifier.height(VeloSpacing.sm))
                     VeloBentoCard(
                         tone = VeloCardTone.Low,
+                        neonColor = colors.danger,
                         cornerRadius = VeloRadii.md,
                         contentPadding = PaddingValues(VeloSpacing.sm),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .border(
-                                1.dp,
-                                colors.danger.copy(alpha = 0.45f),
-                                RoundedCornerShape(VeloRadii.md)
-                            )
                             .testTag("detail_diagnostic_card")
                     ) {
                         Row(
@@ -374,34 +390,66 @@ internal fun SharedTransitionScope.LibraryDetailScreen(
                 }
             }
 
-            // Collections & Colored Tags Bento Card
-            VeloBentoCard(tone = VeloCardTone.Default, modifier = Modifier.fillMaxWidth()) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = str(R.string.org_manage_title),
-                        style = VeloDS.type.title,
-                        color = colors.textPrimary
-                    )
-                    VeloButton(
-                        text = str(R.string.org_manage_btn),
-                        leadingIcon = VeloIcons.NewFolder,
-                        variant = VeloButtonVariant.Ghost,
-                        onClick = onOpenOrgManager,
-                        modifier = Modifier.testTag("detail_manage_org_button")
+            // Collapsible Media Information Card (Collapsed by default)
+            VeloCollapsibleCard(
+                title = str(R.string.detail_metadata_title),
+                subtitle = dateLabel,
+                leadingIcon = VeloIcons.Info,
+                defaultExpanded = false,
+                headerTag = "detail_metadata_card"
+            ) {
+                DetailInfoRow(label = str(R.string.filter_section_platform), value = platformName)
+                if (task.channelName.isNotBlank()) {
+                    DetailInfoRow(label = str(R.string.detail_channel), value = task.channelName)
+                }
+                if (task.isFromPlaylist) {
+                    DetailInfoRow(label = str(R.string.detail_playlist), value = task.playlistTitle)
+                }
+                DetailInfoRow(
+                    label = str(R.string.detail_format),
+                    value = buildString {
+                        append(if (task.isAudioOnly) task.targetFormat.uppercase() else "${task.maxHeight}p ${task.targetFormat.uppercase()}")
+                        if (task.fileSizeBytes > 0L) append(" • ${formatBytes(task.fileSizeBytes)}")
+                    }
+                )
+                if (task.hasClip) {
+                    DetailInfoRow(
+                        label = str(R.string.detail_clip),
+                        value = "${formatTime(task.clipStartSec)} → ${formatTime(task.clipEndSec)}"
                     )
                 }
+                DetailInfoRow(label = str(R.string.detail_date), value = dateLabel)
+                if (task.displayPath.isNotBlank()) {
+                    DetailInfoRow(label = str(R.string.detail_path), value = task.displayPath)
+                }
+            }
 
+            // Collapsible Collections & Colored Tags Card (Collapsed by default)
+            VeloCollapsibleCard(
+                title = str(R.string.org_manage_title),
+                subtitle = collections.firstOrNull { it.id == task.collectionId }?.name,
+                leadingIcon = VeloIcons.Folder,
+                defaultExpanded = false,
+                headerTag = "detail_org_card",
+                trailingHeaderContent = {
+                    Text(
+                        text = str(R.string.org_manage_btn),
+                        style = VeloDS.type.caption.copy(fontWeight = FontWeight.SemiBold),
+                        color = colors.accent,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(VeloRadii.sm))
+                            .clickable(onClick = onOpenOrgManager)
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                            .testTag("detail_manage_org_button")
+                    )
+                }
+            ) {
                 if (collections.isNotEmpty()) {
                     Text(
                         text = str(R.string.org_collections_title),
                         style = VeloDS.type.caption.copy(fontWeight = FontWeight.SemiBold),
                         color = colors.textSecondary
                     )
-                    Spacer(modifier = Modifier.height(6.dp))
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs),
                         verticalArrangement = Arrangement.spacedBy(VeloSpacing.xs)
@@ -417,7 +465,6 @@ internal fun SharedTransitionScope.LibraryDetailScreen(
                             )
                         }
                     }
-                    Spacer(modifier = Modifier.height(VeloSpacing.sm))
                 }
 
                 if (tags.isNotEmpty()) {
@@ -426,7 +473,6 @@ internal fun SharedTransitionScope.LibraryDetailScreen(
                         style = VeloDS.type.caption.copy(fontWeight = FontWeight.SemiBold),
                         color = colors.textSecondary
                     )
-                    Spacer(modifier = Modifier.height(6.dp))
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs),
                         verticalArrangement = Arrangement.spacedBy(VeloSpacing.xs)
@@ -443,14 +489,14 @@ internal fun SharedTransitionScope.LibraryDetailScreen(
                 }
             }
 
-            // Personal Notes Card (FTS4 Indexed)
-            VeloBentoCard(tone = VeloCardTone.Default, modifier = Modifier.fillMaxWidth()) {
-                Text(
-                    text = str(R.string.detail_notes_title),
-                    style = VeloDS.type.title,
-                    color = colors.textPrimary
-                )
-                Spacer(modifier = Modifier.height(VeloSpacing.xs))
+            // Collapsible Personal Notes Card (Collapsed by default)
+            VeloCollapsibleCard(
+                title = str(R.string.detail_notes_title),
+                subtitle = notesDraft.takeIf { it.isNotBlank() },
+                leadingIcon = VeloIcons.Notes,
+                defaultExpanded = false,
+                headerTag = "detail_notes_card"
+            ) {
                 VeloTextField(
                     value = notesDraft,
                     onValueChange = { notesDraft = it },
@@ -460,7 +506,6 @@ internal fun SharedTransitionScope.LibraryDetailScreen(
                     modifier = Modifier.testTag("detail_notes_field")
                 )
                 if (notesDraft.trim() != task.notes.trim()) {
-                    Spacer(modifier = Modifier.height(VeloSpacing.xs))
                     VeloButton(
                         text = str(R.string.detail_notes_save),
                         leadingIcon = VeloIcons.Check,
@@ -471,19 +516,19 @@ internal fun SharedTransitionScope.LibraryDetailScreen(
                 }
             }
 
-            // Source Link Card
-            VeloBentoCard(tone = VeloCardTone.Low, modifier = Modifier.fillMaxWidth()) {
+            // Collapsible Source Link Card (Collapsed by default)
+            VeloCollapsibleCard(
+                title = str(R.string.detail_source_link),
+                subtitle = platformName,
+                leadingIcon = VeloIcons.Link,
+                defaultExpanded = false,
+                headerTag = "detail_source_card"
+            ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs)
                 ) {
-                    Icon(
-                        imageVector = VeloIcons.Link,
-                        contentDescription = null,
-                        tint = colors.accent,
-                        modifier = Modifier.size(18.dp)
-                    )
                     Text(
                         text = task.url,
                         style = VeloDS.type.monoTabular,
@@ -500,41 +545,6 @@ internal fun SharedTransitionScope.LibraryDetailScreen(
                         )
                     }
                 }
-            }
-
-            // Primary Playback / Re-download Actions
-            VeloBentoCard(tone = VeloCardTone.Elevated, modifier = Modifier.fillMaxWidth()) {
-                if (!isFailed) {
-                    VeloButton(
-                        text = str(R.string.action_play),
-                        leadingIcon = VeloIcons.Play,
-                        variant = VeloButtonVariant.Primary,
-                        fillWidth = true,
-                        onClick = onPlayVideoOrAudio,
-                        modifier = Modifier.testTag("detail_play_button")
-                    )
-                    if (!task.isAudioOnly) {
-                        Spacer(modifier = Modifier.height(VeloSpacing.xs))
-                        VeloButton(
-                            text = str(R.string.detail_play_audio_only),
-                            leadingIcon = VeloIcons.Headphones,
-                            variant = VeloButtonVariant.Secondary,
-                            fillWidth = true,
-                            onClick = onPlayAudioOnly,
-                            modifier = Modifier.testTag("detail_play_audio_only")
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(VeloSpacing.xs))
-                }
-
-                VeloButton(
-                    text = str(R.string.action_redownload),
-                    leadingIcon = VeloIcons.Refresh,
-                    variant = if (isFailed) VeloButtonVariant.Primary else VeloButtonVariant.Ghost,
-                    fillWidth = true,
-                    onClick = onRedownload,
-                    modifier = Modifier.testTag("detail_redownload_button")
-                )
             }
         }
     }

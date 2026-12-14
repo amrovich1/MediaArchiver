@@ -72,7 +72,8 @@ data class PreferencesBackupSnapshot(
     val globalSpeedLimitKbps: Int = 0,
     val scheduleChargingOnly: Boolean = false,
     val smartQualityEnabled: Boolean = true,
-    val hideInRecents: Boolean = false
+    val hideInRecents: Boolean = false,
+    val concurrentFragments: Int = 4
 )
 
 data class UserPreferences(
@@ -98,7 +99,8 @@ data class UserPreferences(
     val globalSpeedLimitKbps: Int = 0,
     val scheduleChargingOnly: Boolean = false,
     val smartQualityEnabled: Boolean = true,
-    val hideInRecents: Boolean = false
+    val hideInRecents: Boolean = false,
+    val concurrentFragments: Int = 4
 )
 
 class SettingsDataStore(private val context: Context) {
@@ -129,6 +131,7 @@ class SettingsDataStore(private val context: Context) {
         val SCHEDULE_CHARGING_ONLY = booleanPreferencesKey("schedule_charging_only")
         val SMART_QUALITY_ENABLED = booleanPreferencesKey("smart_quality_enabled")
         val HIDE_IN_RECENTS = booleanPreferencesKey("hide_in_recents")
+        val CONCURRENT_FRAGMENTS = intPreferencesKey("concurrent_fragments")
     }
 
     val preferences: Flow<UserPreferences> = context.veloDataStore.data.map { prefs ->
@@ -171,7 +174,8 @@ class SettingsDataStore(private val context: Context) {
             globalSpeedLimitKbps = (prefs[Keys.GLOBAL_SPEED_LIMIT_KBPS] ?: 0).coerceAtLeast(0),
             scheduleChargingOnly = prefs[Keys.SCHEDULE_CHARGING_ONLY] ?: false,
             smartQualityEnabled = prefs[Keys.SMART_QUALITY_ENABLED] ?: true,
-            hideInRecents = prefs[Keys.HIDE_IN_RECENTS] ?: false
+            hideInRecents = prefs[Keys.HIDE_IN_RECENTS] ?: false,
+            concurrentFragments = (prefs[Keys.CONCURRENT_FRAGMENTS] ?: 4).coerceIn(1, 8)
         )
     }
 
@@ -264,6 +268,10 @@ class SettingsDataStore(private val context: Context) {
         context.veloDataStore.edit { it[Keys.HIDE_IN_RECENTS] = enabled }
     }
 
+    suspend fun setConcurrentFragments(count: Int) {
+        context.veloDataStore.edit { it[Keys.CONCURRENT_FRAGMENTS] = count.coerceIn(1, 8) }
+    }
+
     suspend fun addRecentLink(link: RecentCaptureLink) {
         context.veloDataStore.edit { prefs ->
             val existing = runCatching {
@@ -302,6 +310,7 @@ class SettingsDataStore(private val context: Context) {
             it[Keys.FILENAME_TEMPLATE] = "{title}"
             it[Keys.AUTO_SUBFOLDER_PLATFORM] = false
             it[Keys.SMART_QUALITY_ENABLED] = true
+            it[Keys.CONCURRENT_FRAGMENTS] = 4
         }
     }
 
@@ -336,7 +345,8 @@ class SettingsDataStore(private val context: Context) {
             globalSpeedLimitKbps = current.globalSpeedLimitKbps,
             scheduleChargingOnly = current.scheduleChargingOnly,
             smartQualityEnabled = current.smartQualityEnabled,
-            hideInRecents = current.hideInRecents
+            hideInRecents = current.hideInRecents,
+            concurrentFragments = current.concurrentFragments
         )
     }
 
@@ -362,6 +372,7 @@ class SettingsDataStore(private val context: Context) {
             it[Keys.SCHEDULE_CHARGING_ONLY] = snap.scheduleChargingOnly
             it[Keys.SMART_QUALITY_ENABLED] = snap.smartQualityEnabled
             it[Keys.HIDE_IN_RECENTS] = snap.hideInRecents
+            it[Keys.CONCURRENT_FRAGMENTS] = snap.concurrentFragments.coerceIn(1, 8)
             it[Keys.ONBOARDING_COMPLETED] = true
         }
     }

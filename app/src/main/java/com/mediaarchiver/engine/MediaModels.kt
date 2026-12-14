@@ -78,7 +78,8 @@ data class DownloadSpec(
     val filenameTemplate: String = "{title}",
     val autoSubfolder: Boolean = false,
     val speedLimitKbps: Int = 0,
-    val skipCookies: Boolean = false
+    val skipCookies: Boolean = false,
+    val concurrentFragments: Int = 4
 ) {
     val hasPrimaryClip: Boolean get() = clipStart >= 0 && clipEnd > clipStart
     val hasClip: Boolean get() = hasPrimaryClip || extraClips.isNotEmpty()

@@ -92,10 +92,9 @@ fun QueueScreen(
             if (waitingForWifi) {
                 VeloBentoCard(
                     tone = VeloCardTone.Elevated,
+                    neonColor = colors.warning,
                     contentPadding = PaddingValues(horizontal = VeloSpacing.md, vertical = VeloSpacing.sm),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .border(0.75.dp, colors.warning.copy(alpha = 0.5f), RoundedCornerShape(VeloRadii.lg))
+                    modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -118,10 +117,9 @@ fun QueueScreen(
             if (waitingForCharging) {
                 VeloBentoCard(
                     tone = VeloCardTone.Elevated,
+                    neonColor = colors.accent,
                     contentPadding = PaddingValues(horizontal = VeloSpacing.md, vertical = VeloSpacing.sm),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .border(0.75.dp, colors.accent.copy(alpha = 0.45f), RoundedCornerShape(VeloRadii.lg))
+                    modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,

@@ -194,9 +194,10 @@ fun VeloApp(
             VeloTabs.firstOrNull { it.id == id }?.let { navigateTo(it.route) }
         }
 
+        val navReady = navBackStackEntry != null
         val incomingUrl = sharedUrl.value
-        LaunchedEffect(incomingUrl) {
-            if (incomingUrl != null) {
+        LaunchedEffect(incomingUrl, navReady) {
+            if (incomingUrl != null && navReady) {
                 captureViewModel.onSharedUrlReceived(incomingUrl)
                 sharedUrl.value = null
                 navigateTo(VeloRoute.Capture)

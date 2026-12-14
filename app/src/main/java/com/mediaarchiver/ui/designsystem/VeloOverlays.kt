@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -42,7 +43,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 
 /**
- * Custom Velo Bottom Sheet with scrim, drag handle, navigation-bar inset safety, and BackHandler.
+ * Custom Velo Bottom Sheet with scrim, drag handle, navigation/status-bar inset safety, and BackHandler.
  */
 @Composable
 fun VeloBottomSheet(
@@ -67,6 +68,8 @@ fun VeloBottomSheet(
             modifier = Modifier
                 .fillMaxSize()
                 .background(colors.scrim)
+                .statusBarsPadding()
+                .padding(top = VeloSpacing.md)
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
@@ -81,8 +84,8 @@ fun VeloBottomSheet(
                     .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
                     .background(colors.surface)
                     .border(
-                        width = 0.75.dp,
-                        color = colors.hairline.copy(alpha = 0.7f),
+                        width = 0.9.dp,
+                        color = colors.accent.copy(alpha = 0.28f),
                         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
                     )
                     .clickable(

@@ -6,9 +6,12 @@ import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -19,6 +22,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -46,6 +51,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -59,8 +65,10 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mediaarchiver.R
 import com.mediaarchiver.data.db.DownloadTaskEntity
+import com.mediaarchiver.ui.designsystem.VeloBentoCard
 import com.mediaarchiver.ui.designsystem.VeloButton
 import com.mediaarchiver.ui.designsystem.VeloButtonVariant
+import com.mediaarchiver.ui.designsystem.VeloCardTone
 import com.mediaarchiver.ui.designsystem.VeloChip
 import com.mediaarchiver.ui.designsystem.VeloDS
 import com.mediaarchiver.ui.designsystem.VeloDialog
@@ -70,6 +78,7 @@ import com.mediaarchiver.ui.designsystem.VeloMotion
 import com.mediaarchiver.ui.designsystem.VeloRadii
 import com.mediaarchiver.ui.designsystem.VeloSearchField
 import com.mediaarchiver.ui.designsystem.VeloSpacing
+import com.mediaarchiver.ui.designsystem.veloNeonBorder
 import com.mediaarchiver.ui.theme.str
 import com.mediaarchiver.ui.viewmodel.DateGroupBucket
 import com.mediaarchiver.ui.viewmodel.LibraryFilter
@@ -117,6 +126,7 @@ fun LibraryScreen(
     var showSaveSmartSearchDialog by remember { mutableStateOf(false) }
     var showVaultStatsSheet by remember { mutableStateOf(false) }
     var showSubscriptionsSheet by remember { mutableStateOf(false) }
+    var showQuickFilters by rememberSaveable { mutableStateOf(false) }
 
     val copiedMsg = str(R.string.copied_to_clipboard)
     val unavailableMsg = str(R.string.file_unavailable)
@@ -352,19 +362,23 @@ fun LibraryScreen(
                                             )
                                         }
                                         if (tasks.isNotEmpty()) {
-                                            VeloButton(
-                                                text = str(R.string.library_clear_all),
-                                                leadingIcon = VeloIcons.DeleteSweep,
-                                                variant = VeloButtonVariant.Ghost,
+                                            IconButton(
                                                 onClick = { showClearAllDialog = true },
                                                 modifier = Modifier.testTag("library_clear_all_button")
-                                            )
+                                            ) {
+                                                Icon(
+                                                    imageVector = VeloIcons.DeleteSweep,
+                                                    contentDescription = str(R.string.library_clear_all),
+                                                    tint = colors.danger
+                                                )
+                                            }
                                         }
                                     }
                                 }
                             }
 
-                            // Instant Search + Filter trigger
+                            // Clean Search Bar + Quick Filters Drawer Toggle + Advanced Filters Sheet Trigger
+                            val hasActiveFilters = filterState.activeFilterCount > 0 || grouping != com.mediaarchiver.ui.viewmodel.LibraryGrouping.NONE
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs),
@@ -380,16 +394,37 @@ fun LibraryScreen(
                                         .testTag("library_search_field")
                                 )
 
-                                val hasActiveFilters = filterState.activeFilterCount > 0
+                                Box(
+                                    modifier = Modifier
+                                        .size(50.dp)
+                                        .clip(RoundedCornerShape(VeloRadii.md))
+                                        .background(if (showQuickFilters) colors.accentSoft else colors.surface)
+                                        .veloNeonBorder(
+                                            cornerRadius = VeloRadii.md,
+                                            glowColor = if (showQuickFilters) colors.accent else null,
+                                            glowIntensity = if (showQuickFilters) 1.15f else 0.7f
+                                        )
+                                        .clickable { showQuickFilters = !showQuickFilters }
+                                        .testTag("library_quick_filters_toggle"),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = if (showQuickFilters) VeloIcons.ExpandLess else VeloIcons.ExpandMore,
+                                        contentDescription = str(R.string.library_quick_filters),
+                                        tint = if (showQuickFilters) colors.accent else colors.textSecondary,
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                }
+
                                 Row(
                                     modifier = Modifier
-                                        .heightIn(min = 52.dp)
+                                        .heightIn(min = 50.dp)
                                         .clip(RoundedCornerShape(VeloRadii.md))
-                                        .background(if (hasActiveFilters) colors.accentSoft else colors.surfaceHigh)
-                                        .border(
-                                            1.dp,
-                                            if (hasActiveFilters) colors.accent else colors.hairline.copy(alpha = 0.6f),
-                                            RoundedCornerShape(VeloRadii.md)
+                                        .background(if (hasActiveFilters) colors.accentSoft else colors.surface)
+                                        .veloNeonBorder(
+                                            cornerRadius = VeloRadii.md,
+                                            glowColor = if (hasActiveFilters) colors.accent else null,
+                                            glowIntensity = if (hasActiveFilters) 1.2f else 0.7f
                                         )
                                         .clickable { showFiltersSheet = true }
                                         .padding(horizontal = 14.dp)
@@ -403,7 +438,7 @@ fun LibraryScreen(
                                         tint = if (hasActiveFilters) colors.accent else colors.textSecondary,
                                         modifier = Modifier.size(20.dp)
                                     )
-                                    if (hasActiveFilters) {
+                                    if (filterState.activeFilterCount > 0) {
                                         Box(
                                             modifier = Modifier
                                                 .size(20.dp)
@@ -421,73 +456,146 @@ fun LibraryScreen(
                                 }
                             }
 
-                            // Quick Status Chips
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs),
-                                verticalAlignment = Alignment.CenterVertically
+                            // Collapsed-by-default logical Quick Filters, Grouping & Smart Searches Drawer
+                            AnimatedVisibility(
+                                visible = showQuickFilters,
+                                enter = fadeIn(VeloMotion.shortTween(reduceMotion)) +
+                                    expandVertically(VeloMotion.shortTween(reduceMotion)),
+                                exit = fadeOut(VeloMotion.shortTween(reduceMotion)) +
+                                    shrinkVertically(VeloMotion.shortTween(reduceMotion))
                             ) {
-                                listOf(
-                                    LibraryFilter.ALL to str(R.string.filter_all),
-                                    LibraryFilter.COMPLETED to str(R.string.filter_completed),
-                                    LibraryFilter.FAILED to str(R.string.filter_failed),
-                                    LibraryFilter.VIDEO to str(R.string.filter_video),
-                                    LibraryFilter.AUDIO to str(R.string.filter_audio),
-                                    LibraryFilter.CLIPPED to str(R.string.filter_clipped)
-                                ).forEach { (item, label) ->
-                                    VeloChip(
-                                        label = label,
-                                        selected = filterState.statusFilter == item,
-                                        onClick = { viewModel.onFilterChange(item) },
-                                        modifier = Modifier.testTag("library_filter_${item.name.lowercase()}")
-                                    )
+                                VeloBentoCard(
+                                    tone = VeloCardTone.Default,
+                                    contentPadding = PaddingValues(VeloSpacing.sm),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(verticalArrangement = Arrangement.spacedBy(VeloSpacing.sm)) {
+                                        Text(
+                                            text = str(R.string.filter_section_type),
+                                            style = VeloDS.type.caption.copy(fontWeight = FontWeight.SemiBold),
+                                            color = colors.textSecondary
+                                        )
+                                        @OptIn(ExperimentalLayoutApi::class)
+                                        FlowRow(
+                                            horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs),
+                                            verticalArrangement = Arrangement.spacedBy(VeloSpacing.xs)
+                                        ) {
+                                            listOf(
+                                                LibraryFilter.ALL to str(R.string.filter_all),
+                                                LibraryFilter.COMPLETED to str(R.string.filter_completed),
+                                                LibraryFilter.FAILED to str(R.string.filter_failed),
+                                                LibraryFilter.VIDEO to str(R.string.filter_video),
+                                                LibraryFilter.AUDIO to str(R.string.filter_audio),
+                                                LibraryFilter.CLIPPED to str(R.string.filter_clipped)
+                                            ).forEach { (item, label) ->
+                                                VeloChip(
+                                                    label = label,
+                                                    selected = filterState.statusFilter == item,
+                                                    onClick = { viewModel.onFilterChange(item) },
+                                                    modifier = Modifier.testTag("library_filter_${item.name.lowercase()}")
+                                                )
+                                            }
+                                            VeloChip(
+                                                label = str(R.string.filter_favorites),
+                                                selected = filterState.favoriteOnly,
+                                                leadingIcon = VeloIcons.Favorite,
+                                                onClick = { viewModel.onFavoriteOnlyChange(!filterState.favoriteOnly) },
+                                                modifier = Modifier.testTag("library_filter_favorites")
+                                            )
+                                        }
+
+                                        Text(
+                                            text = str(R.string.library_grouping_title),
+                                            style = VeloDS.type.caption.copy(fontWeight = FontWeight.SemiBold),
+                                            color = colors.textSecondary
+                                        )
+                                        LibraryGroupingRow(
+                                            selected = grouping,
+                                            onSelect = viewModel::setGrouping
+                                        )
+
+                                        if (smartSearches.isNotEmpty() || query.isNotBlank() || hasActiveFilters) {
+                                            Text(
+                                                text = str(R.string.library_smart_searches),
+                                                style = VeloDS.type.caption.copy(fontWeight = FontWeight.SemiBold),
+                                                color = colors.textSecondary
+                                            )
+                                            @OptIn(ExperimentalLayoutApi::class)
+                                            FlowRow(
+                                                horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs),
+                                                verticalArrangement = Arrangement.spacedBy(VeloSpacing.xs)
+                                            ) {
+                                                smartSearches.forEach { saved ->
+                                                    SmartSearchQuickChip(
+                                                        label = saved.name,
+                                                        onClick = { viewModel.applySmartSearch(saved) },
+                                                        onLongPress = {
+                                                            viewModel.deleteSmartSearch(saved.id)
+                                                            onShowMessage(smartSearchRemovedMsg)
+                                                        },
+                                                        modifier = Modifier.testTag("smart_search_${saved.id}")
+                                                    )
+                                                }
+                                                if (query.isNotBlank() || filterState.activeFilterCount > 0) {
+                                                    VeloChip(
+                                                        label = str(R.string.smart_search_save_chip),
+                                                        selected = false,
+                                                        leadingIcon = VeloIcons.Bookmark,
+                                                        onClick = { showSaveSmartSearchDialog = true },
+                                                        modifier = Modifier.testTag("library_save_smart_search")
+                                                    )
+                                                }
+                                                if (hasActiveFilters) {
+                                                    VeloChip(
+                                                        label = str(R.string.filter_reset_all),
+                                                        selected = false,
+                                                        leadingIcon = VeloIcons.Reset,
+                                                        onClick = {
+                                                            viewModel.resetFilters()
+                                                            viewModel.setGrouping(com.mediaarchiver.ui.viewmodel.LibraryGrouping.NONE)
+                                                        },
+                                                        modifier = Modifier.testTag("library_reset_filters_quick")
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
-                                VeloChip(
-                                    label = str(R.string.filter_favorites),
-                                    selected = filterState.favoriteOnly,
-                                    leadingIcon = VeloIcons.Favorite,
-                                    onClick = { viewModel.onFavoriteOnlyChange(!filterState.favoriteOnly) },
-                                    modifier = Modifier.testTag("library_filter_favorites")
-                                )
-                                smartSearches.forEach { saved ->
-                                    SmartSearchQuickChip(
-                                        label = saved.name,
-                                        onClick = { viewModel.applySmartSearch(saved) },
-                                        onLongPress = {
-                                            viewModel.deleteSmartSearch(saved.id)
-                                            onShowMessage(smartSearchRemovedMsg)
-                                        },
-                                        modifier = Modifier.testTag("smart_search_${saved.id}")
-                                    )
-                                }
-                                if (query.isNotBlank() || filterState.activeFilterCount > 0) {
+                            }
+
+                            // Compact active summary bar only when filters/search are active and drawer is closed
+                            if (!showQuickFilters && (query.isNotBlank() || hasActiveFilters)) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    if (filterState.activeFilterCount > 0) {
+                                        VeloChip(
+                                            label = str(R.string.library_active_filters_fmt, filterState.activeFilterCount),
+                                            selected = true,
+                                            leadingIcon = VeloIcons.Tune,
+                                            onClick = { showFiltersSheet = true }
+                                        )
+                                    }
                                     VeloChip(
                                         label = str(R.string.smart_search_save_chip),
                                         selected = false,
                                         leadingIcon = VeloIcons.Bookmark,
-                                        onClick = { showSaveSmartSearchDialog = true },
-                                        modifier = Modifier.testTag("library_save_smart_search")
+                                        onClick = { showSaveSmartSearchDialog = true }
                                     )
-                                }
-                                if (filterState.activeFilterCount > 0) {
                                     VeloChip(
                                         label = str(R.string.filter_reset_all),
                                         selected = false,
                                         leadingIcon = VeloIcons.Reset,
-                                        onClick = viewModel::resetFilters,
-                                        modifier = Modifier.testTag("library_reset_filters_quick")
+                                        onClick = {
+                                            viewModel.resetFilters()
+                                            viewModel.setGrouping(com.mediaarchiver.ui.viewmodel.LibraryGrouping.NONE)
+                                        }
                                     )
                                 }
-                            }
-
-                            // Grouping Bar
-                            if (tasks.isNotEmpty()) {
-                                LibraryGroupingRow(
-                                    selected = grouping,
-                                    onSelect = viewModel::setGrouping
-                                )
                             }
 
                             // Library Content (Empty / List / Adaptive Grid)

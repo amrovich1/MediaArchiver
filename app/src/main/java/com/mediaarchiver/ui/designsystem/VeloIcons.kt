@@ -2,6 +2,7 @@ package com.mediaarchiver.ui.designsystem
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.ArrowUpward
@@ -91,6 +92,7 @@ object VeloIcons {
     val Settings = Icons.Rounded.Settings
 
     val Back = Icons.AutoMirrored.Rounded.ArrowBack
+    val ChevronRight = Icons.AutoMirrored.Rounded.KeyboardArrowRight
     val Add = Icons.Rounded.Add
     val Close = Icons.Rounded.Close
     val Check = Icons.Rounded.Check

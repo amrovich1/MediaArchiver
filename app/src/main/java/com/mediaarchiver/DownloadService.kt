@@ -245,13 +245,20 @@ class DownloadService : Service() {
             filenameTemplate = effectiveTemplate,
             autoSubfolder = currentPrefs.autoSubfolderByPlatform,
             speedLimitKbps = effectiveSpeedLimit,
-            skipCookies = task.skipCookies
+            skipCookies = task.skipCookies,
+            concurrentFragments = currentPrefs.concurrentFragments
         )
 
         dao.updateStatus(task.id, TaskStatus.DOWNLOADING, getString(R.string.notif_preparing))
         acquireWakeLock()
 
         val listener = object : DownloadSession.Listener {
+            @Volatile
+            private var lastDbProgressMs = 0L
+
+            @Volatile
+            private var lastDbFraction = -1f
+
             override fun onStatus(text: String) {
                 scope.launch {
                     val current = dao.getById(task.id)
@@ -263,6 +270,15 @@ class DownloadService : Service() {
             }
 
             override fun onProgress(update: ProgressUpdate) {
+                val now = SystemClock.elapsedRealtime()
+                val delta = kotlin.math.abs(update.fraction - lastDbFraction)
+                val shouldPersist = update.fraction >= 0.995f ||
+                    lastDbProgressMs == 0L ||
+                    (now - lastDbProgressMs >= 180L && delta >= 0.004f)
+                if (!shouldPersist) return
+                lastDbProgressMs = now
+                lastDbFraction = update.fraction
+
                 scope.launch {
                     dao.updateProgress(
                         id = task.id,
@@ -272,7 +288,6 @@ class DownloadService : Service() {
                         speed = update.speedText,
                         eta = update.etaText
                     )
-                    val now = SystemClock.elapsedRealtime()
                     if (now - lastNotifyMs >= 900L) {
                         lastNotifyMs = now
                         val current = dao.getById(task.id)

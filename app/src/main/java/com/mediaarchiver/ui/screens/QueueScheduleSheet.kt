@@ -1,6 +1,7 @@
 package com.mediaarchiver.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -8,6 +9,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -65,91 +68,99 @@ internal fun QueueScheduleSheet(
                 style = VeloDS.type.headline,
                 color = colors.textPrimary
             )
-            Text(
-                text = task.title,
-                style = VeloDS.type.body.copy(fontWeight = FontWeight.SemiBold),
-                color = colors.accent,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-
-            Text(
-                text = str(R.string.capture_schedule_title),
-                style = VeloDS.type.caption.copy(fontWeight = FontWeight.SemiBold),
-                color = colors.textSecondary
-            )
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs),
-                verticalArrangement = Arrangement.spacedBy(VeloSpacing.xs)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f, fill = false)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(VeloSpacing.sm)
             ) {
-                listOf(
-                    0 to str(R.string.schedule_now),
-                    15 to str(R.string.schedule_in_15m),
-                    60 to str(R.string.schedule_in_1h),
-                    180 to str(R.string.schedule_in_3h)
-                ).forEach { (mins, label) ->
-                    VeloChip(
-                        label = label,
-                        selected = delayMinutes == mins,
-                        onClick = { delayMinutes = mins }
-                    )
-                }
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Icon(
-                        imageVector = VeloIcons.Charging,
-                        contentDescription = null,
-                        tint = colors.accent,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Text(
-                        text = str(R.string.schedule_charging_only),
-                        style = VeloDS.type.body,
-                        color = colors.textPrimary
-                    )
-                }
-                VeloToggle(
-                    checked = requireCharging,
-                    onCheckedChange = { requireCharging = it },
-                    contentDesc = str(R.string.schedule_charging_only)
+                Text(
+                    text = task.title,
+                    style = VeloDS.type.body.copy(fontWeight = FontWeight.SemiBold),
+                    color = colors.accent,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
                 )
-            }
 
-            Text(
-                text = str(R.string.speed_limit_title),
-                style = VeloDS.type.caption.copy(fontWeight = FontWeight.SemiBold),
-                color = colors.textSecondary
-            )
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs),
-                verticalArrangement = Arrangement.spacedBy(VeloSpacing.xs)
-            ) {
-                listOf(
-                    0 to str(R.string.speed_limit_unlimited),
-                    512 to "512 KB/s",
-                    1024 to "1 MB/s",
-                    3072 to "3 MB/s"
-                ).forEach { (kbps, label) ->
-                    VeloChip(
-                        label = label,
-                        selected = speedLimitKbps == kbps,
-                        numeric = kbps > 0,
-                        onClick = { speedLimitKbps = kbps }
+                Text(
+                    text = str(R.string.capture_schedule_title),
+                    style = VeloDS.type.caption.copy(fontWeight = FontWeight.SemiBold),
+                    color = colors.textSecondary
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs),
+                    verticalArrangement = Arrangement.spacedBy(VeloSpacing.xs)
+                ) {
+                    listOf(
+                        0 to str(R.string.schedule_now),
+                        15 to str(R.string.schedule_in_15m),
+                        60 to str(R.string.schedule_in_1h),
+                        180 to str(R.string.schedule_in_3h)
+                    ).forEach { (mins, label) ->
+                        VeloChip(
+                            label = label,
+                            selected = delayMinutes == mins,
+                            onClick = { delayMinutes = mins }
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(
+                            imageVector = VeloIcons.Charging,
+                            contentDescription = null,
+                            tint = colors.accent,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = str(R.string.schedule_charging_only),
+                            style = VeloDS.type.body,
+                            color = colors.textPrimary
+                        )
+                    }
+                    VeloToggle(
+                        checked = requireCharging,
+                        onCheckedChange = { requireCharging = it },
+                        contentDesc = str(R.string.schedule_charging_only)
                     )
+                }
+
+                Text(
+                    text = str(R.string.speed_limit_title),
+                    style = VeloDS.type.caption.copy(fontWeight = FontWeight.SemiBold),
+                    color = colors.textSecondary
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs),
+                    verticalArrangement = Arrangement.spacedBy(VeloSpacing.xs)
+                ) {
+                    listOf(
+                        0 to str(R.string.speed_limit_unlimited),
+                        512 to "512 KB/s",
+                        1024 to "1 MB/s",
+                        3072 to "3 MB/s"
+                    ).forEach { (kbps, label) ->
+                        VeloChip(
+                            label = label,
+                            selected = speedLimitKbps == kbps,
+                            numeric = kbps > 0,
+                            onClick = { speedLimitKbps = kbps }
+                        )
+                    }
                 }
             }
 
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(2.dp))
             VeloButton(
                 text = str(R.string.action_done),
                 leadingIcon = VeloIcons.Check,
