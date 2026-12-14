@@ -15,8 +15,11 @@ import com.mediaarchiver.domain.EnqueueOutcome
 import com.mediaarchiver.domain.EnqueueRequest
 import com.mediaarchiver.domain.SmartRecommendation
 import com.mediaarchiver.engine.ChapterOption
+import com.mediaarchiver.engine.DirectFileInfo
 import com.mediaarchiver.engine.DownloadCancelledException
+import com.mediaarchiver.engine.InspectOutcome
 import com.mediaarchiver.engine.MediaInfo
+import com.mediaarchiver.engine.ScrapedPageResult
 import com.mediaarchiver.engine.cleanUrl
 import com.mediaarchiver.engine.formatTime
 import com.mediaarchiver.engine.isPlausibleUrl
@@ -37,6 +40,12 @@ sealed interface InspectUi {
     data object Idle : InspectUi
     data object Loading : InspectUi
     data class Ready(val info: MediaInfo) : InspectUi
+    data class DirectReady(val file: DirectFileInfo) : InspectUi
+    data class PageMediaReady(
+        val page: ScrapedPageResult,
+        val selectedUrls: Set<String>,
+        val showSmallIcons: Boolean = false
+    ) : InspectUi
     data class Failed(val reason: String) : InspectUi
 }
 
@@ -281,6 +290,42 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    fun toggleScrapedItem(url: String) {
+        _uiState.update { state ->
+            val current = state.inspect as? InspectUi.PageMediaReady ?: return@update state
+            val next = if (url in current.selectedUrls) {
+                current.selectedUrls - url
+            } else {
+                current.selectedUrls + url
+            }
+            state.copy(inspect = current.copy(selectedUrls = next))
+        }
+    }
+
+    fun toggleShowSmallIcons() {
+        _uiState.update { state ->
+            val current = state.inspect as? InspectUi.PageMediaReady ?: return@update state
+            state.copy(inspect = current.copy(showSmallIcons = !current.showSmallIcons))
+        }
+    }
+
+    fun selectAllScraped(selectAll: Boolean) {
+        _uiState.update { state ->
+            val current = state.inspect as? InspectUi.PageMediaReady ?: return@update state
+            val visibleItems = if (current.showSmallIcons) {
+                current.page.items
+            } else {
+                current.page.items.filterNot { it.isSmallIcon }
+            }
+            val next = if (selectAll) {
+                visibleItems.map { it.url }.toSet()
+            } else {
+                emptySet()
+            }
+            state.copy(inspect = current.copy(selectedUrls = next))
+        }
+    }
+
     fun setClipEnabled(enabled: Boolean) {
         val duration = (_uiState.value.inspect as? InspectUi.Ready)?.info?.durationSec ?: 0
         _uiState.update { state ->
@@ -423,11 +468,53 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
             _uiState.update { it.copy(inspect = InspectUi.Idle) }
         }
 
-        val info = (state.inspect as? InspectUi.Ready)?.info
         val scheduledAt = if (state.scheduledDelayMinutes > 0) {
             System.currentTimeMillis() + state.scheduledDelayMinutes * 60_000L
         } else 0L
 
+        when (val currentInspect = state.inspect) {
+            is InspectUi.DirectReady -> {
+                viewModelScope.launch {
+                    val outcome = enqueueUseCase.prepareOrEnqueueDirect(
+                        file = currentInspect.file,
+                        prioritize = prioritize,
+                        confirmBeforeDownload = preferences.value.confirmBeforeDownload,
+                        filenameTemplate = state.taskFilenameTemplate,
+                        speedLimitKbps = state.taskSpeedLimitKbps,
+                        scheduledAtMs = scheduledAt,
+                        requireCharging = state.requireCharging
+                    )
+                    handleEnqueueOutcome(outcome, prioritize)
+                }
+                return
+            }
+
+            is InspectUi.PageMediaReady -> {
+                val chosen = currentInspect.page.items.filter { it.url in currentInspect.selectedUrls }
+                if (chosen.isEmpty()) return
+                viewModelScope.launch {
+                    val count = enqueueUseCase.enqueueScrapedItems(
+                        page = currentInspect.page,
+                        items = chosen,
+                        prioritize = prioritize,
+                        filenameTemplate = state.taskFilenameTemplate,
+                        speedLimitKbps = state.taskSpeedLimitKbps,
+                        scheduledAtMs = scheduledAt,
+                        requireCharging = state.requireCharging
+                    )
+                    if (count > 0) {
+                        val key = if (count > 1) "queued_batch:$count" else "queued_one"
+                        _effects.emit(CaptureEffect.ShowFeedback(key, isError = false))
+                        _effects.emit(CaptureEffect.DownloadEnqueued(count, goToQueue = prioritize || count > 1))
+                    }
+                }
+                return
+            }
+
+            else -> Unit
+        }
+
+        val info = (state.inspect as? InspectUi.Ready)?.info
         viewModelScope.launch {
             val outcome = enqueueUseCase.prepareOrEnqueue(
                 EnqueueRequest(
@@ -455,29 +542,33 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
                     requireCharging = state.requireCharging
                 )
             )
-            when (outcome) {
-                is EnqueueOutcome.ValidationError -> {
-                    _effects.emit(CaptureEffect.ShowFeedback(outcome.feedbackKey, isError = true))
-                }
-                is EnqueueOutcome.NeedsConfirmation -> {
-                    _uiState.update {
-                        it.copy(
-                            pendingConfirm = PendingConfirmation(
-                                tasks = outcome.tasks,
-                                prioritize = outcome.prioritize,
-                                estimatedBytes = outcome.estimatedBytes,
-                                summaryType = outcome.summaryType,
-                                clipStart = outcome.clipStart,
-                                clipEnd = outcome.clipEnd
-                            )
+            handleEnqueueOutcome(outcome, prioritize)
+        }
+    }
+
+    private suspend fun handleEnqueueOutcome(outcome: EnqueueOutcome, prioritize: Boolean) {
+        when (outcome) {
+            is EnqueueOutcome.ValidationError -> {
+                _effects.emit(CaptureEffect.ShowFeedback(outcome.feedbackKey, isError = true))
+            }
+            is EnqueueOutcome.NeedsConfirmation -> {
+                _uiState.update {
+                    it.copy(
+                        pendingConfirm = PendingConfirmation(
+                            tasks = outcome.tasks,
+                            prioritize = outcome.prioritize,
+                            estimatedBytes = outcome.estimatedBytes,
+                            summaryType = outcome.summaryType,
+                            clipStart = outcome.clipStart,
+                            clipEnd = outcome.clipEnd
                         )
-                    }
+                    )
                 }
-                is EnqueueOutcome.Enqueued -> {
-                    val key = if (outcome.count > 1) "queued_batch:${outcome.count}" else "queued_one"
-                    _effects.emit(CaptureEffect.ShowFeedback(key, isError = false))
-                    _effects.emit(CaptureEffect.DownloadEnqueued(outcome.count, goToQueue = prioritize || outcome.count > 1))
-                }
+            }
+            is EnqueueOutcome.Enqueued -> {
+                val key = if (outcome.count > 1) "queued_batch:${outcome.count}" else "queued_one"
+                _effects.emit(CaptureEffect.ShowFeedback(key, isError = false))
+                _effects.emit(CaptureEffect.DownloadEnqueued(outcome.count, goToQueue = prioritize || outcome.count > 1))
             }
         }
     }
@@ -510,7 +601,11 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
             _uiState.update { it.copy(inspect = InspectUi.Idle) }
             return
         }
-        if (link == lastInspectedUrl && _uiState.value.inspect is InspectUi.Ready) {
+        val currentInspect = _uiState.value.inspect
+        val alreadyInspected = currentInspect is InspectUi.Ready ||
+            currentInspect is InspectUi.DirectReady ||
+            currentInspect is InspectUi.PageMediaReady
+        if (link == lastInspectedUrl && alreadyInspected) {
             return
         }
 
@@ -518,49 +613,88 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
         inspectUseCase.cancelOngoing()
 
         inspectJob = viewModelScope.launch {
-            _uiState.update { it.copy(inspect = InspectUi.Idle) }
+            _uiState.update { it.copy(inspect = InspectUi.Idle, smartAdvice = null) }
             if (!immediate) delay(750)
             _uiState.update { it.copy(inspect = InspectUi.Loading) }
 
             val result = inspectUseCase(link)
-            val found = result.getOrNull()
-            if (found != null) {
-                lastInspectedUrl = link
-                val prefs = preferences.value
-                val preferredCap = prefs.defaultMaxHeight
-                val defaultHeight = found.qualities.firstOrNull { it.height == preferredCap }?.height
-                    ?: found.qualities.firstOrNull { it.height <= preferredCap }?.height
-                    ?: found.qualities.lastOrNull()?.height
-                    ?: preferredCap
-                val matchedSub = if (prefs.rememberCaptureChoices) {
-                    prefs.preferredSubtitleLang?.takeIf { lang ->
-                        found.subtitles.any { it.langCode.equals(lang, ignoreCase = true) }
+            when (val outcome = result.getOrNull()) {
+                is InspectOutcome.YtDlpMedia -> {
+                    val found = outcome.info
+                    lastInspectedUrl = link
+                    val prefs = preferences.value
+                    val preferredCap = prefs.defaultMaxHeight
+                    val defaultHeight = found.qualities.firstOrNull { it.height == preferredCap }?.height
+                        ?: found.qualities.firstOrNull { it.height <= preferredCap }?.height
+                        ?: found.qualities.lastOrNull()?.height
+                        ?: preferredCap
+                    val matchedSub = if (prefs.rememberCaptureChoices) {
+                        prefs.preferredSubtitleLang?.takeIf { lang ->
+                            found.subtitles.any { it.langCode.equals(lang, ignoreCase = true) }
+                        }
+                    } else null
+                    val advice = if (prefs.smartQualityEnabled && !found.isPlaylist) {
+                        smartFormatUseCase.evaluate(found.qualities, preferredCap)
+                    } else null
+                    _uiState.update {
+                        it.copy(
+                            inspect = InspectUi.Ready(found),
+                            selectedHeight = defaultHeight,
+                            selectedSubtitleLang = matchedSub,
+                            smartAdvice = advice,
+                            playlistPerVideoMode = false,
+                            playlistItemQualities = emptyMap(),
+                            selectedPlaylistIds = if (found.isPlaylist) {
+                                found.playlistEntries.map { e -> e.id }.toSet()
+                            } else emptySet(),
+                            fromText = if (it.clipEnabled && found.durationSec > 0) "0:00" else it.fromText,
+                            toText = if (it.clipEnabled && found.durationSec > 0) formatTime(found.durationSec) else it.toText
+                        )
                     }
-                } else null
-                val advice = if (prefs.smartQualityEnabled && !found.isPlaylist) {
-                    smartFormatUseCase.evaluate(found.qualities, preferredCap)
-                } else null
-                _uiState.update {
-                    it.copy(
-                        inspect = InspectUi.Ready(found),
-                        selectedHeight = defaultHeight,
-                        selectedSubtitleLang = matchedSub,
-                        smartAdvice = advice,
-                        playlistPerVideoMode = false,
-                        playlistItemQualities = emptyMap(),
-                        selectedPlaylistIds = if (found.isPlaylist) {
-                            found.playlistEntries.map { e -> e.id }.toSet()
-                        } else emptySet(),
-                        fromText = if (it.clipEnabled && found.durationSec > 0) "0:00" else it.fromText,
-                        toText = if (it.clipEnabled && found.durationSec > 0) formatTime(found.durationSec) else it.toText
-                    )
                 }
-            } else {
-                val err = result.exceptionOrNull()
-                if (err is DownloadCancelledException) return@launch
-                lastInspectedUrl = null
-                val reason = err?.message?.lines()?.firstOrNull { it.isNotBlank() }?.take(140) ?: ""
-                _uiState.update { it.copy(inspect = InspectUi.Failed(reason)) }
+
+                is InspectOutcome.DirectFile -> {
+                    lastInspectedUrl = link
+                    _uiState.update {
+                        it.copy(
+                            inspect = InspectUi.DirectReady(outcome.file),
+                            smartAdvice = null,
+                            selectedPlaylistIds = emptySet(),
+                            playlistPerVideoMode = false,
+                            playlistItemQualities = emptyMap()
+                        )
+                    }
+                }
+
+                is InspectOutcome.PageMedia -> {
+                    lastInspectedUrl = link
+                    val defaultSelected = outcome.page.items
+                        .filterNot { it.isSmallIcon }
+                        .map { it.url }
+                        .toSet()
+                        .ifEmpty { outcome.page.items.map { it.url }.toSet() }
+                    _uiState.update {
+                        it.copy(
+                            inspect = InspectUi.PageMediaReady(
+                                page = outcome.page,
+                                selectedUrls = defaultSelected,
+                                showSmallIcons = false
+                            ),
+                            smartAdvice = null,
+                            selectedPlaylistIds = emptySet(),
+                            playlistPerVideoMode = false,
+                            playlistItemQualities = emptyMap()
+                        )
+                    }
+                }
+
+                null -> {
+                    val err = result.exceptionOrNull()
+                    if (err is DownloadCancelledException) return@launch
+                    lastInspectedUrl = null
+                    val reason = err?.message?.trim()?.take(240) ?: ""
+                    _uiState.update { it.copy(inspect = InspectUi.Failed(reason)) }
+                }
             }
         }
     }

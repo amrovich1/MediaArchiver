@@ -75,6 +75,7 @@ class DownloadRepository(
     }
 
     suspend fun retryTask(taskId: Long) {
+        dao.resetRetryCount(taskId)
         dao.resetForRetry(taskId)
         DownloadService.wakeQueue(context)
     }
@@ -106,12 +107,13 @@ class DownloadRepository(
     }
 
     suspend fun deleteHistoryItem(task: DownloadTaskEntity, deleteMediaFile: Boolean) {
-        if (deleteMediaFile && !task.outputUri.isNullOrBlank()) {
-            withContext(Dispatchers.IO) {
+        withContext(Dispatchers.IO) {
+            if (deleteMediaFile && !task.outputUri.isNullOrBlank()) {
                 runCatching {
                     context.contentResolver.delete(Uri.parse(task.outputUri), null, null)
                 }
             }
+            com.mediaarchiver.engine.Downloader.taskDir(context, task.id).deleteRecursively()
         }
         dao.deleteById(task.id)
     }
@@ -119,7 +121,7 @@ class DownloadRepository(
     suspend fun clearFinishedFromQueue() {
         val running = dao.getRunningTasks()
         if (running.isEmpty()) {
-            // Cancelled tasks are already excluded from observeQueueTasks, clean any stray records
+            // Cancelled tasks are already excluded from observeQueueTasks
         }
     }
 

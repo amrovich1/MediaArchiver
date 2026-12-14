@@ -54,6 +54,7 @@ import coil.compose.AsyncImage
 import com.mediaarchiver.R
 import com.mediaarchiver.data.db.CollectionEntity
 import com.mediaarchiver.data.db.DownloadTaskEntity
+import com.mediaarchiver.data.db.EngineKind
 import com.mediaarchiver.data.db.TagEntity
 import com.mediaarchiver.data.db.TaskStatus
 import com.mediaarchiver.engine.detectPlatform
@@ -303,7 +304,13 @@ internal fun SharedTransitionScope.LibraryTaskBentoCard(
                     }
 
                     val metaParts = buildList {
-                        add(if (task.isAudioOnly) task.targetFormat.uppercase() else "${task.maxHeight}p")
+                        val badge = when {
+                            task.isAudioOnly -> task.targetFormat.uppercase()
+                            task.engineKind == EngineKind.DIRECT || task.maxHeight <= 0 ->
+                                task.targetFormat.uppercase().ifBlank { "FILE" }
+                            else -> "${task.maxHeight}p"
+                        }
+                        add(badge)
                         if (task.fileSizeBytes > 0) add(formatBytes(task.fileSizeBytes))
                         if (task.hasClip) add("${formatTime(task.clipStartSec)}-${formatTime(task.clipEndSec)}")
                     }
@@ -386,10 +393,13 @@ internal fun SharedTransitionScope.LibraryTaskBentoCard(
                 horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                val isNonAvDirect = task.engineKind == EngineKind.DIRECT &&
+                    !task.mimeType.startsWith("video/", ignoreCase = true) &&
+                    !task.mimeType.startsWith("audio/", ignoreCase = true)
                 if (!isFailed) {
                     VeloButton(
-                        text = str(R.string.action_play),
-                        leadingIcon = VeloIcons.Play,
+                        text = if (isNonAvDirect) str(R.string.action_open_file) else str(R.string.action_play),
+                        leadingIcon = if (isNonAvDirect) VeloIcons.Folder else VeloIcons.Play,
                         variant = VeloButtonVariant.Primary,
                         onClick = onPlay,
                         modifier = Modifier
@@ -398,7 +408,8 @@ internal fun SharedTransitionScope.LibraryTaskBentoCard(
                     )
                 } else {
                     VeloButton(
-                        text = str(R.string.action_redownload),
+                        text = if (task.downloadedBytes > 0L) str(R.string.action_retry_resume)
+                        else str(R.string.action_redownload),
                         leadingIcon = VeloIcons.Refresh,
                         variant = VeloButtonVariant.Secondary,
                         onClick = onRedownload,
@@ -609,7 +620,14 @@ internal fun SharedTransitionScope.LibraryGridBentoCard(
                     text = buildString {
                         append(platformName)
                         append(" • ")
-                        append(if (task.isAudioOnly) task.targetFormat.uppercase() else "${task.maxHeight}p")
+                        append(
+                            when {
+                                task.isAudioOnly -> task.targetFormat.uppercase()
+                                task.engineKind == EngineKind.DIRECT || task.maxHeight <= 0 ->
+                                    task.targetFormat.uppercase().ifBlank { "FILE" }
+                                else -> "${task.maxHeight}p"
+                            }
+                        )
                     },
                     style = VeloDS.type.caption,
                     color = if (isFailed) colors.danger else colors.textSecondary,

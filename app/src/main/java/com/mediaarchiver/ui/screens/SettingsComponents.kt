@@ -58,6 +58,8 @@ internal fun SettingsCategoryCard(
     VeloBentoCard(
         tone = VeloCardTone.Default,
         contentPadding = PaddingValues(horizontal = VeloSpacing.md, vertical = VeloSpacing.sm),
+        borderWidth = 1.65.dp,
+        glowIntensity = 1.25f,
         onClick = onClick,
         modifier = modifier
             .fillMaxWidth()
@@ -185,6 +187,8 @@ internal fun SettingsItemCard(
 ) {
     VeloBentoCard(
         tone = tone,
+        borderWidth = 1.65.dp,
+        glowIntensity = 1.25f,
         modifier = modifier.fillMaxWidth(),
         content = content
     )

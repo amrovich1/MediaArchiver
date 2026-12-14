@@ -56,7 +56,7 @@ data class PreferencesBackupSnapshot(
     val language: String = AppLanguage.ARABIC.name,
     val themeMode: String = ThemeMode.SOFT_DARK.name,
     val reduceMotion: Boolean = false,
-    val maxConcurrentDownloads: Int = 1,
+    val maxConcurrentDownloads: Int = 3,
     val defaultMediaType: String = MediaType.VIDEO.name,
     val defaultMaxHeight: Int = 720,
     val defaultAudioFormat: String = AudioFormat.M4A.name,
@@ -73,7 +73,8 @@ data class PreferencesBackupSnapshot(
     val scheduleChargingOnly: Boolean = false,
     val smartQualityEnabled: Boolean = true,
     val hideInRecents: Boolean = false,
-    val concurrentFragments: Int = 4
+    val concurrentFragments: Int = 4,
+    val directSegments: Int = 8
 )
 
 data class UserPreferences(
@@ -81,7 +82,7 @@ data class UserPreferences(
     val themeMode: ThemeMode = ThemeMode.SOFT_DARK,
     val reduceMotion: Boolean = false,
     val hasCompletedOnboarding: Boolean = false,
-    val maxConcurrentDownloads: Int = 1,
+    val maxConcurrentDownloads: Int = 3,
     val defaultMediaType: MediaType = MediaType.VIDEO,
     val defaultMaxHeight: Int = 720,
     val defaultAudioFormat: AudioFormat = AudioFormat.M4A,
@@ -100,7 +101,10 @@ data class UserPreferences(
     val scheduleChargingOnly: Boolean = false,
     val smartQualityEnabled: Boolean = true,
     val hideInRecents: Boolean = false,
-    val concurrentFragments: Int = 4
+    val concurrentFragments: Int = 4,
+    val directSegments: Int = 8,
+    val lastSuccessClient: String? = null,
+    val lastSuccessClientCookies: Boolean = false
 )
 
 class SettingsDataStore(private val context: Context) {
@@ -132,6 +136,10 @@ class SettingsDataStore(private val context: Context) {
         val SMART_QUALITY_ENABLED = booleanPreferencesKey("smart_quality_enabled")
         val HIDE_IN_RECENTS = booleanPreferencesKey("hide_in_recents")
         val CONCURRENT_FRAGMENTS = intPreferencesKey("concurrent_fragments")
+        val DIRECT_SEGMENTS = intPreferencesKey("direct_segments")
+        val LAST_SUCCESS_CLIENT = stringPreferencesKey("last_success_client")
+        val LAST_SUCCESS_CLIENT_SET = booleanPreferencesKey("last_success_client_set")
+        val LAST_SUCCESS_CLIENT_COOKIES = booleanPreferencesKey("last_success_client_cookies")
     }
 
     val preferences: Flow<UserPreferences> = context.veloDataStore.data.map { prefs ->
@@ -141,6 +149,11 @@ class SettingsDataStore(private val context: Context) {
             else json.decodeFromString<List<RecentCaptureLink>>(raw)
         }.getOrDefault(emptyList())
 
+        val hasStoredClient = prefs[Keys.LAST_SUCCESS_CLIENT_SET] ?: false
+        val storedClient = if (hasStoredClient) {
+            prefs[Keys.LAST_SUCCESS_CLIENT]?.takeIf { it.isNotBlank() }
+        } else null
+
         UserPreferences(
             language = runCatching {
                 AppLanguage.valueOf(prefs[Keys.LANGUAGE] ?: AppLanguage.ARABIC.name)
@@ -148,7 +161,7 @@ class SettingsDataStore(private val context: Context) {
             themeMode = ThemeMode.fromStored(prefs[Keys.THEME_MODE]),
             reduceMotion = prefs[Keys.REDUCE_MOTION] ?: false,
             hasCompletedOnboarding = prefs[Keys.ONBOARDING_COMPLETED] ?: false,
-            maxConcurrentDownloads = (prefs[Keys.MAX_CONCURRENT] ?: 1).coerceIn(1, 3),
+            maxConcurrentDownloads = (prefs[Keys.MAX_CONCURRENT] ?: 3).coerceIn(1, 20),
             defaultMediaType = runCatching {
                 MediaType.valueOf(prefs[Keys.DEFAULT_MEDIA_TYPE] ?: MediaType.VIDEO.name)
             }.getOrDefault(MediaType.VIDEO),
@@ -175,7 +188,10 @@ class SettingsDataStore(private val context: Context) {
             scheduleChargingOnly = prefs[Keys.SCHEDULE_CHARGING_ONLY] ?: false,
             smartQualityEnabled = prefs[Keys.SMART_QUALITY_ENABLED] ?: true,
             hideInRecents = prefs[Keys.HIDE_IN_RECENTS] ?: false,
-            concurrentFragments = (prefs[Keys.CONCURRENT_FRAGMENTS] ?: 4).coerceIn(1, 8)
+            concurrentFragments = (prefs[Keys.CONCURRENT_FRAGMENTS] ?: 4).coerceIn(1, 8),
+            directSegments = (prefs[Keys.DIRECT_SEGMENTS] ?: 8).coerceIn(1, 16),
+            lastSuccessClient = storedClient,
+            lastSuccessClientCookies = prefs[Keys.LAST_SUCCESS_CLIENT_COOKIES] ?: false
         )
     }
 
@@ -196,7 +212,7 @@ class SettingsDataStore(private val context: Context) {
     }
 
     suspend fun setMaxConcurrentDownloads(count: Int) {
-        context.veloDataStore.edit { it[Keys.MAX_CONCURRENT] = count.coerceIn(1, 3) }
+        context.veloDataStore.edit { it[Keys.MAX_CONCURRENT] = count.coerceIn(1, 20) }
     }
 
     suspend fun setDefaultMediaType(type: MediaType) {
@@ -272,6 +288,26 @@ class SettingsDataStore(private val context: Context) {
         context.veloDataStore.edit { it[Keys.CONCURRENT_FRAGMENTS] = count.coerceIn(1, 8) }
     }
 
+    suspend fun setDirectSegments(count: Int) {
+        context.veloDataStore.edit { it[Keys.DIRECT_SEGMENTS] = count.coerceIn(1, 16) }
+    }
+
+    suspend fun setLastSuccessfulClient(client: String?, useCookies: Boolean) {
+        context.veloDataStore.edit {
+            it[Keys.LAST_SUCCESS_CLIENT_SET] = true
+            it[Keys.LAST_SUCCESS_CLIENT] = client.orEmpty()
+            it[Keys.LAST_SUCCESS_CLIENT_COOKIES] = useCookies
+        }
+    }
+
+    suspend fun getLastSuccessfulClientPair(): Pair<Boolean, Pair<String?, Boolean>> {
+        val prefs = context.veloDataStore.data.first()
+        val isSet = prefs[Keys.LAST_SUCCESS_CLIENT_SET] ?: false
+        val client = prefs[Keys.LAST_SUCCESS_CLIENT]?.takeIf { it.isNotBlank() }
+        val cookies = prefs[Keys.LAST_SUCCESS_CLIENT_COOKIES] ?: false
+        return isSet to (client to cookies)
+    }
+
     suspend fun addRecentLink(link: RecentCaptureLink) {
         context.veloDataStore.edit { prefs ->
             val existing = runCatching {
@@ -299,7 +335,7 @@ class SettingsDataStore(private val context: Context) {
 
     suspend fun resetDownloadDefaults() {
         context.veloDataStore.edit {
-            it[Keys.MAX_CONCURRENT] = 1
+            it[Keys.MAX_CONCURRENT] = 3
             it[Keys.DEFAULT_MEDIA_TYPE] = MediaType.VIDEO.name
             it[Keys.DEFAULT_HEIGHT] = 720
             it[Keys.DEFAULT_AUDIO] = AudioFormat.M4A.name
@@ -311,6 +347,7 @@ class SettingsDataStore(private val context: Context) {
             it[Keys.AUTO_SUBFOLDER_PLATFORM] = false
             it[Keys.SMART_QUALITY_ENABLED] = true
             it[Keys.CONCURRENT_FRAGMENTS] = 4
+            it[Keys.DIRECT_SEGMENTS] = 8
         }
     }
 
@@ -346,7 +383,8 @@ class SettingsDataStore(private val context: Context) {
             scheduleChargingOnly = current.scheduleChargingOnly,
             smartQualityEnabled = current.smartQualityEnabled,
             hideInRecents = current.hideInRecents,
-            concurrentFragments = current.concurrentFragments
+            concurrentFragments = current.concurrentFragments,
+            directSegments = current.directSegments
         )
     }
 
@@ -355,7 +393,7 @@ class SettingsDataStore(private val context: Context) {
             it[Keys.LANGUAGE] = snap.language
             it[Keys.THEME_MODE] = snap.themeMode
             it[Keys.REDUCE_MOTION] = snap.reduceMotion
-            it[Keys.MAX_CONCURRENT] = snap.maxConcurrentDownloads.coerceIn(1, 3)
+            it[Keys.MAX_CONCURRENT] = snap.maxConcurrentDownloads.coerceIn(1, 20)
             it[Keys.DEFAULT_MEDIA_TYPE] = snap.defaultMediaType
             it[Keys.DEFAULT_HEIGHT] = snap.defaultMaxHeight
             it[Keys.DEFAULT_AUDIO] = snap.defaultAudioFormat
@@ -373,6 +411,7 @@ class SettingsDataStore(private val context: Context) {
             it[Keys.SMART_QUALITY_ENABLED] = snap.smartQualityEnabled
             it[Keys.HIDE_IN_RECENTS] = snap.hideInRecents
             it[Keys.CONCURRENT_FRAGMENTS] = snap.concurrentFragments.coerceIn(1, 8)
+            it[Keys.DIRECT_SEGMENTS] = snap.directSegments.coerceIn(1, 16)
             it[Keys.ONBOARDING_COMPLETED] = true
         }
     }

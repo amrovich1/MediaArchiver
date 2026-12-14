@@ -431,4 +431,23 @@
     <string name="library_active_filters_fmt">%d active filters</string>
     <string name="detail_metadata_title">Media Information</string>
     <string name="detail_source_link">Source Link</string>
+
+    <!-- Direct Engine, Page Scraper, Network Waiting & Share -->
+    <string name="queue_network_waiting">Waiting for Internet connection…</string>
+    <string name="status_shared_images_saved_fmt">Saved %d image(s) to Downloads/Velo</string>
+    <string name="status_shared_images_failed">Could not save shared image</string>
+    <string name="settings_concurrent_ram_note">Direct downloads can run up to this limit (1–20); yt-dlp tasks auto-cap by available device RAM (max 6).</string>
+    <string name="settings_direct_segments">Direct engine parallel parts</string>
+    <string name="settings_direct_segments_sub">Segmented HTTP Range connections for direct files (1–16). Default is 8.</string>
+    <string name="settings_vault_direct_path">Direct files &amp; images</string>
+    <string name="capture_direct_title">Direct File Ready</string>
+    <string name="capture_direct_resumable">Multi-part &amp; Resume supported</string>
+    <string name="capture_direct_single">Single-stream download</string>
+    <string name="capture_direct_unknown_size">Unknown size</string>
+    <string name="capture_page_title">Extracted Page Media (%d)</string>
+    <string name="capture_page_show_icons_fmt">Show small icons (%d)</string>
+    <string name="capture_page_hide_icons">Hide small icons</string>
+    <string name="capture_page_download_selected">Download Selected (%d)</string>
+    <string name="action_open_file">Open</string>
+    <string name="action_retry_resume">Resume / Retry</string>
 </resources>

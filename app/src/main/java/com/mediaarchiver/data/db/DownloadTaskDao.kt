@@ -93,8 +93,21 @@ interface DownloadTaskDao {
         failedAt: Long
     )
 
-    @Query("UPDATE download_tasks SET status = 'QUEUED', progress = 0.0, downloadedBytes = 0, speedText = '', etaText = '', errorMessage = '', statusMessage = '' WHERE id = :id")
+    @Query("UPDATE download_tasks SET status = 'QUEUED', speedText = '', etaText = '', errorMessage = '', statusMessage = '' WHERE id = :id")
     suspend fun resetForRetry(id: Long)
+
+    @Query("SELECT id FROM download_tasks WHERE status IN ('QUEUED', 'DOWNLOADING', 'PAUSED', 'FAILED')")
+    suspend fun getResumableTaskIds(): List<Long>
+
+    @Query("UPDATE download_tasks SET etag = :etag, lastModified = :lastModified, mimeType = :mimeType, supportsRange = :supportsRange, totalBytes = CASE WHEN :totalBytes > 0 THEN :totalBytes ELSE totalBytes END WHERE id = :id")
+    suspend fun updateDirectMeta(
+        id: Long,
+        etag: String,
+        lastModified: String,
+        mimeType: String,
+        supportsRange: Boolean,
+        totalBytes: Long
+    )
 
     @Query("UPDATE download_tasks SET priorityOrder = :newPriority WHERE id = :id")
     suspend fun updatePriority(id: Long, newPriority: Long)
@@ -127,6 +140,9 @@ interface DownloadTaskDao {
 
     @Query("UPDATE download_tasks SET retryCount = retryCount + 1 WHERE id = :id")
     suspend fun incrementRetryCount(id: Long)
+
+    @Query("UPDATE download_tasks SET retryCount = 0 WHERE id = :id")
+    suspend fun resetRetryCount(id: Long)
 
     @Query("UPDATE download_tasks SET scheduledAtMs = :scheduledAtMs, requireCharging = :requireCharging WHERE id = :id")
     suspend fun updateSchedule(id: Long, scheduledAtMs: Long, requireCharging: Boolean)

@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.mediaarchiver.R
 import com.mediaarchiver.data.db.DownloadTaskEntity
+import com.mediaarchiver.data.db.EngineKind
 import com.mediaarchiver.data.db.TaskStatus
 import com.mediaarchiver.engine.detectPlatform
 import com.mediaarchiver.engine.formatBytes
@@ -361,12 +362,11 @@ internal fun QueueTaskBentoCard(
                             )
                         }
 
-                        val formatBadge = if (task.isAudioOnly) {
-                            task.targetFormat.uppercase()
-                        } else if (task.maxHeight > 0) {
-                            "${task.maxHeight}p"
-                        } else {
-                            "MP4"
+                        val formatBadge = when {
+                            task.engineKind == EngineKind.DIRECT -> task.targetFormat.uppercase().ifBlank { "FILE" }
+                            task.isAudioOnly -> task.targetFormat.uppercase()
+                            task.maxHeight > 0 -> "${task.maxHeight}p"
+                            else -> "MP4"
                         }
                         Text(
                             text = "• $formatBadge" + if (task.hasClip) " (${formatTime(task.clipStartSec)}-${formatTime(task.clipEndSec)})" else "",
@@ -405,49 +405,71 @@ internal fun QueueTaskBentoCard(
                 }
             }
 
-            if (task.status == TaskStatus.DOWNLOADING || task.status == TaskStatus.PAUSED) {
+            if (task.status == TaskStatus.DOWNLOADING ||
+                task.status == TaskStatus.PAUSED ||
+                task.statusMessage.isNotBlank()
+            ) {
                 Spacer(modifier = Modifier.height(8.dp))
-                val progressValue = if (task.status == TaskStatus.PAUSED) {
-                    task.progress.coerceIn(0f, 1f)
-                } else if (task.progress > 0.005f) {
-                    task.progress.coerceIn(0f, 1f)
-                } else {
-                    null
+                val isProcessingPhase = task.status == TaskStatus.DOWNLOADING &&
+                    task.progress >= 0.99f &&
+                    (task.statusMessage.contains("المعالجة") ||
+                        task.statusMessage.contains("دمج") ||
+                        task.statusMessage.contains("الحفظ"))
+                val progressValue = when {
+                    task.status == TaskStatus.PAUSED -> task.progress.coerceIn(0f, 1f)
+                    isProcessingPhase -> null
+                    task.status == TaskStatus.DOWNLOADING && task.progress > 0.005f -> task.progress.coerceIn(0f, 1f)
+                    task.status == TaskStatus.QUEUED -> task.progress.takeIf { it > 0.005f }
+                    else -> null
                 }
-                VeloLinearProgress(
-                    progress = progressValue,
-                    height = 6.dp,
-                    color = if (task.status == TaskStatus.PAUSED) colors.warning else colors.accent
-                )
-                Spacer(modifier = Modifier.height(6.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    val bytesInfo = if (task.totalBytes > 0) {
-                        "${formatBytes(task.downloadedBytes)} / ${formatBytes(task.totalBytes)}"
-                    } else {
-                        task.statusMessage.ifBlank { str(R.string.notif_preparing) }
-                    }
-                    Text(
-                        text = bytesInfo,
-                        style = VeloDS.type.monoTabular,
-                        color = colors.textSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
+                if (task.status == TaskStatus.DOWNLOADING || task.status == TaskStatus.PAUSED || task.downloadedBytes > 0L) {
+                    VeloLinearProgress(
+                        progress = progressValue,
+                        height = 6.dp,
+                        color = if (task.status == TaskStatus.PAUSED) colors.warning else colors.accent
                     )
-                    val speedEta = listOf(task.speedText, task.etaText)
-                        .filter { it.isNotBlank() }
-                        .joinToString(" • ")
-                    if (speedEta.isNotBlank()) {
-                        Spacer(modifier = Modifier.width(8.dp))
+                    Spacer(modifier = Modifier.height(6.dp))
+                }
+                if (task.statusMessage.isNotBlank()) {
+                    Text(
+                        text = task.statusMessage,
+                        style = VeloDS.type.caption.copy(fontWeight = FontWeight.Medium),
+                        color = if (task.status == TaskStatus.PAUSED) colors.warning else colors.accent,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                }
+                if (task.totalBytes > 0L || task.downloadedBytes > 0L || task.speedText.isNotBlank()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        val bytesInfo = when {
+                            task.totalBytes > 0L -> "${formatBytes(task.downloadedBytes)} / ${formatBytes(task.totalBytes)}"
+                            task.downloadedBytes > 0L -> formatBytes(task.downloadedBytes)
+                            else -> str(R.string.notif_preparing)
+                        }
                         Text(
-                            text = speedEta,
-                            style = VeloDS.type.monoTabular.copy(fontWeight = FontWeight.SemiBold),
-                            color = colors.accent
+                            text = bytesInfo,
+                            style = VeloDS.type.monoTabular,
+                            color = colors.textSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
                         )
+                        val speedEta = listOf(task.speedText, task.etaText)
+                            .filter { it.isNotBlank() }
+                            .joinToString(" • ")
+                        if (speedEta.isNotBlank()) {
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = speedEta,
+                                style = VeloDS.type.monoTabular.copy(fontWeight = FontWeight.SemiBold),
+                                color = colors.accent
+                            )
+                        }
                     }
                 }
             }

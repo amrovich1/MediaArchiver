@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
@@ -16,9 +17,14 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.lifecycleScope
+import com.mediaarchiver.engine.DirectDownloader
 import com.mediaarchiver.engine.cleanUrl
 import com.mediaarchiver.engine.extractAllUrls
 import com.mediaarchiver.ui.navigation.VeloApp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class MainActivity : FragmentActivity() {
 
@@ -92,6 +98,32 @@ class MainActivity : FragmentActivity() {
         }
     }
 
+    @Suppress("DEPRECATION")
+    private fun extractSharedImageUris(i: Intent): List<Uri> {
+        val result = LinkedHashSet<Uri>()
+        if (Build.VERSION.SDK_INT >= 33) {
+            i.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)?.let { result.add(it) }
+            i.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java)?.let { result.addAll(it) }
+        } else {
+            (i.getParcelableExtra<Uri>(Intent.EXTRA_STREAM))?.let { result.add(it) }
+            (i.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM))?.let { result.addAll(it) }
+        }
+        val clip = i.clipData
+        if (clip != null) {
+            for (idx in 0 until clip.itemCount) {
+                clip.getItemAt(idx)?.uri?.let { uri ->
+                    val mime = contentResolver.getType(uri).orEmpty()
+                    if (mime.startsWith("image/", ignoreCase = true) ||
+                        i.type?.startsWith("image/", ignoreCase = true) == true
+                    ) {
+                        result.add(uri)
+                    }
+                }
+            }
+        }
+        return result.toList()
+    }
+
     private fun handleIncomingIntent(i: Intent?) {
         if (i == null) return
 
@@ -108,6 +140,15 @@ class MainActivity : FragmentActivity() {
 
         when (i.action) {
             Intent.ACTION_SEND -> {
+                val imageUris = if (i.type?.startsWith("image/", ignoreCase = true) == true) {
+                    extractSharedImageUris(i)
+                } else emptyList()
+
+                if (imageUris.isNotEmpty()) {
+                    saveSharedImagesAsync(imageUris)
+                    return
+                }
+
                 val text = i.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()
                 val all = extractAllUrls(text)
                 if (all.size > 1) {
@@ -123,6 +164,15 @@ class MainActivity : FragmentActivity() {
             }
 
             Intent.ACTION_SEND_MULTIPLE -> {
+                val imageUris = if (i.type?.startsWith("image/", ignoreCase = true) == true) {
+                    extractSharedImageUris(i)
+                } else emptyList()
+
+                if (imageUris.isNotEmpty()) {
+                    saveSharedImagesAsync(imageUris)
+                    return
+                }
+
                 val parts = ArrayList<String>()
                 i.getCharSequenceArrayListExtra(Intent.EXTRA_TEXT)?.forEach { parts.add(it.toString()) }
                 i.getCharSequenceExtra(Intent.EXTRA_TEXT)?.let { parts.add(it.toString()) }
@@ -139,6 +189,20 @@ class MainActivity : FragmentActivity() {
                     Toast.makeText(this, getString(R.string.status_shared_no_url), Toast.LENGTH_SHORT).show()
                 }
             }
+        }
+    }
+
+    private fun saveSharedImagesAsync(uris: List<Uri>) {
+        lifecycleScope.launch {
+            val savedCount = withContext(Dispatchers.IO) {
+                DirectDownloader.saveSharedImagesToDownloads(applicationContext, uris)
+            }
+            val msg = if (savedCount > 0) {
+                getString(R.string.status_shared_images_saved_fmt, savedCount)
+            } else {
+                getString(R.string.status_shared_images_failed)
+            }
+            Toast.makeText(this@MainActivity, msg, Toast.LENGTH_LONG).show()
         }
     }
 

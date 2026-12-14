@@ -55,6 +55,9 @@ object ErrorDiagnostics {
 
             text.contains("login required") ||
                 text.contains("cookies") ||
+                text.contains("logged in") ||
+                text.contains("authentication") ||
+                text.contains("requested content is not available") ||
                 text.contains("401") ||
                 text.contains("403") ||
                 text.contains("private") ||

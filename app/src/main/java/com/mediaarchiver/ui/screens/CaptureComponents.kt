@@ -61,8 +61,10 @@ import com.mediaarchiver.data.prefs.RecentCaptureLink
 import com.mediaarchiver.domain.ClipError
 import com.mediaarchiver.domain.ClipValidation
 import com.mediaarchiver.engine.ChapterOption
+import com.mediaarchiver.engine.DirectFileInfo
 import com.mediaarchiver.engine.MediaInfo
 import com.mediaarchiver.engine.SUPPORTED_PLATFORMS
+import com.mediaarchiver.engine.formatBytes
 import com.mediaarchiver.engine.formatTime
 import com.mediaarchiver.engine.qualityLabel
 import com.mediaarchiver.ui.designsystem.VeloBentoCard
@@ -82,6 +84,7 @@ import com.mediaarchiver.ui.designsystem.VeloSpacing
 import com.mediaarchiver.ui.designsystem.VeloTextField
 import com.mediaarchiver.ui.designsystem.VeloToggle
 import com.mediaarchiver.ui.theme.str
+import com.mediaarchiver.ui.viewmodel.InspectUi
 import kotlin.math.roundToInt
 
 @Composable
@@ -683,6 +686,295 @@ internal fun PlaylistSelectionBentoCard(
                                 )
                             }
                         }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun DirectFilePreviewBentoCard(file: DirectFileInfo) {
+    val colors = VeloDS.colors
+    val isImage = file.mimeType.startsWith("image/", ignoreCase = true)
+    val isAudio = file.mimeType.startsWith("audio/", ignoreCase = true)
+    val isVideo = file.mimeType.startsWith("video/", ignoreCase = true)
+    val extLabel = file.fileName.substringAfterLast('.', "").uppercase().ifBlank { "FILE" }
+    val sizeText = if (file.contentLength > 0L) formatBytes(file.contentLength)
+    else str(R.string.capture_direct_unknown_size)
+
+    VeloBentoCard(
+        tone = VeloCardTone.Default,
+        contentPadding = PaddingValues(0.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("direct_file_preview_card")
+    ) {
+        if (isImage) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(16f / 9f)
+                    .background(colors.surfaceHigh)
+            ) {
+                AsyncImage(
+                    model = file.finalUrl.ifBlank { file.url },
+                    contentDescription = file.fileName,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(12.dp)
+                        .clip(RoundedCornerShape(VeloRadii.pill))
+                        .background(colors.surface.copy(alpha = 0.9f))
+                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                ) {
+                    Text(
+                        text = extLabel,
+                        style = VeloDS.type.monoTabular.copy(fontWeight = FontWeight.Bold),
+                        color = colors.accent
+                    )
+                }
+            }
+        }
+        Column(
+            modifier = Modifier.padding(VeloSpacing.md),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                if (!isImage) {
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(RoundedCornerShape(VeloRadii.md))
+                            .background(colors.accentSoft),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = when {
+                                isVideo -> VeloIcons.Video
+                                isAudio -> VeloIcons.Audio
+                                else -> VeloIcons.Storage
+                            },
+                            contentDescription = null,
+                            tint = colors.accent,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = str(R.string.capture_direct_title),
+                        style = VeloDS.type.caption.copy(fontWeight = FontWeight.SemiBold),
+                        color = colors.accent
+                    )
+                    Text(
+                        text = file.fileName,
+                        style = VeloDS.type.title,
+                        color = colors.textPrimary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(VeloRadii.pill))
+                        .background(colors.surfaceHigh)
+                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                ) {
+                    Text(
+                        text = "$extLabel • $sizeText",
+                        style = VeloDS.type.monoTabular.copy(fontWeight = FontWeight.SemiBold),
+                        color = colors.textPrimary
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(VeloRadii.pill))
+                        .background(colors.accentSoft)
+                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                ) {
+                    Text(
+                        text = if (file.supportsRange) str(R.string.capture_direct_resumable)
+                        else str(R.string.capture_direct_single),
+                        style = VeloDS.type.caption.copy(fontWeight = FontWeight.SemiBold),
+                        color = colors.accent
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(VeloRadii.pill))
+                        .background(colors.surfaceHigh)
+                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                ) {
+                    Text(
+                        text = "Downloads/Velo",
+                        style = VeloDS.type.monoTabular,
+                        color = colors.textSecondary
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun PageMediaPickerBentoCard(
+    state: InspectUi.PageMediaReady,
+    onToggleItem: (String) -> Unit,
+    onToggleShowSmallIcons: () -> Unit,
+    onSelectAll: (Boolean) -> Unit
+) {
+    val colors = VeloDS.colors
+    val smallIconsCount = state.page.items.count { it.isSmallIcon }
+    val visibleItems = remember(state.page.items, state.showSmallIcons) {
+        if (state.showSmallIcons) state.page.items
+        else state.page.items.filterNot { it.isSmallIcon }.ifEmpty { state.page.items }
+    }
+
+    VeloBentoCard(
+        tone = VeloCardTone.Default,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("page_media_picker_card")
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = str(R.string.capture_page_title, visibleItems.size),
+                    style = VeloDS.type.title,
+                    color = colors.textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (state.page.pageTitle.isNotBlank()) {
+                    Text(
+                        text = state.page.pageTitle,
+                        style = VeloDS.type.caption,
+                        color = colors.textSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = str(R.string.playlist_select_all),
+                    style = VeloDS.type.caption.copy(fontWeight = FontWeight.SemiBold),
+                    color = colors.accent,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(VeloRadii.sm))
+                        .clickable { onSelectAll(true) }
+                        .padding(horizontal = 6.dp, vertical = 4.dp)
+                )
+                Text(
+                    text = str(R.string.playlist_clear_all),
+                    style = VeloDS.type.caption.copy(fontWeight = FontWeight.SemiBold),
+                    color = colors.textSecondary,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(VeloRadii.sm))
+                        .clickable { onSelectAll(false) }
+                        .padding(horizontal = 6.dp, vertical = 4.dp)
+                )
+            }
+        }
+
+        if (smallIconsCount > 0) {
+            Spacer(modifier = Modifier.height(6.dp))
+            VeloChip(
+                label = if (state.showSmallIcons) str(R.string.capture_page_hide_icons)
+                else str(R.string.capture_page_show_icons_fmt, smallIconsCount),
+                selected = state.showSmallIcons,
+                onClick = onToggleShowSmallIcons,
+                modifier = Modifier.testTag("toggle_small_icons_chip")
+            )
+        }
+
+        Spacer(modifier = Modifier.height(VeloSpacing.xs))
+
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 340.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            items(visibleItems, key = { it.url }) { item ->
+                val checked = item.url in state.selectedUrls
+                val extLabel = item.fileName.substringAfterLast('.', "").uppercase().ifBlank { "FILE" }
+                val sizeStr = if (item.sizeBytes > 0L) formatBytes(item.sizeBytes)
+                else str(R.string.capture_direct_unknown_size)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(VeloRadii.md))
+                        .background(if (checked) colors.accentSoft.copy(alpha = 0.45f) else colors.surfaceLow)
+                        .clickable { onToggleItem(item.url) }
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Checkbox(
+                        checked = checked,
+                        onCheckedChange = { onToggleItem(item.url) },
+                        colors = CheckboxDefaults.colors(
+                            checkedColor = colors.accent,
+                            checkmarkColor = colors.onAccent
+                        )
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(width = 52.dp, height = 42.dp)
+                            .clip(RoundedCornerShape(VeloRadii.sm))
+                            .background(colors.surfaceHigh),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (item.previewUrl.isNotBlank()) {
+                            AsyncImage(
+                                model = item.previewUrl,
+                                contentDescription = item.fileName,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        } else {
+                            Icon(
+                                imageVector = if (item.isVideoOrAudio) VeloIcons.Video else VeloIcons.Storage,
+                                contentDescription = null,
+                                tint = colors.accent,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = item.fileName,
+                            style = VeloDS.type.body.copy(fontWeight = FontWeight.Medium),
+                            color = colors.textPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "$extLabel • $sizeStr",
+                            style = VeloDS.type.monoTabular,
+                            color = colors.textSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
             }

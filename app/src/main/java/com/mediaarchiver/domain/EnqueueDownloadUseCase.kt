@@ -2,18 +2,23 @@ package com.mediaarchiver.domain
 
 import com.mediaarchiver.data.db.AudioFormat
 import com.mediaarchiver.data.db.DownloadTaskEntity
+import com.mediaarchiver.data.db.EngineKind
 import com.mediaarchiver.data.db.MediaType
 import com.mediaarchiver.data.db.TaskStatus
 import com.mediaarchiver.data.db.VideoContainer
 import com.mediaarchiver.data.prefs.RecentCaptureLink
 import com.mediaarchiver.data.prefs.SettingsDataStore
 import com.mediaarchiver.data.repository.DownloadRepository
+import com.mediaarchiver.engine.DirectFileInfo
 import com.mediaarchiver.engine.MediaInfo
+import com.mediaarchiver.engine.ScrapedMediaItem
+import com.mediaarchiver.engine.ScrapedPageResult
 import com.mediaarchiver.engine.cleanUrl
 import com.mediaarchiver.engine.detectPlatform
 import com.mediaarchiver.engine.encodeExtraClipsSpec
 import com.mediaarchiver.engine.isPlausibleUrl
 import com.mediaarchiver.engine.parseClockText
+import java.util.Locale
 
 enum class ClipError {
     FORMAT,
@@ -241,6 +246,133 @@ class EnqueueDownloadUseCase(
             )
         }
         repository.enqueueBatch(tasks)
+        return tasks.size
+    }
+
+    suspend fun prepareOrEnqueueDirect(
+        file: DirectFileInfo,
+        prioritize: Boolean,
+        confirmBeforeDownload: Boolean,
+        filenameTemplate: String = "",
+        speedLimitKbps: Int = 0,
+        scheduledAtMs: Long = 0L,
+        requireCharging: Boolean = false,
+        isPrivateVault: Boolean = false,
+        incognitoMode: Boolean = false
+    ): EnqueueOutcome {
+        val targetUrl = file.finalUrl.ifBlank { file.url }
+        if (!isPlausibleUrl(targetUrl)) {
+            return EnqueueOutcome.ValidationError("invalid_url")
+        }
+        val ext = file.fileName.substringAfterLast('.', "").lowercase(Locale.US).ifBlank { "bin" }
+        val isAudio = file.mimeType.startsWith("audio/", ignoreCase = true)
+        val isImage = file.mimeType.startsWith("image/", ignoreCase = true)
+        val task = DownloadTaskEntity(
+            url = targetUrl,
+            title = file.fileName.ifBlank { targetUrl },
+            platform = file.platform.ifBlank { detectPlatform(targetUrl) },
+            thumbnailUrl = if (isImage) targetUrl else "",
+            mediaType = if (isAudio) MediaType.AUDIO else MediaType.VIDEO,
+            targetFormat = ext,
+            maxHeight = 0,
+            estimatedBytes = file.contentLength.coerceAtLeast(0L),
+            totalBytes = file.contentLength.coerceAtLeast(0L),
+            status = TaskStatus.QUEUED,
+            priorityOrder = if (prioritize) -System.currentTimeMillis() else System.currentTimeMillis(),
+            filenameTemplate = filenameTemplate.trim(),
+            speedLimitKbps = speedLimitKbps.coerceAtLeast(0),
+            scheduledAtMs = scheduledAtMs.coerceAtLeast(0L),
+            requireCharging = requireCharging,
+            isPrivateVault = isPrivateVault,
+            skipCookies = incognitoMode,
+            engineKind = EngineKind.DIRECT,
+            etag = file.etag,
+            lastModified = file.lastModified,
+            mimeType = file.mimeType,
+            refererUrl = file.refererUrl,
+            supportsRange = file.supportsRange
+        )
+        if (confirmBeforeDownload) {
+            return EnqueueOutcome.NeedsConfirmation(
+                tasks = listOf(task),
+                prioritize = prioritize,
+                estimatedBytes = file.contentLength.coerceAtLeast(0L),
+                summaryType = ext.uppercase(Locale.US),
+                clipStart = -1,
+                clipEnd = -1
+            )
+        }
+        repository.enqueue(task, prioritize = prioritize)
+        if (!incognitoMode) {
+            settingsStore.addRecentLink(
+                RecentCaptureLink(
+                    url = file.url,
+                    title = task.title,
+                    platform = task.platform,
+                    thumbnailUrl = task.thumbnailUrl,
+                    durationSec = 0
+                )
+            )
+        }
+        return EnqueueOutcome.Enqueued(1)
+    }
+
+    suspend fun enqueueScrapedItems(
+        page: ScrapedPageResult,
+        items: List<ScrapedMediaItem>,
+        prioritize: Boolean = false,
+        filenameTemplate: String = "",
+        speedLimitKbps: Int = 0,
+        scheduledAtMs: Long = 0L,
+        requireCharging: Boolean = false,
+        isPrivateVault: Boolean = false,
+        incognitoMode: Boolean = false
+    ): Int {
+        if (items.isEmpty()) return 0
+        val now = System.currentTimeMillis()
+        val tasks = items.mapIndexed { idx, item ->
+            val ext = item.fileName.substringAfterLast('.', "").lowercase(Locale.US).ifBlank { "bin" }
+            val isAudio = item.mimeType.startsWith("audio/", ignoreCase = true)
+            DownloadTaskEntity(
+                url = item.url,
+                title = item.fileName.ifBlank { page.pageTitle },
+                platform = page.platform.ifBlank { detectPlatform(page.pageUrl) },
+                thumbnailUrl = item.previewUrl,
+                mediaType = if (isAudio) MediaType.AUDIO else MediaType.VIDEO,
+                targetFormat = ext,
+                maxHeight = 0,
+                estimatedBytes = item.sizeBytes.coerceAtLeast(0L),
+                totalBytes = item.sizeBytes.coerceAtLeast(0L),
+                status = TaskStatus.QUEUED,
+                priorityOrder = if (prioritize && idx == 0) -now else (now + idx),
+                filenameTemplate = filenameTemplate.trim(),
+                speedLimitKbps = speedLimitKbps.coerceAtLeast(0),
+                scheduledAtMs = scheduledAtMs.coerceAtLeast(0L),
+                requireCharging = requireCharging,
+                isPrivateVault = isPrivateVault,
+                skipCookies = incognitoMode,
+                engineKind = EngineKind.DIRECT,
+                mimeType = item.mimeType,
+                refererUrl = page.pageUrl,
+                supportsRange = item.sizeBytes > 0L
+            )
+        }
+        if (tasks.size == 1) {
+            repository.enqueue(tasks.first(), prioritize = prioritize)
+        } else {
+            repository.enqueueBatch(tasks)
+        }
+        if (!incognitoMode) {
+            settingsStore.addRecentLink(
+                RecentCaptureLink(
+                    url = page.pageUrl,
+                    title = page.pageTitle.ifBlank { tasks.first().title },
+                    platform = page.platform,
+                    thumbnailUrl = items.firstOrNull { it.isImage }?.previewUrl.orEmpty(),
+                    durationSec = 0
+                )
+            )
+        }
         return tasks.size
     }
 

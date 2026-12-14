@@ -4,14 +4,17 @@ import android.content.ContentValues
 import android.content.Context
 import android.net.Uri
 import android.provider.MediaStore
+import android.util.Log
 import android.webkit.MimeTypeMap
 import com.mediaarchiver.data.db.AudioFormat
 import com.mediaarchiver.data.db.VideoContainer
+import com.mediaarchiver.data.prefs.SettingsDataStore
 import com.mediaarchiver.domain.FilenameTemplateFormatter
 import com.mediaarchiver.security.VeloSecurePrefs
 import com.yausername.ffmpeg.FFmpeg
 import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLRequest
+import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
@@ -67,7 +70,7 @@ object Downloader {
     private var inspectProcessId: String? = null
 
     private val YT_CLIENTS: List<String?> = listOf(
-        null, "android_vr", "tv", "mweb", "web_safari", "tv_embedded", "ios", "android"
+        null, "android_vr", "tv", "mweb"
     )
 
     private val COOKIE_UNSUPPORTED = setOf("ios", "android")
@@ -79,9 +82,27 @@ object Downloader {
     @Synchronized
     internal fun ensureInit(ctx: Context) {
         if (ready) return
-        YoutubeDL.getInstance().init(ctx.applicationContext)
-        FFmpeg.getInstance().init(ctx.applicationContext)
+        val appCtx = ctx.applicationContext
+        try {
+            YoutubeDL.getInstance().init(appCtx)
+        } catch (t: Throwable) {
+            Log.e("Downloader", "YoutubeDL init failed", t)
+            throw DownloadFailedException("Engine init error: ${t.message ?: t.javaClass.simpleName}")
+        }
+        try {
+            FFmpeg.getInstance().init(appCtx)
+        } catch (t: Throwable) {
+            Log.e("Downloader", "FFmpeg init failed", t)
+        }
         ready = true
+    }
+
+    fun initEngineAsync(ctx: Context) {
+        try {
+            ensureInit(ctx)
+        } catch (t: Throwable) {
+            Log.e("Downloader", "Background engine init failed", t)
+        }
     }
 
     // ---------- Cookies ----------
@@ -102,7 +123,7 @@ object Downloader {
                 cookiesFile(ctx).outputStream().use { o -> i.copyTo(o) }
             }
             cookiesFile(ctx).length() > 0
-        } catch (_: Exception) {
+        } catch (_: Throwable) {
             false
         }
     }
@@ -138,16 +159,20 @@ object Downloader {
         return try {
             ensureInit(ctx)
             YoutubeDL.getInstance().versionName(ctx)
-        } catch (_: Exception) {
+        } catch (_: Throwable) {
             null
         }
     }
 
     fun updateEngine(ctx: Context): String {
-        ensureInit(ctx)
-        val status = YoutubeDL.getInstance().updateYoutubeDL(ctx, YoutubeDL.UpdateChannel._STABLE)
-        val version = YoutubeDL.getInstance().versionName(ctx)
-        return "$status • v$version"
+        return try {
+            ensureInit(ctx)
+            val status = YoutubeDL.getInstance().updateYoutubeDL(ctx, YoutubeDL.UpdateChannel._STABLE)
+            val version = runCatching { YoutubeDL.getInstance().versionName(ctx) }.getOrNull().orEmpty()
+            "$status • v$version"
+        } catch (t: Throwable) {
+            throw DownloadFailedException(t.message ?: "Engine update failed")
+        }
     }
 
     fun tempRoot(ctx: Context): File =
@@ -216,7 +241,7 @@ object Downloader {
                     } else {
                         return@repeat
                     }
-                } catch (_: Exception) {
+                } catch (_: Throwable) {
                     return@repeat
                 }
             }
@@ -371,7 +396,7 @@ object Downloader {
                 bestUsedCookies = false,
                 directMediaUrl = videoSrc
             )
-        } catch (_: Exception) {
+        } catch (_: Throwable) {
             null
         }
     }
@@ -451,7 +476,7 @@ object Downloader {
                 bestUsedCookies = false,
                 directMediaUrl = rawVideo
             )
-        } catch (_: Exception) {
+        } catch (_: Throwable) {
             null
         }
     }
@@ -498,15 +523,33 @@ object Downloader {
                 }
             }
             destFile.exists() && destFile.length() > 0L
-        } catch (_: Exception) {
+        } catch (_: Throwable) {
             false
         }
     }
 
-    // ---------- Error Helpers ----------
+    // ---------- Error & Status Helpers ----------
 
-    internal fun extractReason(e: Exception): String {
-        val text = e.message ?: e.toString()
+    internal fun translateYtdlpStatusLine(rawLine: String): String? {
+        val trimmed = rawLine.trimStart()
+        if (!trimmed.startsWith("[")) return null
+        return when {
+            trimmed.contains("Extracting", ignoreCase = true) -> "جاري تحليل الرابط…"
+            trimmed.contains("Downloading webpage", ignoreCase = true) ||
+                trimmed.contains("Downloading m3u8", ignoreCase = true) ||
+                trimmed.contains("m3u8", ignoreCase = true) -> "جاري جلب الصيغ…"
+            trimmed.startsWith("[download] Destination", ignoreCase = true) -> "جاري التحميل…"
+            trimmed.startsWith("[Merger]", ignoreCase = true) -> "جاري دمج الصوت والفيديو…"
+            trimmed.startsWith("[ExtractAudio]", ignoreCase = true) ||
+                trimmed.startsWith("[VideoRemuxer]", ignoreCase = true) ||
+                trimmed.startsWith("[EmbedThumbnail]", ignoreCase = true) ||
+                trimmed.startsWith("[Metadata]", ignoreCase = true) -> "جاري المعالجة…"
+            else -> null
+        }
+    }
+
+    internal fun extractReason(t: Throwable): String {
+        val text = t.message ?: t.toString()
         val lines = text.lines().map { it.trim() }.filter { it.isNotEmpty() }
         val line = lines.lastOrNull { it.startsWith("ERROR:") }
             ?: lines.lastOrNull()
@@ -545,7 +588,16 @@ object Downloader {
         val resolvedUrl = resolveInstagramUrl(url)
         val youtube = isYoutube(resolvedUrl)
         val instagram = isInstagram(resolvedUrl)
-        val attempts = buildAttempts(resolvedUrl, hasCookiesForUrl(ctx, resolvedUrl), null)
+
+        val haveCookies = hasCookiesForUrl(ctx, resolvedUrl)
+        val storedPreferred = if (youtube) {
+            runCatching {
+                val (isSet, pair) = runBlocking { SettingsDataStore(ctx).getLastSuccessfulClientPair() }
+                if (isSet) Attempt(pair.first, pair.second && haveCookies) else null
+            }.getOrNull()
+        } else null
+
+        val attempts = buildAttempts(resolvedUrl, haveCookies, storedPreferred)
         val errors = ArrayList<String>()
 
         for (attempt in attempts) {
@@ -565,14 +617,23 @@ object Downloader {
                 addAttemptOptions(request, ctx, attempt, youtube, instagram, resolvedUrl)
                 val response = YoutubeDL.getInstance().execute(request, processId) { _, _, _ -> }
                 raw = response.out
-            } catch (e: Exception) {
+            } catch (t: Throwable) {
                 if (inspectGeneration.get() != generation) throw DownloadCancelledException()
-                failure = extractReason(e)
+                failure = extractReason(t)
             }
 
             if (raw != null) {
                 val info = parseInfo(resolvedUrl, raw, attempt)
-                if (info != null) return info
+                if (info != null) {
+                    if (youtube) {
+                        runCatching {
+                            runBlocking {
+                                SettingsDataStore(ctx).setLastSuccessfulClient(attempt.client, attempt.useCookies)
+                            }
+                        }
+                    }
+                    return info
+                }
                 failure = "Could not parse link metadata"
             }
 
@@ -604,7 +665,7 @@ object Downloader {
         if (id != null) {
             try {
                 YoutubeDL.getInstance().destroyProcessById(id)
-            } catch (_: Exception) {
+            } catch (_: Throwable) {
             }
         }
     }
@@ -632,7 +693,7 @@ object Downloader {
         if (start < 0 || end <= start) return null
         val root = try {
             JSONObject(raw.substring(start, end + 1))
-        } catch (_: Exception) {
+        } catch (_: Throwable) {
             return null
         }
 
@@ -878,9 +939,9 @@ object Downloader {
             out.use { output ->
                 file.inputStream().use { input -> input.copyTo(output) }
             }
-        } catch (e: Exception) {
-            resolver.delete(uri, null, null)
-            throw e
+        } catch (t: Throwable) {
+            runCatching { resolver.delete(uri, null, null) }
+            throw t
         }
 
         val done = ContentValues().apply {
@@ -972,8 +1033,9 @@ private class ProgressTracker(
 class DownloadSession(
     private val ctx: Context,
     private val spec: DownloadSpec,
-    private val listener: Listener
-) {
+    private val listener: Listener,
+    private val isNetworkAvailable: () -> Boolean = { true }
+) : ActiveDownloadSession {
 
     interface Listener {
         fun onStatus(text: String)
@@ -988,17 +1050,24 @@ class DownloadSession(
     private var paused = false
 
     @Volatile
+    private var waitingForNetwork = false
+
+    @Volatile
     private var cancelled = false
 
     @Volatile
     private var finishing = false
 
+    @Volatile
+    private var lastEmittedStatus = ""
+
     private val tracker = ProgressTracker(spec.estimatedBytes)
 
-    fun isPaused(): Boolean = paused
+    override fun isPaused(): Boolean = paused
 
-    fun pause(): Boolean {
+    override fun pause(waitingForNetwork: Boolean): Boolean {
         if (finishing || cancelled) return false
+        this.waitingForNetwork = waitingForNetwork
         paused = true
         killProcess()
         Thread {
@@ -1018,16 +1087,18 @@ class DownloadSession(
         return true
     }
 
-    fun resume() {
+    override fun resume() {
         lock.withLock {
+            waitingForNetwork = false
             paused = false
             unpaused.signalAll()
         }
     }
 
-    fun cancel(): Boolean {
+    override fun cancel(): Boolean {
         if (finishing) return false
         cancelled = true
+        waitingForNetwork = false
         lock.withLock {
             paused = false
             unpaused.signalAll()
@@ -1039,15 +1110,22 @@ class DownloadSession(
     private fun killProcess() {
         try {
             YoutubeDL.getInstance().destroyProcessById(processId)
-        } catch (_: Exception) {
+        } catch (_: Throwable) {
         }
     }
 
     private fun waitIfPaused() {
         lock.withLock {
-            while (paused && !cancelled) {
+            while (paused && !cancelled && !waitingForNetwork) {
                 unpaused.await()
             }
+        }
+    }
+
+    private fun emitStatusIfNew(text: String) {
+        if (text.isNotBlank() && text != lastEmittedStatus) {
+            lastEmittedStatus = text
+            listener.onStatus(text)
         }
     }
 
@@ -1063,8 +1141,9 @@ class DownloadSession(
         request.addOption("--no-mtime")
         request.addOption("--embed-metadata")
         request.addOption("--continue")
-        request.addOption("--retries", "3")
-        request.addOption("--fragment-retries", "3")
+        request.addOption("--retries", "10")
+        request.addOption("--fragment-retries", "10")
+        request.addOption("--file-access-retries", "5")
         request.addOption("--concurrent-fragments", spec.concurrentFragments.coerceIn(1, 8).toString())
         request.addOption("--http-chunk-size", "10M")
 
@@ -1174,8 +1253,16 @@ class DownloadSession(
         return subfolder to rendered
     }
 
-    fun run(): SavedMediaResult {
+    override fun run(): SavedMediaResult {
         Downloader.ensureInit(ctx)
+
+        if (!isNetworkAvailable()) {
+            throw DownloadWaitingNetworkException()
+        }
+
+        if (spec.estimatedBytes > 0L) {
+            DirectDownloader.checkAvailableStorage(ctx, spec.estimatedBytes)
+        }
 
         val dir = Downloader.taskDir(ctx, spec.taskId)
         dir.mkdirs()
@@ -1183,43 +1270,80 @@ class DownloadSession(
         val resolvedUrl = Downloader.resolveInstagramUrl(spec.url)
         val youtube = Downloader.isYoutube(resolvedUrl)
         val instagram = Downloader.isInstagram(resolvedUrl)
+        val useCookiesForSession = !spec.skipCookies && Downloader.hasCookiesForUrl(ctx, resolvedUrl)
+
         val preferred = if (spec.hasPreferred && !(spec.skipCookies && spec.preferredCookies)) {
             Attempt(spec.preferredClient, spec.preferredCookies)
+        } else if (youtube) {
+            runCatching {
+                val (isSet, pair) = runBlocking { SettingsDataStore(ctx).getLastSuccessfulClientPair() }
+                if (isSet) Attempt(pair.first, pair.second && useCookiesForSession) else null
+            }.getOrNull()
         } else null
-        val useCookiesForSession = !spec.skipCookies && Downloader.hasCookiesForUrl(ctx, resolvedUrl)
+
         val attempts = Downloader.buildAttempts(resolvedUrl, useCookiesForSession, preferred)
         val errors = ArrayList<String>()
+        var savedOk = false
 
         try {
             var index = 0
             while (index < attempts.size) {
                 waitIfPaused()
                 if (cancelled) throw DownloadCancelledException()
+                if (waitingForNetwork || !isNetworkAvailable()) throw DownloadWaitingNetworkException()
 
                 val attempt = attempts[index]
-                listener.onStatus("${index + 1}/${attempts.size} (${attempt.label()})")
+                emitStatusIfNew("جاري تحليل الرابط…")
                 tracker.onNewProcess()
 
-                var threw: Exception? = null
+                var threw: Throwable? = null
                 try {
                     val request = buildRequest(resolvedUrl, dir, attempt, youtube, instagram)
                     YoutubeDL.getInstance().execute(request, processId) { percent, _, line ->
-                        listener.onProgress(tracker.update(percent, line))
+                        Downloader.translateYtdlpStatusLine(line)?.let { mapped ->
+                            emitStatusIfNew(mapped)
+                        }
+                        val update = tracker.update(percent, line)
+                        listener.onProgress(update)
+                        if (percent >= 99.5f &&
+                            lastEmittedStatus != "جاري دمج الصوت والفيديو…" &&
+                            lastEmittedStatus != "جاري المعالجة…"
+                        ) {
+                            emitStatusIfNew("جاري المعالجة…")
+                        }
                     }
-                } catch (e: Exception) {
-                    threw = e
+                } catch (t: Throwable) {
+                    threw = t
                 }
 
                 if (cancelled) throw DownloadCancelledException()
+                if (waitingForNetwork || (!isNetworkAvailable() && paused)) {
+                    throw DownloadWaitingNetworkException()
+                }
 
                 val result = findResult(dir)
                 if (result != null) {
                     finishing = true
+                    if (youtube) {
+                        runCatching {
+                            runBlocking {
+                                SettingsDataStore(ctx).setLastSuccessfulClient(attempt.client, attempt.useCookies)
+                            }
+                        }
+                    }
+                    emitStatusIfNew("جاري المعالجة…")
                     val (subfolder, customName) = resolveSubfolderAndDisplayName(result, spec.title)
-                    return Downloader.saveToDevice(ctx, result, spec.audioOnly, subfolder, customName)
+                    val saved = Downloader.saveToDevice(ctx, result, spec.audioOnly, subfolder, customName)
+                    savedOk = true
+                    return saved
                 }
 
+                if (waitingForNetwork) throw DownloadWaitingNetworkException()
                 if (paused) continue
+
+                if (!isNetworkAvailable()) {
+                    throw DownloadWaitingNetworkException()
+                }
 
                 val reason = if (threw != null) {
                     Downloader.extractReason(threw)
@@ -1237,6 +1361,7 @@ class DownloadSession(
                 val tgInfo = Downloader.inspectTelegramEmbed(resolvedUrl)
                 val direct = tgInfo?.directMediaUrl
                 if (!direct.isNullOrBlank()) {
+                    emitStatusIfNew("جاري التحميل…")
                     val safeName = tgInfo.title.replace(Regex("[\\\\/:*?\"<>|]"), "_").take(45).ifBlank { "telegram_video" }
                     val dest = File(dir, "$safeName.mp4")
                     val ok = Downloader.downloadDirectToFile(
@@ -1250,8 +1375,11 @@ class DownloadSession(
                     if (cancelled) throw DownloadCancelledException()
                     if (ok) {
                         finishing = true
+                        emitStatusIfNew("جاري المعالجة…")
                         val (subfolder, customName) = resolveSubfolderAndDisplayName(dest, tgInfo.title)
-                        return Downloader.saveToDevice(ctx, dest, false, subfolder, customName)
+                        val saved = Downloader.saveToDevice(ctx, dest, false, subfolder, customName)
+                        savedOk = true
+                        return saved
                     }
                 }
             }
@@ -1261,6 +1389,7 @@ class DownloadSession(
                 val igInfo = Downloader.inspectInstagramEmbed(resolvedUrl)
                 val direct = igInfo?.directMediaUrl
                 if (!direct.isNullOrBlank()) {
+                    emitStatusIfNew("جاري التحميل…")
                     val safeName = igInfo.title.replace(Regex("[\\\\/:*?\"<>|]"), "_").take(45).ifBlank { "instagram_reel" }
                     val dest = File(dir, "$safeName.mp4")
                     val ok = Downloader.downloadDirectToFile(
@@ -1275,20 +1404,26 @@ class DownloadSession(
                     if (cancelled) throw DownloadCancelledException()
                     if (ok) {
                         finishing = true
+                        emitStatusIfNew("جاري المعالجة…")
                         val (subfolder, customName) = resolveSubfolderAndDisplayName(dest, igInfo.title)
-                        return Downloader.saveToDevice(ctx, dest, false, subfolder, customName)
+                        val saved = Downloader.saveToDevice(ctx, dest, false, subfolder, customName)
+                        savedOk = true
+                        return saved
                     }
                 }
             }
 
             val baseErr = Downloader.summarize(errors, attempts.size)
-            val friendly = if (instagram && (baseErr.contains("login", true) || baseErr.contains("cookie", true) || baseErr.contains("rate-limit", true))) {
-                "$baseErr\nTip: Import Instagram cookies.txt in Settings > Privacy for restricted reels."
+            val isStory = resolvedUrl.contains("/stories/", ignoreCase = true) || resolvedUrl.contains("story", ignoreCase = true)
+            val friendly = if ((instagram || isStory) && (baseErr.contains("login", true) || baseErr.contains("cookie", true) || baseErr.contains("rate-limit", true) || baseErr.contains("401", true) || baseErr.contains("403", true))) {
+                "$baseErr\nتنبيه: القصص/المحتوى المقيد يتطلب استيراد ملف الكوكيز (cookies.txt) من الإعدادات ← الخصوصية."
             } else baseErr
             throw DownloadFailedException(friendly)
         } finally {
-            if (!paused) {
-                dir.deleteRecursively()
+            // Forbidden to delete taskDir / .part / .ytdl on pause, network drop, or failure!
+            // Only delete after verified MediaStore save or explicit user cancellation.
+            if (savedOk || cancelled) {
+                runCatching { dir.deleteRecursively() }
             }
         }
     }

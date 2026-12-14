@@ -65,6 +65,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mediaarchiver.R
 import com.mediaarchiver.data.db.DownloadTaskEntity
+import com.mediaarchiver.data.db.EngineKind
 import com.mediaarchiver.ui.designsystem.VeloBentoCard
 import com.mediaarchiver.ui.designsystem.VeloButton
 import com.mediaarchiver.ui.designsystem.VeloButtonVariant
@@ -144,10 +145,28 @@ fun LibraryScreen(
     }
 
     fun playItem(task: DownloadTaskEntity, forceAudioOnly: Boolean) {
-        if (!task.outputUri.isNullOrBlank()) {
-            onPlayTask(task, forceAudioOnly)
-        } else {
+        val uriStr = task.outputUri
+        if (uriStr.isNullOrBlank()) {
             onShowMessage(unavailableMsg)
+            return
+        }
+        val mimeLower = task.mimeType.lowercase()
+        val isNonAvDirect = task.engineKind == EngineKind.DIRECT &&
+            !mimeLower.startsWith("video/") &&
+            !mimeLower.startsWith("audio/") &&
+            task.targetFormat.lowercase() !in setOf("mp4", "mkv", "webm", "mov", "m4v", "mp3", "m4a", "opus", "flac", "ogg", "wav")
+        if (isNonAvDirect) {
+            val viewIntent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(Uri.parse(uriStr), task.mimeType.ifBlank { "*/*" })
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            val launched = runCatching {
+                context.startActivity(Intent.createChooser(viewIntent, task.title))
+                true
+            }.getOrDefault(false)
+            if (!launched) onShowMessage(unavailableMsg)
+        } else {
+            onPlayTask(task, forceAudioOnly)
         }
     }
 
@@ -155,7 +174,9 @@ fun LibraryScreen(
         val uriStr = task.outputUri
         if (!uriStr.isNullOrBlank()) {
             val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                type = if (task.isAudioOnly) "audio/*" else "video/*"
+                type = task.mimeType.ifBlank {
+                    if (task.isAudioOnly) "audio/*" else "video/*"
+                }
                 putExtra(Intent.EXTRA_STREAM, Uri.parse(uriStr))
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }

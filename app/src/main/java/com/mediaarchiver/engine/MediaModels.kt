@@ -2,12 +2,23 @@ package com.mediaarchiver.engine
 
 import android.net.Uri
 import com.mediaarchiver.data.db.AudioFormat
+import com.mediaarchiver.data.db.EngineKind
 import com.mediaarchiver.data.db.VideoContainer
 import java.util.Locale
 
 class DownloadFailedException(message: String) : Exception(message)
 
 class DownloadCancelledException : Exception("cancelled")
+
+class DownloadWaitingNetworkException(message: String = "waiting_network") : Exception(message)
+
+interface ActiveDownloadSession {
+    fun isPaused(): Boolean
+    fun pause(waitingForNetwork: Boolean = false): Boolean
+    fun resume()
+    fun cancel(): Boolean
+    fun run(): SavedMediaResult
+}
 
 data class QualityOption(
     val height: Int,
@@ -55,6 +66,43 @@ data class MediaInfo(
     val mediaId: String = ""
 )
 
+data class DirectFileInfo(
+    val url: String,
+    val finalUrl: String,
+    val fileName: String,
+    val mimeType: String,
+    val contentLength: Long,
+    val supportsRange: Boolean,
+    val etag: String,
+    val lastModified: String,
+    val platform: String,
+    val refererUrl: String = ""
+)
+
+data class ScrapedMediaItem(
+    val url: String,
+    val fileName: String,
+    val mimeType: String,
+    val sizeBytes: Long,
+    val isImage: Boolean,
+    val isVideoOrAudio: Boolean,
+    val isSmallIcon: Boolean,
+    val previewUrl: String = ""
+)
+
+data class ScrapedPageResult(
+    val pageUrl: String,
+    val pageTitle: String,
+    val platform: String,
+    val items: List<ScrapedMediaItem>
+)
+
+sealed interface InspectOutcome {
+    data class YtDlpMedia(val info: MediaInfo) : InspectOutcome
+    data class DirectFile(val file: DirectFileInfo) : InspectOutcome
+    data class PageMedia(val page: ScrapedPageResult) : InspectOutcome
+}
+
 data class DownloadSpec(
     val taskId: Long,
     val url: String,
@@ -79,7 +127,14 @@ data class DownloadSpec(
     val autoSubfolder: Boolean = false,
     val speedLimitKbps: Int = 0,
     val skipCookies: Boolean = false,
-    val concurrentFragments: Int = 4
+    val concurrentFragments: Int = 4,
+    val engineKind: EngineKind = EngineKind.YTDLP,
+    val refererUrl: String = "",
+    val mimeType: String = "",
+    val etag: String = "",
+    val lastModified: String = "",
+    val supportsRange: Boolean = false,
+    val directSegments: Int = 8
 ) {
     val hasPrimaryClip: Boolean get() = clipStart >= 0 && clipEnd > clipStart
     val hasClip: Boolean get() = hasPrimaryClip || extraClips.isNotEmpty()

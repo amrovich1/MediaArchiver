@@ -150,9 +150,10 @@ fun SettingsScreen(
     )
     val showEngine = matches(
         engineTitle, str(R.string.settings_concurrent), str(R.string.settings_concurrent_fragments),
-        str(R.string.settings_chunk_size_label), str(R.string.settings_engine_version),
-        str(R.string.settings_update_engine),
-        "yt-dlp", "ffmpeg", "engine", "fragments", "concurrent", "chunk", "محرك", "أجزاء", "تزامن"
+        str(R.string.settings_direct_segments), str(R.string.settings_chunk_size_label),
+        str(R.string.settings_engine_version), str(R.string.settings_update_engine),
+        "yt-dlp", "ffmpeg", "engine", "fragments", "segments", "direct", "concurrent", "chunk",
+        "محرك", "أجزاء", "تزامن", "مباشر"
     )
     val showStorage = matches(
         storageTitle, str(R.string.settings_filename_template), str(R.string.settings_auto_subfolder),
@@ -282,7 +283,7 @@ fun SettingsScreen(
                         }
                         SettingsCategoryCard(
                             title = engineTitle,
-                            subtitle = "×${prefs.maxConcurrentDownloads} • ${prefs.concurrentFragments} frags • $verText",
+                            subtitle = "×${prefs.maxConcurrentDownloads} • yt ${prefs.concurrentFragments} / dir ${prefs.directSegments} • $verText",
                             icon = VeloIcons.Engine,
                             sectionTag = "section_engine",
                             onClick = { activeSectionName = SettingsSection.ENGINE.name }
@@ -292,7 +293,7 @@ fun SettingsScreen(
                     if (showStorage) {
                         SettingsCategoryCard(
                             title = storageTitle,
-                            subtitle = "Movies/Velo • Music/Velo",
+                            subtitle = "Movies/Velo • Music/Velo • Downloads/Velo",
                             icon = VeloIcons.Storage,
                             sectionTag = "section_storage",
                             onClick = { activeSectionName = SettingsSection.STORAGE.name }

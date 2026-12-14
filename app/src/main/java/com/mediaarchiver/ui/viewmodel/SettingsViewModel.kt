@@ -121,6 +121,10 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch { settingsStore.setConcurrentFragments(count) }
     }
 
+    fun setDirectSegments(count: Int) {
+        viewModelScope.launch { settingsStore.setDirectSegments(count) }
+    }
+
     fun setDefaultMediaType(type: MediaType) {
         viewModelScope.launch { settingsStore.setDefaultMediaType(type) }
     }
@@ -225,7 +229,8 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                 }
                 SettingsSection.ENGINE -> {
                     settingsStore.setConcurrentFragments(4)
-                    settingsStore.setMaxConcurrentDownloads(1)
+                    settingsStore.setDirectSegments(8)
+                    settingsStore.setMaxConcurrentDownloads(3)
                 }
                 SettingsSection.STORAGE,
                 SettingsSection.ABOUT -> Unit
@@ -346,7 +351,8 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
 
     fun clearTempCache(clearedTemplate: (String) -> String) {
         viewModelScope.launch(Dispatchers.IO) {
-            val freed = Downloader.clearTempCache(getApplication())
+            val keepIds = container.database.downloadTaskDao().getResumableTaskIds().toSet()
+            val freed = Downloader.clearTempCache(getApplication(), keepIds)
             _vaultHealth.value = maintenanceUseCase.scanVaultHealth()
             _uiState.update {
                 it.copy(diagnosticMessage = clearedTemplate(formatBytes(freed)))

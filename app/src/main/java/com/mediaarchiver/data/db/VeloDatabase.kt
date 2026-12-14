@@ -23,6 +23,13 @@ class VeloTypeConverters {
     @TypeConverter
     fun toMediaType(value: String): MediaType =
         runCatching { MediaType.valueOf(value) }.getOrDefault(MediaType.VIDEO)
+
+    @TypeConverter
+    fun fromEngineKind(value: EngineKind): String = value.name
+
+    @TypeConverter
+    fun toEngineKind(value: String): EngineKind =
+        runCatching { EngineKind.valueOf(value) }.getOrDefault(EngineKind.YTDLP)
 }
 
 @Database(
@@ -34,15 +41,17 @@ class VeloTypeConverters {
         TaskTagCrossRef::class,
         WatchHistoryEntity::class,
         SmartSearchEntity::class,
-        SubscriptionEntity::class
+        SubscriptionEntity::class,
+        DownloadSegmentEntity::class
     ],
-    version = 5,
+    version = 6,
     exportSchema = true
 )
 @TypeConverters(VeloTypeConverters::class)
 abstract class VeloDatabase : RoomDatabase() {
     abstract fun downloadTaskDao(): DownloadTaskDao
     abstract fun archiveOrganizationDao(): ArchiveOrganizationDao
+    abstract fun downloadSegmentDao(): DownloadSegmentDao
 
     companion object {
         @Volatile
@@ -171,6 +180,31 @@ abstract class VeloDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE download_tasks ADD COLUMN engineKind TEXT NOT NULL DEFAULT 'YTDLP'")
+                db.execSQL("ALTER TABLE download_tasks ADD COLUMN etag TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE download_tasks ADD COLUMN lastModified TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE download_tasks ADD COLUMN mimeType TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE download_tasks ADD COLUMN refererUrl TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE download_tasks ADD COLUMN supportsRange INTEGER NOT NULL DEFAULT 0")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `download_segments` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`taskId` INTEGER NOT NULL, " +
+                        "`segmentIndex` INTEGER NOT NULL, " +
+                        "`startByte` INTEGER NOT NULL, " +
+                        "`endByte` INTEGER NOT NULL, " +
+                        "`currentOffset` INTEGER NOT NULL, " +
+                        "`completed` INTEGER NOT NULL, " +
+                        "FOREIGN KEY(`taskId`) REFERENCES `download_tasks`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_download_segments_taskId` ON `download_segments` (`taskId`)"
+                )
+            }
+        }
+
         fun getInstance(context: Context): VeloDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: run {
@@ -182,7 +216,13 @@ abstract class VeloDatabase : RoomDatabase() {
                             VeloDatabase::class.java,
                             "velo_archive.db"
                         )
-                            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                            .addMigrations(
+                                MIGRATION_1_2,
+                                MIGRATION_2_3,
+                                MIGRATION_3_4,
+                                MIGRATION_4_5,
+                                MIGRATION_5_6
+                            )
                             .fallbackToDestructiveMigration()
                             .build()
                         db.openHelper.writableDatabase

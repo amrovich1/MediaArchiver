@@ -49,12 +49,14 @@ import com.mediaarchiver.ui.designsystem.VeloIcons
 import com.mediaarchiver.ui.designsystem.VeloRadii
 import com.mediaarchiver.ui.designsystem.VeloSegmentItem
 import com.mediaarchiver.ui.designsystem.VeloSegmentedControl
+import com.mediaarchiver.ui.designsystem.VeloSlider
 import com.mediaarchiver.ui.designsystem.VeloSpacing
 import com.mediaarchiver.ui.designsystem.VeloTextField
 import com.mediaarchiver.ui.theme.LocalLocalizedContext
 import com.mediaarchiver.ui.theme.str
 import com.mediaarchiver.ui.viewmodel.SettingsUiState
 import com.mediaarchiver.ui.viewmodel.SettingsViewModel
+import kotlin.math.roundToInt
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -275,20 +277,57 @@ internal fun EngineSettingsSubPage(
     }
 
     SettingsItemCard {
-        Text(
-            text = str(R.string.settings_concurrent),
-            style = VeloDS.type.title,
-            color = colors.textPrimary
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = str(R.string.settings_concurrent),
+                style = VeloDS.type.title,
+                color = colors.textPrimary,
+                modifier = Modifier.weight(1f)
+            )
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(VeloRadii.pill))
+                    .background(colors.accentSoft)
+                    .padding(horizontal = 10.dp, vertical = 4.dp)
+            ) {
+                Text(
+                    text = "${prefs.maxConcurrentDownloads} / 20",
+                    style = VeloDS.type.monoTabular.copy(fontWeight = FontWeight.Bold),
+                    color = colors.accent
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(6.dp))
+        VeloSlider(
+            value = prefs.maxConcurrentDownloads.toFloat(),
+            onValueChange = { viewModel.setMaxConcurrent(it.roundToInt().coerceIn(1, 20)) },
+            valueRange = 1f..20f,
+            steps = 18,
+            modifier = Modifier.testTag("concurrent_downloads_slider")
         )
-        Spacer(modifier = Modifier.height(VeloSpacing.xs))
-        VeloSegmentedControl(
-            items = listOf(
-                VeloSegmentItem(1, "1", "concurrent_1"),
-                VeloSegmentItem(2, "2", "concurrent_2"),
-                VeloSegmentItem(3, "3", "concurrent_3")
-            ),
-            selected = prefs.maxConcurrentDownloads,
-            onSelect = viewModel::setMaxConcurrent
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs),
+            verticalArrangement = Arrangement.spacedBy(VeloSpacing.xs)
+        ) {
+            listOf(1, 2, 3, 5, 8, 12, 16, 20).forEach { count ->
+                VeloChip(
+                    label = count.toString(),
+                    selected = prefs.maxConcurrentDownloads == count,
+                    numeric = true,
+                    onClick = { viewModel.setMaxConcurrent(count) },
+                    modifier = Modifier.testTag("concurrent_$count")
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(8.dp))
+        Text(
+            text = str(R.string.settings_concurrent_ram_note),
+            style = VeloDS.type.caption,
+            color = colors.textSecondary
         )
     }
 
@@ -316,6 +355,61 @@ internal fun EngineSettingsSubPage(
                     numeric = true,
                     onClick = { viewModel.setConcurrentFragments(count) },
                     modifier = Modifier.testTag("concurrent_fragments_$count")
+                )
+            }
+        }
+    }
+
+    SettingsItemCard {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = str(R.string.settings_direct_segments),
+                style = VeloDS.type.title,
+                color = colors.textPrimary,
+                modifier = Modifier.weight(1f)
+            )
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(VeloRadii.pill))
+                    .background(colors.accentSoft)
+                    .padding(horizontal = 10.dp, vertical = 4.dp)
+            ) {
+                Text(
+                    text = "${prefs.directSegments}",
+                    style = VeloDS.type.monoTabular.copy(fontWeight = FontWeight.Bold),
+                    color = colors.accent
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = str(R.string.settings_direct_segments_sub),
+            style = VeloDS.type.caption,
+            color = colors.textSecondary
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        VeloSlider(
+            value = prefs.directSegments.toFloat(),
+            onValueChange = { viewModel.setDirectSegments(it.roundToInt().coerceIn(1, 16)) },
+            valueRange = 1f..16f,
+            steps = 14,
+            modifier = Modifier.testTag("direct_segments_slider")
+        )
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs),
+            verticalArrangement = Arrangement.spacedBy(VeloSpacing.xs)
+        ) {
+            listOf(1, 2, 4, 8, 12, 16).forEach { count ->
+                VeloChip(
+                    label = count.toString(),
+                    selected = prefs.directSegments == count,
+                    numeric = true,
+                    onClick = { viewModel.setDirectSegments(count) },
+                    modifier = Modifier.testTag("direct_segments_$count")
                 )
             }
         }
@@ -444,6 +538,11 @@ internal fun StorageSettingsSubPage(
         SettingsKeyValueRow(
             label = str(R.string.settings_vault_audio_path),
             value = "Music/Velo"
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        SettingsKeyValueRow(
+            label = str(R.string.settings_vault_direct_path),
+            value = "Downloads/Velo"
         )
     }
 

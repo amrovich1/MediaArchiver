@@ -52,6 +52,7 @@ fun QueueScreen(
     val tasks by viewModel.queueTasks.collectAsStateWithLifecycle()
     val waitingForWifi by viewModel.waitingForWifi.collectAsStateWithLifecycle()
     val waitingForCharging by viewModel.waitingForCharging.collectAsStateWithLifecycle()
+    val waitingForInternet by viewModel.waitingForInternet.collectAsStateWithLifecycle()
     val pendingCancel by viewModel.taskPendingCancel.collectAsStateWithLifecycle()
     val showClearAllConfirm by viewModel.showClearAllConfirm.collectAsStateWithLifecycle()
     val colors = VeloDS.colors
@@ -87,6 +88,33 @@ fun QueueScreen(
                     onResumeAll = viewModel::resumeAll,
                     onDeleteAll = viewModel::requestCancelAll
                 )
+            }
+
+            if (waitingForInternet) {
+                VeloBentoCard(
+                    tone = VeloCardTone.Elevated,
+                    neonColor = colors.danger,
+                    contentPadding = PaddingValues(horizontal = VeloSpacing.md, vertical = VeloSpacing.sm),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("queue_internet_waiting_banner")
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = VeloIcons.WifiOff,
+                            contentDescription = null,
+                            tint = colors.danger
+                        )
+                        Text(
+                            text = str(R.string.queue_network_waiting),
+                            style = VeloDS.type.body.copy(fontWeight = FontWeight.Medium),
+                            color = colors.danger
+                        )
+                    }
+                }
             }
 
             if (waitingForWifi) {

@@ -27,6 +27,12 @@ enum class MediaType {
 }
 
 @Serializable
+enum class EngineKind {
+    YTDLP,
+    DIRECT
+}
+
+@Serializable
 enum class AudioFormat(val ext: String, val label: String) {
     M4A("m4a", "M4A"),
     MP3("mp3", "MP3"),
@@ -92,7 +98,14 @@ data class DownloadTaskEntity(
     val retryCount: Int = 0,
     // v5 Phase 6 hidden private vault & incognito download flags
     val isPrivateVault: Boolean = false,
-    val skipCookies: Boolean = false
+    val skipCookies: Boolean = false,
+    // v6 DirectDownloader engine & resume metadata
+    val engineKind: EngineKind = EngineKind.YTDLP,
+    val etag: String = "",
+    val lastModified: String = "",
+    val mimeType: String = "",
+    val refererUrl: String = "",
+    val supportsRange: Boolean = false
 ) {
     val hasClip: Boolean
         get() = (clipStartSec >= 0 && clipEndSec > clipStartSec) || extraClipsSpec.isNotBlank()

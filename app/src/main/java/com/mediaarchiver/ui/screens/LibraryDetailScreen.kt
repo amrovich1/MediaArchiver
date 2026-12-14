@@ -51,6 +51,7 @@ import coil.compose.AsyncImage
 import com.mediaarchiver.R
 import com.mediaarchiver.data.db.CollectionEntity
 import com.mediaarchiver.data.db.DownloadTaskEntity
+import com.mediaarchiver.data.db.EngineKind
 import com.mediaarchiver.data.db.TagEntity
 import com.mediaarchiver.data.db.TaskStatus
 import com.mediaarchiver.domain.DiagnosticAction
@@ -268,11 +269,19 @@ internal fun SharedTransitionScope.LibraryDetailScreen(
                     )
                 )
 
+                val isNonAvDirect = task.engineKind == EngineKind.DIRECT &&
+                    !task.mimeType.startsWith("video/", ignoreCase = true) &&
+                    !task.mimeType.startsWith("audio/", ignoreCase = true)
+                val formatLabel = when {
+                    task.isAudioOnly -> task.targetFormat.uppercase()
+                    task.engineKind == EngineKind.DIRECT || task.maxHeight <= 0 -> task.targetFormat.uppercase()
+                    else -> "${task.maxHeight}p ${task.targetFormat.uppercase()}"
+                }
                 Spacer(modifier = Modifier.height(VeloSpacing.xs))
                 Text(
                     text = listOfNotNull(
                         platformName,
-                        if (task.isAudioOnly) task.targetFormat.uppercase() else "${task.maxHeight}p ${task.targetFormat.uppercase()}",
+                        formatLabel,
                         if (task.fileSizeBytes > 0L) formatBytes(task.fileSizeBytes) else null
                     ).joinToString(" • "),
                     style = VeloDS.type.monoTabular,
@@ -283,14 +292,14 @@ internal fun SharedTransitionScope.LibraryDetailScreen(
 
                 if (!isFailed) {
                     VeloButton(
-                        text = str(R.string.action_play),
-                        leadingIcon = VeloIcons.Play,
+                        text = if (isNonAvDirect) str(R.string.action_open_file) else str(R.string.action_play),
+                        leadingIcon = if (isNonAvDirect) VeloIcons.Folder else VeloIcons.Play,
                         variant = VeloButtonVariant.Primary,
                         fillWidth = true,
                         onClick = onPlayVideoOrAudio,
                         modifier = Modifier.testTag("detail_play_button")
                     )
-                    if (!task.isAudioOnly) {
+                    if (!task.isAudioOnly && !isNonAvDirect) {
                         Spacer(modifier = Modifier.height(VeloSpacing.xs))
                         VeloButton(
                             text = str(R.string.detail_play_audio_only),
@@ -305,7 +314,8 @@ internal fun SharedTransitionScope.LibraryDetailScreen(
                 }
 
                 VeloButton(
-                    text = str(R.string.action_redownload),
+                    text = if (isFailed && task.downloadedBytes > 0L) str(R.string.action_retry_resume)
+                    else str(R.string.action_redownload),
                     leadingIcon = VeloIcons.Refresh,
                     variant = if (isFailed) VeloButtonVariant.Primary else VeloButtonVariant.Ghost,
                     fillWidth = true,
@@ -408,7 +418,13 @@ internal fun SharedTransitionScope.LibraryDetailScreen(
                 DetailInfoRow(
                     label = str(R.string.detail_format),
                     value = buildString {
-                        append(if (task.isAudioOnly) task.targetFormat.uppercase() else "${task.maxHeight}p ${task.targetFormat.uppercase()}")
+                        append(
+                            when {
+                                task.isAudioOnly -> task.targetFormat.uppercase()
+                                task.engineKind == EngineKind.DIRECT || task.maxHeight <= 0 -> task.targetFormat.uppercase()
+                                else -> "${task.maxHeight}p ${task.targetFormat.uppercase()}"
+                            }
+                        )
                         if (task.fileSizeBytes > 0L) append(" • ${formatBytes(task.fileSizeBytes)}")
                     }
                 )

@@ -4,7 +4,8 @@ import android.content.Context
 import com.mediaarchiver.data.prefs.RecentCaptureLink
 import com.mediaarchiver.data.prefs.SettingsDataStore
 import com.mediaarchiver.engine.Downloader
-import com.mediaarchiver.engine.MediaInfo
+import com.mediaarchiver.engine.InspectOutcome
+import com.mediaarchiver.engine.PageMediaScraper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -12,18 +13,35 @@ class InspectLinkUseCase(
     private val context: Context,
     private val settingsStore: SettingsDataStore
 ) {
-    suspend operator fun invoke(url: String): Result<MediaInfo> = withContext(Dispatchers.IO) {
-        val result = runCatching { Downloader.inspect(context, url) }
-        result.getOrNull()?.let { info ->
-            settingsStore.addRecentLink(
-                RecentCaptureLink(
+    suspend operator fun invoke(url: String): Result<InspectOutcome> = withContext(Dispatchers.IO) {
+        val result = runCatching { PageMediaScraper.inspectSmart(context, url) }
+        result.getOrNull()?.let { outcome ->
+            val recent = when (outcome) {
+                is InspectOutcome.YtDlpMedia -> RecentCaptureLink(
                     url = url,
-                    title = info.title.ifBlank { url },
-                    platform = info.platform,
-                    thumbnailUrl = info.thumbnailUrl,
-                    durationSec = info.durationSec
+                    title = outcome.info.title.ifBlank { url },
+                    platform = outcome.info.platform,
+                    thumbnailUrl = outcome.info.thumbnailUrl,
+                    durationSec = outcome.info.durationSec
                 )
-            )
+                is InspectOutcome.DirectFile -> RecentCaptureLink(
+                    url = url,
+                    title = outcome.file.fileName.ifBlank { url },
+                    platform = outcome.file.platform,
+                    thumbnailUrl = if (outcome.file.mimeType.startsWith("image/", ignoreCase = true)) {
+                        outcome.file.finalUrl.ifBlank { outcome.file.url }
+                    } else "",
+                    durationSec = 0
+                )
+                is InspectOutcome.PageMedia -> RecentCaptureLink(
+                    url = url,
+                    title = outcome.page.pageTitle.ifBlank { url },
+                    platform = outcome.page.platform,
+                    thumbnailUrl = outcome.page.items.firstOrNull { it.isImage && !it.isSmallIcon }?.previewUrl.orEmpty(),
+                    durationSec = 0
+                )
+            }
+            settingsStore.addRecentLink(recent)
         }
         result
     }

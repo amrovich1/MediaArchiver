@@ -2,9 +2,9 @@ package com.mediaarchiver
 
 import android.app.Application
 import android.util.Log
-import com.yausername.youtubedl_android.YoutubeDL
-import com.yausername.ffmpeg.FFmpeg
 import com.mediaarchiver.di.VeloAppContainer
+import com.mediaarchiver.engine.Downloader
+import com.mediaarchiver.worker.EngineUpdateWorker
 import com.mediaarchiver.worker.SubscriptionWorker
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -29,7 +29,7 @@ class VeloApplication : Application() {
                 val stackTraceString = sw.toString()
                 val crashFile = File(filesDir, "crash.txt")
                 crashFile.writeText(stackTraceString)
-            } catch (t: Throwable) {
+            } catch (_: Throwable) {
                 // ignore
             }
             defaultHandler?.uncaughtException(thread, throwable)
@@ -42,23 +42,19 @@ class VeloApplication : Application() {
         }
 
         CoroutineScope(Dispatchers.IO).launch {
-            try {
-                YoutubeDL.getInstance().init(applicationContext)
-            } catch (t: Throwable) {
-                Log.e("VeloApplication", "Failed to initialize YoutubeDL", t)
-            }
-
-            try {
-                FFmpeg.getInstance().init(applicationContext)
-            } catch (t: Throwable) {
-                Log.e("VeloApplication", "Failed to initialize FFmpeg", t)
-            }
+            Downloader.initEngineAsync(applicationContext)
         }
 
         try {
             SubscriptionWorker.schedulePeriodic(this)
         } catch (t: Throwable) {
             Log.e("VeloApplication", "Failed to schedule SubscriptionWorker", t)
+        }
+
+        try {
+            EngineUpdateWorker.schedulePeriodic(this)
+        } catch (t: Throwable) {
+            Log.e("VeloApplication", "Failed to schedule EngineUpdateWorker", t)
         }
     }
 }

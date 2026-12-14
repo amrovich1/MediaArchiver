@@ -549,7 +549,8 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
     fun clearTempCache(onDone: (Long) -> Unit) {
         viewModelScope.launch {
             val freed = withContext(Dispatchers.IO) {
-                Downloader.clearTempCache(getApplication())
+                val keepIds = container.database.downloadTaskDao().getResumableTaskIds().toSet()
+                Downloader.clearTempCache(getApplication(), keepIds)
             }
             _vaultHealth.value = maintenanceUseCase.scanVaultHealth()
             onDone(freed)

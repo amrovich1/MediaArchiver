@@ -197,6 +197,8 @@ fun VeloBentoCard(
     contentPadding: PaddingValues = PaddingValues(VeloSpacing.md),
     neonBorder: Boolean = true,
     neonColor: Color? = null,
+    borderWidth: Dp = 1.15.dp,
+    glowIntensity: Float? = null,
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
@@ -216,6 +218,11 @@ fun VeloBentoCard(
         label = "bento_press"
     )
     val lightElevation = if (!colors.isDark) 3.dp else 0.dp
+    val resolvedGlow = glowIntensity ?: when (tone) {
+        VeloCardTone.Low -> 0.65f
+        VeloCardTone.Default -> 0.90f
+        VeloCardTone.Elevated -> 1.10f
+    }
 
     val cardModifier = modifier
         .graphicsLayer {
@@ -239,11 +246,8 @@ fun VeloBentoCard(
                 Modifier.veloNeonBorder(
                     cornerRadius = cornerRadius,
                     glowColor = neonColor,
-                    glowIntensity = when (tone) {
-                        VeloCardTone.Low -> 0.65f
-                        VeloCardTone.Default -> 0.90f
-                        VeloCardTone.Elevated -> 1.10f
-                    }
+                    borderWidth = borderWidth,
+                    glowIntensity = resolvedGlow
                 )
             } else if (colors.isAmoled || !colors.isDark) {
                 Modifier.border(0.75.dp, colors.hairline.copy(alpha = 0.65f), shape)

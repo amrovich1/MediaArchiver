@@ -1,5 +1,6 @@
 package com.mediaarchiver
 
+import android.app.ActivityManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -21,18 +22,23 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.mediaarchiver.data.db.AudioFormat
+import com.mediaarchiver.data.db.DownloadSegmentDao
 import com.mediaarchiver.data.db.DownloadTaskDao
 import com.mediaarchiver.data.db.DownloadTaskEntity
+import com.mediaarchiver.data.db.EngineKind
 import com.mediaarchiver.data.db.TaskStatus
 import com.mediaarchiver.data.db.VeloDatabase
 import com.mediaarchiver.data.db.VideoContainer
 import com.mediaarchiver.data.prefs.SettingsDataStore
 import com.mediaarchiver.data.prefs.UserPreferences
 import com.mediaarchiver.domain.ErrorDiagnostics
+import com.mediaarchiver.engine.ActiveDownloadSession
+import com.mediaarchiver.engine.DirectDownloadSession
 import com.mediaarchiver.engine.DownloadCancelledException
 import com.mediaarchiver.engine.DownloadFailedException
 import com.mediaarchiver.engine.DownloadSession
 import com.mediaarchiver.engine.DownloadSpec
+import com.mediaarchiver.engine.DownloadWaitingNetworkException
 import com.mediaarchiver.engine.Downloader
 import com.mediaarchiver.engine.ProgressUpdate
 import com.mediaarchiver.engine.formatBytes
@@ -40,19 +46,23 @@ import com.mediaarchiver.engine.parseExtraClipsSpec
 import com.mediaarchiver.worker.QueueScheduleWorker
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 
 object QueueRuntimeState {
     val waitingForWifi = MutableStateFlow(false)
+    val waitingForInternet = MutableStateFlow(false)
     val waitingForCharging = MutableStateFlow(false)
     val activeRunningCount = MutableStateFlow(0)
 }
@@ -61,9 +71,15 @@ class DownloadService : Service() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private lateinit var dao: DownloadTaskDao
+    private lateinit var segmentDao: DownloadSegmentDao
     private lateinit var settingsStore: SettingsDataStore
 
-    private val sessions = ConcurrentHashMap<Long, DownloadSession>()
+    private val sessions = ConcurrentHashMap<Long, ActiveDownloadSession>()
+    private val sessionEngines = ConcurrentHashMap<Long, EngineKind>()
+    private val sessionBaseStatus = ConcurrentHashMap<Long, String>()
+    private val sessionStartElapsedMs = ConcurrentHashMap<Long, Long>()
+    private val timerJobs = ConcurrentHashMap<Long, Job>()
+
     private val dispatchMutex = Mutex()
 
     @Volatile
@@ -76,16 +92,19 @@ class DownloadService : Service() {
     private var foregroundStarted = false
 
     private var wakeLock: PowerManager.WakeLock? = null
-    private var networkCallback: ConnectivityManager.NetworkCallback? = null
+    private var wifiNetworkCallback: ConnectivityManager.NetworkCallback? = null
+    private var defaultNetworkCallback: ConnectivityManager.NetworkCallback? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
         super.onCreate()
-        dao = VeloDatabase.getInstance(applicationContext).downloadTaskDao()
+        val db = VeloDatabase.getInstance(applicationContext)
+        dao = db.downloadTaskDao()
+        segmentDao = db.downloadSegmentDao()
         settingsStore = SettingsDataStore(applicationContext)
         createChannels()
-        registerWifiMonitor()
+        registerConnectivityMonitors()
 
         scope.launch {
             dao.recoverInterruptedDownloads()
@@ -131,16 +150,46 @@ class DownloadService : Service() {
         )
     }
 
+    private fun computeYtdlpMaxPool(userMax: Int): Int {
+        val am = getSystemService(ActivityManager::class.java)
+        val availMb = if (am != null) {
+            val info = ActivityManager.MemoryInfo()
+            am.getMemoryInfo(info)
+            (info.availMem / (1024L * 1024L)).toInt()
+        } else 1024
+        val memCap = (availMb / 250).coerceAtLeast(1)
+        return minOf(userMax.coerceIn(1, 20), memCap, 6)
+    }
+
     private suspend fun dispatchNextTasks() {
         dispatchMutex.withLock {
             currentPrefs = settingsStore.preferences.first()
 
-            if (currentPrefs.wifiOnly && !isOnWifi()) {
-                QueueRuntimeState.waitingForWifi.value = true
-                // Pause actively running sessions when Wi-Fi is lost under wifiOnly mode
+            if (!isNetworkAvailable()) {
+                QueueRuntimeState.waitingForInternet.value = true
+                QueueRuntimeState.waitingForWifi.value = false
                 val runningIds = sessions.keys.toList()
                 for (id in runningIds) {
-                    sessions[id]?.pause()
+                    sessions[id]?.pause(waitingForNetwork = true)
+                    dao.updateStatus(id, TaskStatus.QUEUED, getString(R.string.queue_network_waiting))
+                }
+                val queuedTasks = dao.getNextQueued(30)
+                for (q in queuedTasks) {
+                    if (q.statusMessage != getString(R.string.queue_network_waiting)) {
+                        dao.updateStatus(q.id, TaskStatus.QUEUED, getString(R.string.queue_network_waiting))
+                    }
+                }
+                updateActiveStateAndNotification()
+                return
+            } else {
+                QueueRuntimeState.waitingForInternet.value = false
+            }
+
+            if (currentPrefs.wifiOnly && !isOnWifi()) {
+                QueueRuntimeState.waitingForWifi.value = true
+                val runningIds = sessions.keys.toList()
+                for (id in runningIds) {
+                    sessions[id]?.pause(waitingForNetwork = true)
                     dao.updateStatus(id, TaskStatus.PAUSED, getString(R.string.queue_wifi_waiting))
                 }
                 updateActiveStateAndNotification()
@@ -151,10 +200,19 @@ class DownloadService : Service() {
 
             val now = System.currentTimeMillis()
             val chargingNow = isCharging()
-            val activeRunning = sessions.values.count { !it.isPaused() }
-            val slots = (currentPrefs.maxConcurrentDownloads - activeRunning).coerceAtLeast(0)
-            val candidates = dao.getNextQueued(15)
 
+            val userMax = currentPrefs.maxConcurrentDownloads.coerceIn(1, 20)
+            val ytPoolCap = computeYtdlpMaxPool(userMax)
+            val directPoolCap = userMax
+
+            var ytRunning = sessions.entries.count { (id, sess) ->
+                !sess.isPaused() && sessionEngines[id] == EngineKind.YTDLP
+            }
+            var directRunning = sessions.entries.count { (id, sess) ->
+                !sess.isPaused() && sessionEngines[id] == EngineKind.DIRECT
+            }
+
+            val candidates = dao.getNextQueued(30)
             var launched = 0
             var earliestFutureMs = Long.MAX_VALUE
             var waitingChargingAny = false
@@ -174,8 +232,14 @@ class DownloadService : Service() {
                         waitingChargingAny = true
                         dao.updateStatus(task.id, TaskStatus.QUEUED, getString(R.string.queue_charging_waiting))
                     }
-                    launched < slots -> {
+                    task.engineKind == EngineKind.DIRECT && directRunning < directPoolCap -> {
                         launchTaskSession(task)
+                        directRunning++
+                        launched++
+                    }
+                    task.engineKind == EngineKind.YTDLP && ytRunning < ytPoolCap -> {
+                        launchTaskSession(task)
+                        ytRunning++
                         launched++
                     }
                 }
@@ -246,10 +310,20 @@ class DownloadService : Service() {
             autoSubfolder = currentPrefs.autoSubfolderByPlatform,
             speedLimitKbps = effectiveSpeedLimit,
             skipCookies = task.skipCookies,
-            concurrentFragments = currentPrefs.concurrentFragments
+            concurrentFragments = currentPrefs.concurrentFragments,
+            engineKind = task.engineKind,
+            refererUrl = task.refererUrl,
+            mimeType = task.mimeType,
+            etag = task.etag,
+            lastModified = task.lastModified,
+            supportsRange = task.supportsRange,
+            directSegments = currentPrefs.directSegments
         )
 
-        dao.updateStatus(task.id, TaskStatus.DOWNLOADING, getString(R.string.notif_preparing))
+        val initialStatus = "جاري تحليل الرابط…"
+        sessionBaseStatus[task.id] = initialStatus
+        sessionStartElapsedMs[task.id] = SystemClock.elapsedRealtime()
+        dao.updateStatus(task.id, TaskStatus.DOWNLOADING, formatStatusWithElapsed(task.id, initialStatus))
         acquireWakeLock()
 
         val listener = object : DownloadSession.Listener {
@@ -260,11 +334,13 @@ class DownloadService : Service() {
             private var lastDbFraction = -1f
 
             override fun onStatus(text: String) {
+                sessionBaseStatus[task.id] = text
                 scope.launch {
                     val current = dao.getById(task.id)
                     if (current?.status == TaskStatus.DOWNLOADING) {
-                        dao.updateStatus(task.id, TaskStatus.DOWNLOADING, text)
-                        throttledNotify(current)
+                        val combined = formatStatusWithElapsed(task.id, text)
+                        dao.updateStatus(task.id, TaskStatus.DOWNLOADING, combined)
+                        throttledNotify(current.copy(statusMessage = combined))
                     }
                 }
             }
@@ -297,18 +373,65 @@ class DownloadService : Service() {
             }
         }
 
-        val session = DownloadSession(applicationContext, spec, listener)
+        val session: ActiveDownloadSession = if (spec.engineKind == EngineKind.DIRECT) {
+            DirectDownloadSession(
+                ctx = applicationContext,
+                spec = spec,
+                segmentDao = segmentDao,
+                taskDao = dao,
+                isNetworkAvailable = { isNetworkAvailable() && (!currentPrefs.wifiOnly || isOnWifi()) },
+                listener = listener
+            )
+        } else {
+            DownloadSession(
+                ctx = applicationContext,
+                spec = spec,
+                listener = listener,
+                isNetworkAvailable = { isNetworkAvailable() && (!currentPrefs.wifiOnly || isOnWifi()) }
+            )
+        }
+
         sessions[task.id] = session
+        sessionEngines[task.id] = spec.engineKind
         QueueRuntimeState.activeRunningCount.value = sessions.size
+
+        startElapsedTimer(task.id)
 
         scope.launch {
             runSession(task, session)
         }
     }
 
-    private suspend fun runSession(task: DownloadTaskEntity, session: DownloadSession) {
+    private fun startElapsedTimer(taskId: Long) {
+        timerJobs[taskId]?.cancel()
+        timerJobs[taskId] = scope.launch {
+            while (isActive) {
+                delay(1000L)
+                val sess = sessions[taskId] ?: break
+                if (sess.isPaused()) continue
+                val base = sessionBaseStatus[taskId] ?: "جاري التحميل…"
+                val current = dao.getById(taskId)
+                if (current?.status == TaskStatus.DOWNLOADING) {
+                    val combined = formatStatusWithElapsed(taskId, base)
+                    dao.updateStatus(taskId, TaskStatus.DOWNLOADING, combined)
+                }
+            }
+        }
+    }
+
+    private fun formatStatusWithElapsed(taskId: Long, baseStatus: String): String {
+        val started = sessionStartElapsedMs[taskId] ?: return baseStatus
+        val sec = ((SystemClock.elapsedRealtime() - started) / 1000L).coerceAtLeast(0L)
+        val m = sec / 60L
+        val s = sec % 60L
+        val timer = String.format(Locale.US, "%02d:%02d", m, s)
+        return "$baseStatus • $timer"
+    }
+
+    private suspend fun runSession(task: DownloadTaskEntity, session: ActiveDownloadSession) {
         var successMessage: String? = null
         var cancelled = false
+        var waitingNetwork = false
         var errorText: String? = null
         var scheduledAutoRetry = false
 
@@ -326,34 +449,60 @@ class DownloadService : Service() {
         } catch (_: DownloadCancelledException) {
             cancelled = true
             dao.deleteById(task.id)
-        } catch (e: Exception) {
-            val reason = shortReason(e)
-            val advice = ErrorDiagnostics.classify(reason)
-            if (advice.isTransientForAutoRetry && task.retryCount < 2) {
-                val attemptNum = task.retryCount + 1
-                scheduledAutoRetry = true
-                dao.incrementRetryCount(task.id)
-                dao.updateStatus(
-                    task.id,
-                    TaskStatus.QUEUED,
-                    getString(R.string.queue_retrying_fmt, attemptNum, 2)
-                )
-                delay(if (attemptNum == 1) 3_000L else 8_000L)
+        } catch (_: DownloadWaitingNetworkException) {
+            waitingNetwork = true
+            val currentInDb = dao.getById(task.id)
+            if (currentInDb != null && currentInDb.status != TaskStatus.PAUSED) {
+                val msg = if (currentPrefs.wifiOnly && !isOnWifi() && isNetworkAvailable()) {
+                    getString(R.string.queue_wifi_waiting)
+                } else {
+                    getString(R.string.queue_network_waiting)
+                }
+                val nextStatus = if (currentPrefs.wifiOnly && !isOnWifi() && isNetworkAvailable()) {
+                    TaskStatus.PAUSED
+                } else {
+                    TaskStatus.QUEUED
+                }
+                dao.updateStatus(task.id, nextStatus, msg)
+            }
+        } catch (t: Throwable) {
+            if (!isNetworkAvailable()) {
+                waitingNetwork = true
+                dao.updateStatus(task.id, TaskStatus.QUEUED, getString(R.string.queue_network_waiting))
             } else {
-                errorText = reason
-                dao.markFailed(
-                    id = task.id,
-                    error = errorText,
-                    message = errorText,
-                    failedAt = System.currentTimeMillis()
-                )
+                val reason = shortReason(t)
+                val advice = ErrorDiagnostics.classify(reason)
+                val latest = dao.getById(task.id) ?: task
+                if (advice.isTransientForAutoRetry && latest.retryCount < 3) {
+                    val attemptNum = latest.retryCount + 1
+                    scheduledAutoRetry = true
+                    dao.incrementRetryCount(task.id)
+                    dao.updateStatus(
+                        task.id,
+                        TaskStatus.QUEUED,
+                        getString(R.string.queue_retrying_fmt, attemptNum, 3)
+                    )
+                    delay(minOf(15_000L, 2_500L * attemptNum))
+                } else {
+                    errorText = reason
+                    dao.markFailed(
+                        id = task.id,
+                        error = errorText,
+                        message = errorText,
+                        failedAt = System.currentTimeMillis()
+                    )
+                }
             }
         } finally {
+            timerJobs.remove(task.id)?.cancel()
             sessions.remove(task.id)
+            sessionEngines.remove(task.id)
+            sessionBaseStatus.remove(task.id)
+            sessionStartElapsedMs.remove(task.id)
             QueueRuntimeState.activeRunningCount.value = sessions.size
         }
 
-        if (!scheduledAutoRetry) {
+        if (!scheduledAutoRetry && !waitingNetwork) {
             withContext(Dispatchers.Main) {
                 if (successMessage != null) {
                     showResultNotification(ok = true, text = successMessage, taskId = task.id.toInt())
@@ -373,7 +522,7 @@ class DownloadService : Service() {
     private suspend fun handlePauseTask(taskId: Long) {
         val active = sessions[taskId]
         if (active != null) {
-            active.pause()
+            active.pause(waitingForNetwork = false)
         }
         dao.updateStatus(taskId, TaskStatus.PAUSED, getString(R.string.phase_paused))
         updateActiveStateAndNotification()
@@ -405,7 +554,7 @@ class DownloadService : Service() {
     }
 
     private suspend fun handlePauseAll() {
-        sessions.values.forEach { it.pause() }
+        sessions.values.forEach { it.pause(waitingForNetwork = false) }
         dao.getRunningTasks().forEach {
             dao.updateStatus(it.id, TaskStatus.PAUSED, getString(R.string.phase_paused))
         }
@@ -429,11 +578,15 @@ class DownloadService : Service() {
         val activeQueue = dao.getAllActiveQueueTasks()
         sessions.values.forEach { it.cancel() }
         sessions.clear()
+        sessionEngines.clear()
+        timerJobs.values.forEach { it.cancel() }
+        timerJobs.clear()
         for (task in activeQueue) {
             Downloader.taskDir(applicationContext, task.id).deleteRecursively()
         }
         dao.deleteAllActiveQueue()
         QueueRuntimeState.waitingForWifi.value = false
+        QueueRuntimeState.waitingForInternet.value = false
         QueueRuntimeState.activeRunningCount.value = 0
         releaseWakeLock()
         stopForegroundAndSelf()
@@ -459,7 +612,7 @@ class DownloadService : Service() {
     private suspend fun stopForegroundAndSelf(forceAllowWhenDeferred: Boolean = false) {
         val running = dao.getRunningTasks()
         val hasImmediateQueued = !forceAllowWhenDeferred && dao.getNextQueued(1).isNotEmpty()
-        if (running.isEmpty() && !hasImmediateQueued && sessions.isEmpty()) {
+        if (running.isEmpty() && !hasImmediateQueued && sessions.isEmpty() && !QueueRuntimeState.waitingForInternet.value) {
             releaseWakeLock()
             withContext(Dispatchers.Main) {
                 foregroundStarted = false
@@ -469,9 +622,9 @@ class DownloadService : Service() {
         }
     }
 
-    private fun shortReason(e: Exception): String {
-        val text = e.message ?: "Unknown error"
-        if (e is DownloadFailedException) return text.take(800)
+    private fun shortReason(t: Throwable): String {
+        val text = t.message ?: t.javaClass.simpleName
+        if (t is DownloadFailedException) return text.take(800)
         return (text.lines().lastOrNull { it.isNotBlank() } ?: "Unknown error").take(300)
     }
 
@@ -486,6 +639,13 @@ class DownloadService : Service() {
             status == BatteryManager.BATTERY_STATUS_FULL
     }
 
+    private fun isNetworkAvailable(): Boolean {
+        val cm = getSystemService(ConnectivityManager::class.java) ?: return false
+        val network = cm.activeNetwork ?: return false
+        val caps = cm.getNetworkCapabilities(network) ?: return false
+        return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+    }
+
     private fun isOnWifi(): Boolean {
         val cm = getSystemService(ConnectivityManager::class.java) ?: return false
         val network = cm.activeNetwork ?: return false
@@ -494,12 +654,43 @@ class DownloadService : Service() {
             caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
     }
 
-    private fun registerWifiMonitor() {
+    private fun registerConnectivityMonitors() {
         val cm = getSystemService(ConnectivityManager::class.java) ?: return
-        val request = NetworkRequest.Builder()
+
+        val defaultCb = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                scope.launch {
+                    QueueRuntimeState.waitingForInternet.value = false
+                    dispatchNextTasks()
+                }
+            }
+
+            override fun onCapabilitiesChanged(network: Network, networkCapabilities: NetworkCapabilities) {
+                val hasNet = networkCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                if (hasNet) {
+                    scope.launch {
+                        QueueRuntimeState.waitingForInternet.value = false
+                        dispatchNextTasks()
+                    }
+                }
+            }
+
+            override fun onLost(network: Network) {
+                scope.launch {
+                    delay(400L)
+                    if (!isNetworkAvailable() || (currentPrefs.wifiOnly && !isOnWifi())) {
+                        dispatchNextTasks()
+                    }
+                }
+            }
+        }
+        defaultNetworkCallback = defaultCb
+        runCatching { cm.registerDefaultNetworkCallback(defaultCb) }
+
+        val wifiReq = NetworkRequest.Builder()
             .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
             .build()
-        val cb = object : ConnectivityManager.NetworkCallback() {
+        val wifiCb = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
                 if (currentPrefs.wifiOnly) {
                     scope.launch { handleResumeAll() }
@@ -512,8 +703,8 @@ class DownloadService : Service() {
                 }
             }
         }
-        networkCallback = cb
-        runCatching { cm.registerNetworkCallback(request, cb) }
+        wifiNetworkCallback = wifiCb
+        runCatching { cm.registerNetworkCallback(wifiReq, wifiCb) }
     }
 
     // ---------- Notifications ----------
@@ -544,6 +735,7 @@ class DownloadService : Service() {
 
     private fun buildNotification(task: DownloadTaskEntity?): Notification {
         val waitingWifi = QueueRuntimeState.waitingForWifi.value
+        val waitingNet = QueueRuntimeState.waitingForInternet.value
         val activeCount = sessions.size
 
         val percent = ((task?.progress ?: 0f) * 100f).toInt().coerceIn(0, 100)
@@ -554,6 +746,7 @@ class DownloadService : Service() {
         }
 
         val body = when {
+            waitingNet -> getString(R.string.queue_network_waiting)
             waitingWifi -> getString(R.string.queue_wifi_waiting)
             task == null -> getString(R.string.notif_preparing)
             task.status == TaskStatus.PAUSED -> getString(R.string.notif_paused, percent)
@@ -573,7 +766,7 @@ class DownloadService : Service() {
             .setContentTitle(title)
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
-            .setProgress(100, percent, !waitingWifi && percent <= 0)
+            .setProgress(100, percent, !waitingWifi && !waitingNet && percent <= 0)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
@@ -659,13 +852,21 @@ class DownloadService : Service() {
     }
 
     override fun onDestroy() {
-        networkCallback?.let { cb ->
+        defaultNetworkCallback?.let { cb ->
             runCatching {
                 getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(cb)
             }
         }
-        sessions.values.forEach { it.cancel() }
+        wifiNetworkCallback?.let { cb ->
+            runCatching {
+                getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(cb)
+            }
+        }
+        timerJobs.values.forEach { it.cancel() }
+        timerJobs.clear()
+        sessions.values.forEach { it.pause(waitingForNetwork = true) }
         sessions.clear()
+        sessionEngines.clear()
         QueueRuntimeState.activeRunningCount.value = 0
         releaseWakeLock()
         scope.cancel()

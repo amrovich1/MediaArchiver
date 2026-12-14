@@ -221,16 +221,20 @@ fun CaptureScreen(
                             .testTag("url_input_field")
                     )
 
-                    Spacer(modifier = Modifier.height(VeloSpacing.sm))
+                    val isDirectOrPage = state.inspect is InspectUi.DirectReady ||
+                        state.inspect is InspectUi.PageMediaReady
+                    if (!isDirectOrPage) {
+                        Spacer(modifier = Modifier.height(VeloSpacing.sm))
 
-                    VeloSegmentedControl(
-                        items = listOf(
-                            VeloSegmentItem(false, str(R.string.mode_video), "mode_video_chip"),
-                            VeloSegmentItem(true, str(R.string.mode_audio), "mode_audio_chip")
-                        ),
-                        selected = state.audioOnly,
-                        onSelect = viewModel::setAudioOnly
-                    )
+                        VeloSegmentedControl(
+                            items = listOf(
+                                VeloSegmentItem(false, str(R.string.mode_video), "mode_video_chip"),
+                                VeloSegmentItem(true, str(R.string.mode_audio), "mode_audio_chip")
+                            ),
+                            selected = state.audioOnly,
+                            onSelect = viewModel::setAudioOnly
+                        )
+                    }
                 }
 
                 // Inspection State Area
@@ -277,7 +281,7 @@ fun CaptureScreen(
                                     text = inspect.reason,
                                     style = VeloDS.type.caption,
                                     color = colors.textSecondary,
-                                    maxLines = 2,
+                                    maxLines = 5,
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
@@ -304,10 +308,25 @@ fun CaptureScreen(
                             )
                         }
                     }
+
+                    is InspectUi.DirectReady -> {
+                        DirectFilePreviewBentoCard(file = inspect.file)
+                    }
+
+                    is InspectUi.PageMediaReady -> {
+                        PageMediaPickerBentoCard(
+                            state = inspect,
+                            onToggleItem = viewModel::toggleScrapedItem,
+                            onToggleShowSmallIcons = viewModel::toggleShowSmallIcons,
+                            onSelectAll = viewModel::selectAllScraped
+                        )
+                    }
                 }
 
                 // Smart Quality Recommendation Banner
-                if (!state.audioOnly && state.smartAdvice != null) {
+                val isYtDlpFlow = state.inspect !is InspectUi.DirectReady &&
+                    state.inspect !is InspectUi.PageMediaReady
+                if (isYtDlpFlow && !state.audioOnly && state.smartAdvice != null) {
                     SmartQualityBanner(
                         advice = state.smartAdvice,
                         selectedHeight = state.selectedHeight,
@@ -316,7 +335,7 @@ fun CaptureScreen(
                 }
 
                 // Quality / Audio Format Card
-                if (state.audioOnly) {
+                if (isYtDlpFlow && state.audioOnly) {
                     VeloBentoCard(tone = VeloCardTone.Default, modifier = Modifier.fillMaxWidth()) {
                         Text(
                             text = str(R.string.audio_format_title),
@@ -342,7 +361,7 @@ fun CaptureScreen(
                             }
                         }
                     }
-                } else if (info != null && !(info.isPlaylist && state.playlistPerVideoMode)) {
+                } else if (isYtDlpFlow && info != null && !(info.isPlaylist && state.playlistPerVideoMode)) {
                     VeloBentoCard(tone = VeloCardTone.Default, modifier = Modifier.fillMaxWidth()) {
                         Text(
                             text = if (info.isPlaylist) str(R.string.playlist_global_quality_title)
@@ -384,6 +403,7 @@ fun CaptureScreen(
                     }
                 }
 
+                if (isYtDlpFlow) {
                 // Compact Advanced Options Sheet Trigger (Clip, Chapters, Conversion, Scheduling, Speed, Template)
                 val activeDetails = listOfNotNull(
                     if (!state.audioOnly) state.videoContainer.label else "${state.audioBitrateKbps}k",
@@ -441,6 +461,7 @@ fun CaptureScreen(
                         )
                     }
                 }
+                }
 
                 Spacer(modifier = Modifier.height(4.dp))
             }
@@ -448,7 +469,11 @@ fun CaptureScreen(
             // Sticky Thumb-Zone Action Bar
             val isPlaylist = info?.isPlaylist == true
             val playlistCount = state.selectedPlaylistIds.size
-            val actionEnabled = state.urlInput.isNotBlank() && (!isPlaylist || playlistCount > 0)
+            val pageMedia = state.inspect as? InspectUi.PageMediaReady
+            val pageSelectedCount = pageMedia?.selectedUrls?.size ?: 0
+            val actionEnabled = state.urlInput.isNotBlank() &&
+                (!isPlaylist || playlistCount > 0) &&
+                (pageMedia == null || pageSelectedCount > 0)
 
             Column(
                 modifier = Modifier
@@ -467,7 +492,28 @@ fun CaptureScreen(
                         .padding(horizontal = VeloSpacing.md, vertical = VeloSpacing.xs),
                     horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs)
                 ) {
-                    if (isPlaylist) {
+                    if (pageMedia != null) {
+                        VeloButton(
+                            text = str(R.string.capture_page_download_selected, pageSelectedCount),
+                            leadingIcon = VeloIcons.Capture,
+                            variant = VeloButtonVariant.Primary,
+                            enabled = actionEnabled,
+                            onClick = { viewModel.submitDownload(prioritize = true) },
+                            modifier = Modifier
+                                .weight(1.3f)
+                                .testTag("download_scraped_button")
+                        )
+                        VeloButton(
+                            text = str(R.string.action_add_to_queue),
+                            leadingIcon = VeloIcons.Add,
+                            variant = VeloButtonVariant.Secondary,
+                            enabled = actionEnabled,
+                            onClick = { viewModel.submitDownload(prioritize = false) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("queue_scraped_button")
+                        )
+                    } else if (isPlaylist) {
                         VeloButton(
                             text = str(R.string.action_add_playlist_to_queue, playlistCount),
                             leadingIcon = VeloIcons.Playlist,

@@ -431,4 +431,23 @@
     <string name="library_active_filters_fmt">%d فلتر نشط</string>
     <string name="detail_metadata_title">بيانات الوسائط</string>
     <string name="detail_source_link">الرابط المصدر</string>
+
+    <!-- Direct Engine, Page Scraper, Network Waiting & Share -->
+    <string name="queue_network_waiting">في انتظار الإنترنت…</string>
+    <string name="status_shared_images_saved_fmt">تم حفظ %d صورة في Downloads/Velo</string>
+    <string name="status_shared_images_failed">تعذر حفظ الصورة المشتركة</string>
+    <string name="settings_concurrent_ram_note">التحميلات المباشرة تعمل حتى هذا الحد (1–20)، بينما تحميلات yt-dlp تتكيّف تلقائياً حسب الرام المتاح (حد أقصى 6).</string>
+    <string name="settings_direct_segments">أجزاء التحميل المباشر</string>
+    <string name="settings_direct_segments_sub">عدد اتصالات Range المتوازية للملفات المباشرة (1 إلى 16). الافتراضي 8.</string>
+    <string name="settings_vault_direct_path">الملفات المباشرة والصور</string>
+    <string name="capture_direct_title">ملف مباشر جاهز للتحميل</string>
+    <string name="capture_direct_resumable">يدعم التجزئة والاستكمال</string>
+    <string name="capture_direct_single">تحميل متصل بدون تجزئة</string>
+    <string name="capture_direct_unknown_size">حجم غير معروف</string>
+    <string name="capture_page_title">الوسائط والملفات المستخرجة (%d)</string>
+    <string name="capture_page_show_icons_fmt">إظهار الأيقونات الصغيرة (%d)</string>
+    <string name="capture_page_hide_icons">إخفاء الأيقونات الصغيرة</string>
+    <string name="capture_page_download_selected">تحميل المحدد (%d)</string>
+    <string name="action_open_file">فتح الملف</string>
+    <string name="action_retry_resume">استكمال / إعادة</string>
 </resources>
