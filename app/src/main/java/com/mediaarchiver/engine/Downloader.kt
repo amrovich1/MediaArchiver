@@ -1268,7 +1268,11 @@ class DownloadSession(
             if (isPinterest) {
                 // Pinterest formats are already muxed MP4/HLS; asking for
                 // bv*+ba can pick a fragment stream that downloads empty.
-                request.addOption("-f", "b[ext=mp4]$filter/b$filter/b")
+                // Vertical pins report height=1280 for a 720p-wide video, so
+                // a height filter matches nothing ("Requested format is not
+                // available"). Filter by width for Pinterest instead.
+                val wFilter = if (h > 0) "[width<=?$h]" else ""
+                request.addOption("-f", "b[ext=mp4]$wFilter/b$wFilter/b[ext=mp4]/b")
             } else {
                 request.addOption("-f", "bv*$filter+ba/b$filter/b")
             }
