@@ -1212,7 +1212,12 @@ class DownloadSession(
         request.addOption("--fragment-retries", "10")
         request.addOption("--file-access-retries", "5")
         request.addOption("--concurrent-fragments", spec.concurrentFragments.coerceIn(1, 8).toString())
-        request.addOption("--http-chunk-size", "10M")
+        // Pinterest's pinimg CDN returns empty bodies to chunked range requests;
+        // 1DM-style direct download uses plain segmented ranges instead.
+        val isPinterest = targetUrl.contains("pinterest.", true) || targetUrl.contains("pin.it", true)
+        if (!isPinterest) {
+            request.addOption("--http-chunk-size", "10M")
+        }
 
         if (spec.embedArtwork && (spec.audioOnly || spec.videoContainer != VideoContainer.WEBM)) {
             request.addOption("--embed-thumbnail")
@@ -1260,7 +1265,13 @@ class DownloadSession(
         } else {
             val h = spec.maxHeight
             val filter = if (h > 0) "[height<=?$h]" else ""
-            request.addOption("-f", "bv*$filter+ba/b$filter/b")
+            if (isPinterest) {
+                // Pinterest formats are already muxed MP4/HLS; asking for
+                // bv*+ba can pick a fragment stream that downloads empty.
+                request.addOption("-f", "b[ext=mp4]$filter/b$filter/b")
+            } else {
+                request.addOption("-f", "bv*$filter+ba/b$filter/b")
+            }
             if (spec.videoContainer == VideoContainer.MP4) {
                 request.addOption("-S", "res,ext:mp4:m4a")
                 request.addOption("--merge-output-format", "mp4")

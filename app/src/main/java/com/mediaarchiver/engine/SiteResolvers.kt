@@ -53,6 +53,15 @@ object SiteResolverRegistry {
                 builder.header(k, v)
             }
         }
+        // 1DM-style: reuse the in-app login session. Pinterest hides video_list
+        // and 403s its PinResource API for unauthenticated fetches, so resolver
+        // page/API requests must carry the stored account cookies.
+        if (!ctx.skipCookies && ctx.customHeaders.keys.none { it.equals("Cookie", true) }) {
+            val cookieHeader = runCatching {
+                DirectDownloader.buildCookieHeader(ctx.appContext, url, skipCookies = false)
+            }.getOrDefault("")
+            if (cookieHeader.isNotBlank()) builder.header("Cookie", cookieHeader)
+        }
         return builder.build()
     }
 
@@ -799,7 +808,14 @@ class PinterestResolver : LinkResolver {
                 val resourceUrl = "https://www.pinterest.com/resource/PinResource/get/" +
                     "?source_url=%2Fpin%2F$pinId%2F" +
                     "&data=%7B%22options%22%3A%7B%22id%22%3A%22$pinId%22%2C%22field_set_key%22%3A%22detailed%22%7D%7D"
-                val (_, apiJson) = SiteResolverRegistry.fetchText(resourceUrl, ctx, "application/json")
+                val apiCtx = ctx.copy(
+                    customHeaders = ctx.customHeaders + mapOf(
+                        "X-Pinterest-PWS-Handler" to "www/pin/[id].js",
+                        "X-Requested-With" to "XMLHttpRequest",
+                        "Referer" to "https://www.pinterest.com/pin/$pinId/"
+                    )
+                )
+                val (_, apiJson) = SiteResolverRegistry.fetchText(resourceUrl, apiCtx, "application/json")
                     ?: (resourceUrl to "")
                 if (apiJson.isNotBlank()) {
                     val apiParsed = PinterestParser.parsePinterestHtml("<script type=\"application/json\">$apiJson</script>", finalUrl)
