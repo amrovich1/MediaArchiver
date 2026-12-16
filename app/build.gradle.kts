@@ -58,12 +58,13 @@ android {
 
     buildTypes {
         debug {
+            isMinifyEnabled = false
             signingConfig = signingConfigs.getByName("debugConfig")
         }
 
         release {
-            isMinifyEnabled = true
-            isShrinkResources = true
+            isMinifyEnabled = false
+            isShrinkResources = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
