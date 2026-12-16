@@ -66,3 +66,9 @@
 -keep class com.mediaarchiver.data.remote.** { *; }
 -keep class com.mediaarchiver.data.prefs.PreferencesBackupSnapshot** { *; }
 
+
+# Chaquopy Python runtime used by youtubedl-android (engine init breaks under R8 without this)
+-keep class com.chaquo.python.** { *; }
+-dontwarn com.chaquo.python.**
+-keep class com.chaquo.** { *; }
+-dontwarn com.chaquo.**
