@@ -793,7 +793,7 @@ class PinterestResolver : LinkResolver {
         val finalUrl = fetched?.first ?: url
         var parsed = fetched?.second?.let { PinterestParser.parsePinterestHtml(it, finalUrl) }
 
-        if (parsed == null) {
+        if (parsed == null || parsed.videoUrl.isNullOrBlank()) {
             val pinId = PinterestParser.extractPinId(finalUrl)
             if (!pinId.isNullOrBlank()) {
                 val resourceUrl = "https://www.pinterest.com/resource/PinResource/get/" +
@@ -802,7 +802,10 @@ class PinterestResolver : LinkResolver {
                 val (_, apiJson) = SiteResolverRegistry.fetchText(resourceUrl, ctx, "application/json")
                     ?: (resourceUrl to "")
                 if (apiJson.isNotBlank()) {
-                    parsed = PinterestParser.parsePinterestHtml("<script type=\"application/json\">$apiJson</script>", finalUrl)
+                    val apiParsed = PinterestParser.parsePinterestHtml("<script type=\"application/json\">$apiJson</script>", finalUrl)
+                    if (apiParsed != null && (parsed == null || !apiParsed.videoUrl.isNullOrBlank())) {
+                        parsed = apiParsed
+                    }
                 }
             }
         }
@@ -851,6 +854,11 @@ class PinterestResolver : LinkResolver {
                     mediaId = pin.pinId
                 )
             )
+        }
+
+        if (pin.videoUrl.isNullOrBlank()) {
+            ctx.trace("Pinterest: no direct video in page/API, delegating to yt-dlp")
+            return null
         }
 
         if (pin.imageUrls.size == 1) {
