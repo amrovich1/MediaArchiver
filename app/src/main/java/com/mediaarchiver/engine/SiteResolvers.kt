@@ -831,12 +831,16 @@ class PinterestResolver : LinkResolver {
 
         if (!pin.videoUrl.isNullOrBlank()) {
             if (!pin.isHls) {
+                // pinimg iht/expMp4 URLs 403 without the session context;
+                // downloader sites proxy them server-side, on-device we must
+                // probe/download with the stored Pinterest cookies (1DM-style).
                 val probed = DirectDownloader.probeUrlOptional(
                     ctx = ctx.appContext,
                     url = pin.videoUrl,
                     referer = "https://www.pinterest.com/",
-                    skipCookies = true,
-                    fastTimeout = true
+                    skipCookies = ctx.skipCookies,
+                    fastTimeout = true,
+                    accountDomain = "pinterest.com"
                 )
                 if (probed != null && !probed.mimeType.contains("html", ignoreCase = true)) {
                     val ext = probed.fileName.substringAfterLast('.', "mp4").ifBlank { "mp4" }
@@ -865,7 +869,7 @@ class PinterestResolver : LinkResolver {
                     isPlaylist = false,
                     playlistEntries = emptyList(),
                     bestClient = null,
-                    bestUsedCookies = false,
+                    bestUsedCookies = !ctx.skipCookies,
                     directMediaUrl = pin.videoUrl,
                     mediaId = pin.pinId
                 )

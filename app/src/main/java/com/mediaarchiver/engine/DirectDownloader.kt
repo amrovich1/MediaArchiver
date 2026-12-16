@@ -111,6 +111,11 @@ object DirectDownloader {
         accountDomain: String = ""
     ): String {
         if (skipCookies) return ""
+        // pinimg media belongs to the Pinterest session even though the CDN
+        // host differs; without this the stored cookies never reach it.
+        val accountDomain = accountDomain.ifBlank {
+            if (url.contains("pinimg.com", true)) "pinterest.com" else ""
+        }
         val lookupUrl = if (accountDomain.isNotBlank() && Uri.parse(url).host.orEmpty() != accountDomain) {
             val directFile = VeloSecurePrefs.resolveCookiesFileForUrl(ctx, url, Downloader.cookiesFile(ctx))
             if (directFile != null && directFile.exists()) url else "https://$accountDomain/"
