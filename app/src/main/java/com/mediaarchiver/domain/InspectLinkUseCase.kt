@@ -16,14 +16,18 @@ class InspectLinkUseCase(
     suspend operator fun invoke(
         url: String,
         customHeaders: Map<String, String> = emptyMap(),
-        skipCookies: Boolean = false
+        skipCookies: Boolean = false,
+        bypassCache: Boolean = false,
+        onEarlyMeta: ((com.mediaarchiver.engine.EarlyInspectMeta) -> Unit)? = null
     ): Result<InspectOutcome> = withContext(Dispatchers.IO) {
         val result = runCatching {
             com.mediaarchiver.engine.LinkRouter.inspect(
                 ctx = context,
                 rawUrl = url,
                 customHeaders = customHeaders,
-                skipCookies = skipCookies
+                skipCookies = skipCookies,
+                bypassCache = bypassCache,
+                onEarlyMeta = onEarlyMeta
             )
         }
         result.getOrNull()?.let { outcome ->

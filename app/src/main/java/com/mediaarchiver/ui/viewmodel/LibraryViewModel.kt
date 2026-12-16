@@ -35,7 +35,8 @@ enum class LibraryFilter {
     FAILED,
     VIDEO,
     AUDIO,
-    CLIPPED
+    CLIPPED,
+    PRIVATE_VAULT
 }
 
 enum class DateFilterPreset {
@@ -117,6 +118,7 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
     private val container = VeloAppContainer.from(application)
     private val repository = container.downloadRepository
     private val archiveRepo = container.archiveRepository
+    private val settingsStore = container.settingsStore
     private val searchUseCase = container.searchLibraryUseCase
     private val maintenanceUseCase = container.vaultMaintenanceUseCase
 
@@ -143,6 +145,29 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
 
     private val _isScanningHealth = MutableStateFlow(false)
     val isScanningHealth: StateFlow<Boolean> = _isScanningHealth.asStateFlow()
+
+    private val _privateVaultUnlocked = MutableStateFlow(false)
+    val privateVaultUnlocked: StateFlow<Boolean> = _privateVaultUnlocked.asStateFlow()
+
+    private val _lastRenameOutcome = MutableStateFlow<com.mediaarchiver.domain.SingleRenameOutcome?>(null)
+    val lastRenameOutcome: StateFlow<com.mediaarchiver.domain.SingleRenameOutcome?> = _lastRenameOutcome.asStateFlow()
+
+    private val _duplicateGroups = MutableStateFlow<List<List<DownloadTaskEntity>>>(emptyList())
+    val duplicateGroups: StateFlow<List<List<DownloadTaskEntity>>> = _duplicateGroups.asStateFlow()
+
+    val trashTasks: StateFlow<List<DownloadTaskEntity>> = repository.trashTasks.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5000),
+        emptyList()
+    )
+
+    val trashRetentionDays: StateFlow<Int> = settingsStore.preferences
+        .map { it.trashRetentionDays.coerceIn(1, 365) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 30)
+
+    val requireBiometricForVault: StateFlow<Boolean> = settingsStore.preferences
+        .map { it.privateVaultBiometricLock }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), true)
 
     val collections: StateFlow<List<CollectionEntity>> = archiveRepo.collections.stateIn(
         viewModelScope,
@@ -522,7 +547,31 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         _isScanningHealth.value = true
         viewModelScope.launch {
             _vaultHealth.value = maintenanceUseCase.scanVaultHealth()
+            _duplicateGroups.value = repository.findDuplicateGroups()
             _isScanningHealth.value = false
+        }
+    }
+
+    fun refreshDuplicateGroups() {
+        viewModelScope.launch {
+            _duplicateGroups.value = repository.findDuplicateGroups()
+        }
+    }
+
+    fun cleanDuplicateGroup(group: List<DownloadTaskEntity>, onDone: (Int) -> Unit) {
+        if (group.size < 2) return
+        val keep = group.maxWithOrNull(
+            compareBy<DownloadTaskEntity> { if (!it.outputUri.isNullOrBlank()) 1 else 0 }
+                .thenBy { it.fileSizeBytes }
+                .thenBy { if (it.completedAt > 0L) it.completedAt else it.createdAt }
+        ) ?: return
+        val trashIds = group.filter { it.id != keep.id }.map { it.id }
+        if (trashIds.isEmpty()) return
+        viewModelScope.launch {
+            repository.moveToTrashByIds(trashIds)
+            _duplicateGroups.value = repository.findDuplicateGroups()
+            _vaultHealth.value = maintenanceUseCase.scanVaultHealth()
+            onDone(trashIds.size)
         }
     }
 
@@ -532,6 +581,7 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             maintenanceUseCase.removeRecordsByIds(ids)
             _vaultHealth.value = maintenanceUseCase.scanVaultHealth()
+            _duplicateGroups.value = repository.findDuplicateGroups()
             onDone(ids.size)
         }
     }
@@ -542,6 +592,7 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             maintenanceUseCase.removeRecordsByIds(ids)
             _vaultHealth.value = maintenanceUseCase.scanVaultHealth()
+            _duplicateGroups.value = repository.findDuplicateGroups()
             onDone(ids.size)
         }
     }
@@ -610,12 +661,128 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         targets.forEach { redownloadTask(it) }
     }
 
+    fun setPrivateVaultUnlocked(unlocked: Boolean) {
+        _privateVaultUnlocked.value = unlocked
+    }
+
+    fun togglePrivateVault(task: DownloadTaskEntity, onDone: (Boolean) -> Unit = {}) {
+        val nextPrivate = !task.isPrivateVault
+        viewModelScope.launch {
+            archiveRepo.setPrivateVault(task.id, nextPrivate)
+            onDone(nextPrivate)
+        }
+    }
+
+    fun renameTask(
+        task: DownloadTaskEntity,
+        newBaseName: String,
+        onResult: (Result<com.mediaarchiver.domain.SingleRenameOutcome>) -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            val result = repository.renameTaskFile(task, newBaseName)
+            result.onSuccess { outcome ->
+                _lastRenameOutcome.value = outcome
+            }
+            onResult(result)
+        }
+    }
+
+    fun undoLastRename(onResult: (Boolean) -> Unit = {}) {
+        val last = _lastRenameOutcome.value ?: return
+        _lastRenameOutcome.value = null
+        viewModelScope.launch {
+            val current = repository.getById(last.taskId)
+            if (current == null) {
+                onResult(false)
+                return@launch
+            }
+            val result = repository.renameTaskFile(current, last.previousTitle)
+            onResult(result.isSuccess)
+        }
+    }
+
+    fun dismissRenameUndo() {
+        _lastRenameOutcome.value = null
+    }
+
+    fun previewBulkRename(
+        tasks: List<DownloadTaskEntity>,
+        rule: com.mediaarchiver.domain.BulkRenameRule
+    ): List<com.mediaarchiver.domain.RenamePreviewItem> =
+        com.mediaarchiver.domain.SmartRenameEngine.previewBulkRename(tasks, rule)
+
+    fun applyBulkRename(
+        tasks: List<DownloadTaskEntity>,
+        rule: com.mediaarchiver.domain.BulkRenameRule,
+        onDone: (Int) -> Unit
+    ) {
+        viewModelScope.launch {
+            val count = com.mediaarchiver.domain.SmartRenameEngine.applyBulkRename(
+                context = getApplication(),
+                taskDao = container.database.downloadTaskDao(),
+                tasks = tasks,
+                rule = rule
+            )
+            _selectedIds.value = emptySet()
+            onDone(count)
+        }
+    }
+
+    fun moveTaskToTrash(task: DownloadTaskEntity) {
+        viewModelScope.launch {
+            if (_detailTaskId.value == task.id) {
+                _detailTaskId.value = null
+            }
+            repository.moveToTrash(task.id)
+        }
+    }
+
+    fun moveSelectedToTrash(): List<Long> {
+        val ids = _selectedIds.value.toList()
+        if (ids.isEmpty()) return emptyList()
+        _selectedIds.value = emptySet()
+        viewModelScope.launch {
+            repository.moveToTrashByIds(ids)
+        }
+        return ids
+    }
+
+    fun restoreFromTrash(taskId: Long) {
+        viewModelScope.launch {
+            repository.restoreFromTrash(taskId)
+        }
+    }
+
+    fun restoreFromTrashByIds(ids: List<Long>) {
+        if (ids.isEmpty()) return
+        viewModelScope.launch {
+            repository.restoreFromTrashByIds(ids)
+        }
+    }
+
+    fun permanentlyDeleteTrashItem(task: DownloadTaskEntity, deleteMediaFile: Boolean = true) {
+        viewModelScope.launch {
+            repository.deleteHistoryItem(task, deleteMediaFile)
+        }
+    }
+
+    fun emptyTrash(onDone: (Int) -> Unit = {}) {
+        viewModelScope.launch {
+            val removed = repository.emptyTrashPermanently(deleteMediaFiles = true)
+            onDone(removed)
+        }
+    }
+
     fun deleteItem(task: DownloadTaskEntity, deleteMediaFile: Boolean) {
         viewModelScope.launch {
             if (_detailTaskId.value == task.id) {
                 _detailTaskId.value = null
             }
-            repository.deleteHistoryItem(task, deleteMediaFile)
+            if (deleteMediaFile) {
+                repository.deleteHistoryItem(task, deleteMediaFile = true)
+            } else {
+                repository.moveToTrash(task.id)
+            }
         }
     }
 
@@ -624,7 +791,11 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         val targets = filteredTasks.value.filter { it.id in ids }
         _selectedIds.value = emptySet()
         viewModelScope.launch {
-            targets.forEach { repository.deleteHistoryItem(it, deleteMediaFiles) }
+            if (deleteMediaFiles) {
+                targets.forEach { repository.deleteHistoryItem(it, true) }
+            } else {
+                repository.moveToTrashByIds(targets.map { it.id })
+            }
         }
     }
 

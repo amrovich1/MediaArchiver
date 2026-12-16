@@ -608,4 +608,144 @@
     <string name="browser_diag_title">تشخيص المتصفح</string>
     <string name="browser_diag_copy">نسخ التقرير</string>
     <string name="browser_diag_copied">تم نسخ تقرير التشخيص</string>
+
+    <!-- Phase 6–8 Overhaul: Performance, Presets, Share Overlay, Search & Batch -->
+    <string name="settings_performance_mode">وضع الأداء الخفيف (رام 4GB)</string>
+    <string name="settings_performance_mode_sub">يقلل الاتصالات المتزامنة والتأثيرات الرسومية وذاكرة التخزين لثبات أعلى.</string>
+    <string name="preset_profiles_title">البروفايلات الجاهزة</string>
+    <string name="home_stats_active">نشط: %1$d</string>
+    <string name="home_stats_saved">محفوظ: %1$d • %2$s</string>
+    <string name="capture_inline_filename_label">اسم الملف / القالب</string>
+    <string name="capture_queue_all_btn">إضافة %1$d روابط للطابور</string>
+    <string name="capture_batch_sub">ألصق عدة روابط معاً — سيتم تخطي التكرارات والأسطر الفارغة تلقائياً.</string>
+    <string name="capture_batch_all_duplicates">كل الروابط الملصقة موجودة بالفعل في المكتبة أو الطابور.</string>
+    <string name="share_overlay_title">تحميل سريع</string>
+    <string name="share_batch_detected_fmt">تم رصد %1$d روابط</string>
+    <string name="share_filename_label">اسم الملف</string>
+    <string name="share_overlay_filename_hint">اسم ملف مخصص (اختياري)</string>
+    <string name="share_open_in_velo">فتح داخل Velo</string>
+    <string name="global_search_title">البحث الشامل</string>
+    <string name="global_search_hint">ابحث في المكتبة أو الطابور أو الإعدادات…</string>
+    <string name="browser_filter_docs">مستندات</string>
+    <string name="browser_download_selected">تحميل (%1$d)</string>
+    <string name="account_status_unverified">تم حفظ الكوكيز</string>
+
+    <!-- Google Drive Backup & Restore -->
+    <string name="drive_chip_title_signed_out">النسخ الاحتياطي على Google Drive</string>
+    <string name="drive_chip_sub_setup_needed">أضف GOOGLE_WEB_CLIENT_ID في إعدادات البناء لتفعيل المزامنة السحابية</string>
+    <string name="drive_chip_sub_signed_out">احفظ الإعدادات والبروفايلات والوسوم والمجموعات بأمان داخل حسابك</string>
+    <string name="drive_chip_manage">إدارة</string>
+    <string name="drive_chip_connect">ربط الحساب</string>
+    <string name="drive_sheet_title">مزامنة Google Drive</string>
+    <string name="drive_sheet_subtitle">تُحفظ النسخة في مجلد التطبيق المخفي داخل Google Drive.</string>
+    <string name="drive_sign_in_button">تسجيل الدخول عبر Google</string>
+    <string name="drive_sign_out_button">تسجيل الخروج</string>
+    <string name="drive_signed_in_toast">تم تسجيل الدخول إلى Google Drive</string>
+    <string name="drive_signed_out_toast">تم تسجيل الخروج من Google Drive</string>
+    <string name="drive_last_backup_fmt">آخر نسخة: %1$s • %2$s</string>
+    <string name="drive_auto_backup_title">نسخ احتياطي تلقائي</string>
+    <string name="drive_auto_backup_sub">يرفع نسخة مضغوطة تلقائياً في الخلفية حسب الجدول المحدد.</string>
+    <string name="drive_schedule_daily">يومياً</string>
+    <string name="drive_schedule_weekly">أسبوعياً</string>
+    <string name="drive_schedule_onchange">عند التغيير</string>
+    <string name="drive_restore_mode_label">وضع الاستعادة</string>
+    <string name="drive_mode_merge">دمج</string>
+    <string name="drive_mode_replace">استبدال</string>
+    <string name="drive_include_cookies_title">تضمين الكوكيز المشفّرة</string>
+    <string name="drive_include_cookies_sub">يشفّر كوكيز المواقع بـ AES-256-GCM بكلمة مرور قبل الرفع.</string>
+    <string name="drive_passphrase_label">كلمة مرور التشفير</string>
+    <string name="drive_passphrase_hint">8 أحرف على الأقل</string>
+    <string name="drive_passphrase_short">يجب أن تكون كلمة المرور 8 أحرف على الأقل.</string>
+    <string name="drive_upload_now">نسخ احتياطي الآن</string>
+    <string name="drive_restore_now">استعادة من Drive</string>
+    <string name="drive_delete_remote">حذف النسخة السحابية</string>
+    <string name="drive_upload_success">تم رفع النسخة الاحتياطية إلى Google Drive</string>
+    <string name="drive_restore_success">تمت استعادة النسخة الاحتياطية من Google Drive</string>
+    <string name="drive_delete_success">تم حذف النسخة السحابية من Google Drive</string>
+    <string name="drive_err_client_id">معرّف Google Web Client ID غير مضاف في البناء.</string>
+    <string name="drive_err_gms">خدمات Google Play غير متوفرة على هذا الجهاز.</string>
+    <string name="drive_err_cancelled">تم إلغاء تسجيل الدخول.</string>
+    <string name="drive_err_no_cred">لا يوجد حساب Google مسجل على الجهاز.</string>
+    <string name="drive_err_auth">فشل تفويض Google Drive أو انتهت الجلسة.</string>
+    <string name="drive_err_network">تعذر الاتصال بـ Google Drive بسبب الشبكة.</string>
+    <string name="drive_err_no_backup">لا توجد نسخة احتياطية لـ Velo على Google Drive بعد.</string>
+    <string name="drive_err_not_signed_in">سجّل الدخول بحساب Google أولاً للمزامنة.</string>
+
+    <!-- Download Doctor & Diagnostics -->
+    <string name="doctor_title">طبيب التحميل</string>
+    <string name="doctor_scanning">جاري فحص المحرك والتخزين والشبكة والقواعد…</string>
+    <string name="doctor_hardware_summary">المساحة الحرة: %1$s • الرام: %2$d / %3$d MB</string>
+    <string name="doctor_fix_action">إصلاح</string>
+    <string name="doctor_copy_diagnostics">نسخ التقرير</string>
+    <string name="doctor_diag_copied">تم نسخ تقرير الفحص</string>
+    <string name="doctor_queue_woken_toast">تم فحص الطابور واستئناف التحميلات</string>
+
+    <!-- Trash Recycle Bin, Smart Rename & Duplicate Groups -->
+    <string name="trash_bin_title">سلة المحذوفات</string>
+    <string name="trash_bin_subtitle">تبقى العناصر المحذوفة قابلة للاستعادة لمدة %1$d يوماً.</string>
+    <string name="trash_empty_action">إفراغ</string>
+    <string name="trash_empty_state">سلة المحذوفات فارغة.</string>
+    <string name="trash_days_remaining_fmt">متبقي %1$d يوم</string>
+    <string name="trash_restore_action">استعادة</string>
+    <string name="trash_delete_forever">حذف نهائي</string>
+    <string name="trash_moved_toast">تم النقل إلى سلة المحذوفات</string>
+    <string name="trash_restored_toast">تمت الاستعادة إلى المكتبة</string>
+    <string name="trash_emptied_toast">تم حذف %1$d عنصر نهائياً</string>
+    <string name="trash_undo_banner_fmt">تم نقل %1$d عنصر إلى سلة المحذوفات</string>
+    <string name="trash_retention_label">مدة الاحتفاظ في السلة</string>
+    <string name="trash_retention_days_fmt">%1$d يوم</string>
+    <string name="action_move_to_trash">نقل إلى السلة</string>
+    <string name="action_undo">تراجع</string>
+    <string name="rename_file_title">إعادة تسمية الملف</string>
+    <string name="rename_file_hint">يُحفظ الامتداد تلقائياً وتُرقّم الأسماء المتكررة.</string>
+    <string name="rename_confirm_action">تسمية</string>
+    <string name="rename_success_toast">تمت إعادة التسمية بنجاح</string>
+    <string name="rename_failed_toast">تعذرت إعادة تسمية هذا الملف</string>
+    <string name="rename_undo_banner_fmt">تم تغيير الاسم إلى: %1$s</string>
+    <string name="bulk_rename_title">تسمية جماعية (%1$d)</string>
+    <string name="bulk_rename_mode_prefix">بادئة</string>
+    <string name="bulk_rename_mode_suffix">لاحقة</string>
+    <string name="bulk_rename_mode_find_replace">بحث واستبدال</string>
+    <string name="bulk_rename_mode_sequential">ترقيم تسلسلي</string>
+    <string name="bulk_rename_prefix_hint">نص قبل الاسم</string>
+    <string name="bulk_rename_suffix_hint">نص بعد الاسم</string>
+    <string name="bulk_rename_find_hint">النص المطلوب</string>
+    <string name="bulk_rename_replace_hint">النص البديل</string>
+    <string name="bulk_rename_seq_base_hint">الاسم الأساسي للسلسلة</string>
+    <string name="bulk_rename_preview_title">معاينة فورية</string>
+    <string name="bulk_rename_apply">تطبيق التسمية</string>
+    <string name="bulk_rename_done_fmt">تمت إعادة تسمية %1$d ملفات</string>
+    <string name="duplicate_groups_title">مجموعات الملفات المكررة</string>
+    <string name="duplicate_group_meta_fmt">%1$d نسخ • %2$s</string>
+
+    <!-- Private Vault, Privacy Toggles, Site Rules & Quota -->
+    <string name="filter_private_vault">المجلد الخاص</string>
+    <string name="private_vault_toggle">نقل للمجلد الخاص أو إخراجه</string>
+    <string name="private_vault_added_toast">تم النقل إلى المجلد الخاص</string>
+    <string name="private_vault_removed_toast">تمت الإزالة من المجلد الخاص</string>
+    <string name="private_vault_unlock_title">فتح المجلد الخاص</string>
+    <string name="private_vault_unlock_subtitle">تحقق بالبصمة أو قفل الشاشة لعرض الملفات الخاصة.</string>
+    <string name="privacy_vault_biometric_title">قفل المجلد الخاص بالبصمة</string>
+    <string name="privacy_vault_biometric_sub">يطلب البصمة فقط عند فتح المجلد الخاص.</string>
+    <string name="privacy_hide_recents_title">إخفاء المعاينة في التطبيقات الحديثة</string>
+    <string name="privacy_hide_recents_sub">يفعّل FLAG_SECURE لإخفاء لقطات الشاشة ومعاينة التطبيق.</string>
+    <string name="privacy_incognito_default_title">التصفح الخفي افتراضياً</string>
+    <string name="privacy_incognito_default_sub">يمنع حفظ كوكيز التصفح إلا عند حفظ جلسة صراحةً.</string>
+    <string name="network_mobile_quota_title">حصة بيانات الجوال الشهرية</string>
+    <string name="network_mobile_quota_used_fmt">المستهلك على الجوال: %1$s</string>
+    <string name="network_quota_reset_btn">تصفير العداد</string>
+    <string name="network_quota_reset_done">تم تصفير عداد بيانات الجوال</string>
+    <string name="queue_mobile_quota_reached">تم بلوغ حد بيانات الجوال الشهري — متوقف حتى توفر الواي فاي</string>
+    <string name="site_rules_title">قواعد لكل موقع</string>
+    <string name="site_rules_subtitle">تخصيص المحرك أو الجودة أو الحد الأقصى للسرعة لكل نطاق.</string>
+    <string name="site_rules_host_label">النطاق (مثل youtube.com)</string>
+    <string name="site_rules_add_button">إضافة قاعدة موقع</string>
+
+    <!-- Contextual Error Recovery CTAs -->
+    <string name="recovery_relogin_browser">تسجيل الدخول مجدداً</string>
+    <string name="recovery_refresh_link">تحديث الرابط</string>
+    <string name="recovery_lower_quality">إعادة بدقة 480p</string>
+    <string name="recovery_open_sniffer">فتح في المتصفح</string>
+    <string name="recovery_free_storage">إدارة التخزين</string>
+    <string name="recovery_retry_now">إعادة المحاولة الآن</string>
 </resources>

@@ -49,3 +49,20 @@
 -dontwarn org.libtorrent4j.**
 -dontwarn org.apache.commons.net.**
 
+# Credential Manager, Google ID, Play Services Auth & Drive API
+-keep class androidx.credentials.** { *; }
+-dontwarn androidx.credentials.**
+-keep class com.google.android.libraries.identity.googleid.** { *; }
+-dontwarn com.google.android.libraries.identity.googleid.**
+-keep class com.google.android.gms.auth.** { *; }
+-dontwarn com.google.android.gms.auth.**
+-keep class com.google.android.gms.common.** { *; }
+
+# AndroidX WebKit, SplashScreen & Velo remote DTOs
+-keep class androidx.webkit.** { *; }
+-dontwarn androidx.webkit.**
+-keep class androidx.core.splashscreen.** { *; }
+-dontwarn androidx.core.splashscreen.**
+-keep class com.mediaarchiver.data.remote.** { *; }
+-keep class com.mediaarchiver.data.prefs.PreferencesBackupSnapshot** { *; }
+

@@ -18,6 +18,7 @@ class DownloadRepository(
 ) {
     val queueTasks: Flow<List<DownloadTaskEntity>> = dao.observeQueueTasks()
     val libraryTasks: Flow<List<DownloadTaskEntity>> = dao.observeLibraryTasks()
+    val trashTasks: Flow<List<DownloadTaskEntity>> = dao.observeTrashTasks()
     val activeQueueCount: Flow<Int> = dao.observeActiveQueueCount()
     val runningCount: Flow<Int> = dao.observeRunningCount()
 
@@ -91,6 +92,7 @@ class DownloadRepository(
                 speedText = "",
                 etaText = "",
                 errorMessage = "",
+                errorCode = "",
                 statusMessage = ""
             )
         )
@@ -106,6 +108,41 @@ class DownloadRepository(
         DownloadService.wakeQueue(context)
     }
 
+    suspend fun moveToTrash(taskId: Long) {
+        dao.moveToTrash(taskId, System.currentTimeMillis())
+    }
+
+    suspend fun moveToTrashByIds(ids: List<Long>) {
+        if (ids.isEmpty()) return
+        dao.moveToTrashByIds(ids, System.currentTimeMillis())
+    }
+
+    suspend fun restoreFromTrash(taskId: Long) {
+        dao.restoreFromTrash(taskId)
+    }
+
+    suspend fun restoreFromTrashByIds(ids: List<Long>) {
+        if (ids.isEmpty()) return
+        dao.restoreFromTrashByIds(ids)
+    }
+
+    suspend fun emptyTrashPermanently(deleteMediaFiles: Boolean = true): Int {
+        val trashed = dao.getAllTrashTasks()
+        if (trashed.isEmpty()) return 0
+        withContext(Dispatchers.IO) {
+            trashed.forEach { task ->
+                if (deleteMediaFiles && !task.outputUri.isNullOrBlank()) {
+                    runCatching {
+                        context.contentResolver.delete(Uri.parse(task.outputUri), null, null)
+                    }
+                }
+                com.mediaarchiver.engine.Downloader.taskDir(context, task.id).deleteRecursively()
+            }
+        }
+        dao.emptyTrash()
+        return trashed.size
+    }
+
     suspend fun deleteHistoryItem(task: DownloadTaskEntity, deleteMediaFile: Boolean) {
         withContext(Dispatchers.IO) {
             if (deleteMediaFile && !task.outputUri.isNullOrBlank()) {
@@ -118,6 +155,36 @@ class DownloadRepository(
         dao.deleteById(task.id)
     }
 
+    suspend fun renameTaskFile(
+        task: DownloadTaskEntity,
+        newBaseName: String
+    ): Result<com.mediaarchiver.domain.SingleRenameOutcome> {
+        return com.mediaarchiver.domain.SmartRenameEngine.renameTaskFile(
+            context = context,
+            taskDao = dao,
+            task = task,
+            requestedBaseName = newBaseName
+        )
+    }
+
+    suspend fun findDuplicateGroups(): List<List<DownloadTaskEntity>> {
+        val completed = dao.getCompletedTasksOnce()
+        val byHash = completed
+            .filter { it.fileHashSha256.isNotBlank() }
+            .groupBy { it.fileHashSha256 }
+            .values
+            .filter { it.size >= 2 }
+        val hashClaimedIds = byHash.flatten().map { it.id }.toSet()
+        val bySizeAndTitle = completed
+            .filter { it.id !in hashClaimedIds && it.fileSizeBytes > 0L }
+            .groupBy { "${it.fileSizeBytes}|${it.title.trim().lowercase()}" }
+            .values
+            .filter { it.size >= 2 }
+        return (byHash + bySizeAndTitle).sortedByDescending { group ->
+            group.firstOrNull()?.fileSizeBytes ?: 0L
+        }
+    }
+
     suspend fun clearFinishedFromQueue() {
         val running = dao.getRunningTasks()
         if (running.isEmpty()) {
@@ -126,7 +193,10 @@ class DownloadRepository(
     }
 
     suspend fun clearAllHistory() {
-        dao.clearFinishedHistory()
+        val finished = dao.getAllLibraryTasksOnce()
+        if (finished.isNotEmpty()) {
+            dao.moveToTrashByIds(finished.map { it.id }, System.currentTimeMillis())
+        }
     }
 
     suspend fun getById(id: Long): DownloadTaskEntity? = dao.getById(id)

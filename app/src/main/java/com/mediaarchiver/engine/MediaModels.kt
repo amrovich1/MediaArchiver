@@ -66,7 +66,8 @@ data class MediaInfo(
     val bestUsedCookies: Boolean,
     val directMediaUrl: String? = null,
     val chapters: List<ChapterOption> = emptyList(),
-    val mediaId: String = ""
+    val mediaId: String = "",
+    val infoJsonPath: String = ""
 )
 
 data class DirectFileInfo(
@@ -216,7 +217,8 @@ data class DownloadSpec(
     val torrentSelectedIndices: List<Int> = emptyList(),
     val torrentSequential: Boolean = false,
     val torrentSeedAfterFinish: Boolean = false,
-    val torrentWifiOnly: Boolean = true
+    val torrentWifiOnly: Boolean = true,
+    val infoJsonPath: String = ""
 ) {
     val hasPrimaryClip: Boolean get() = clipStart >= 0 && clipEnd > clipStart
     val hasClip: Boolean get() = hasPrimaryClip || extraClips.isNotEmpty()

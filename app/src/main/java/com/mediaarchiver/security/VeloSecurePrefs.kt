@@ -3,19 +3,25 @@ package com.mediaarchiver.security
 import android.content.Context
 import android.content.SharedPreferences
 import android.net.Uri
+import android.webkit.CookieManager
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
+import androidx.webkit.CookieManagerCompat
+import androidx.webkit.WebViewFeature
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
 import java.security.MessageDigest
 import java.security.SecureRandom
+import java.text.SimpleDateFormat
 import java.util.Base64
 import java.util.Locale
+import java.util.TimeZone
 import java.util.concurrent.TimeUnit
 
 enum class AccountStatus {
     SIGNED_IN,
+    UNVERIFIED,
     EXPIRED,
     SIGNED_OUT
 }
@@ -24,6 +30,8 @@ data class SiteCookieEntry(
     val domain: String,
     val lineCount: Int,
     val updatedAtMs: Long,
+    val lastVerifiedAtMs: Long = 0L,
+    val preferredUserAgent: String = "",
     val status: AccountStatus = AccountStatus.SIGNED_IN
 )
 
@@ -43,6 +51,8 @@ data class PlatformAccountItem(
     val status: AccountStatus,
     val cookieCount: Int,
     val updatedAtMs: Long,
+    val lastVerifiedAtMs: Long = 0L,
+    val preferredUserAgent: String = "",
     val isCustom: Boolean = false,
     val supportsEmbeddedLogin: Boolean = true
 )
@@ -62,6 +72,8 @@ object VeloSecurePrefs {
     private const val SITE_COOKIE_PREFIX = "site_cookie_body_"
     private const val SITE_COOKIE_TIME_PREFIX = "site_cookie_time_"
     private const val SITE_COOKIE_STATUS_PREFIX = "site_cookie_status_"
+    private const val SITE_COOKIE_VERIFIED_PREFIX = "site_cookie_verified_"
+    private const val SITE_COOKIE_UA_PREFIX = "site_cookie_ua_"
 
     val PLATFORM_ACCOUNT_PRESETS: List<PlatformAccountPreset> = listOf(
         PlatformAccountPreset("x.com", "Twitter / X", "https://x.com/i/flow/login", "https://x.com/home"),
@@ -91,6 +103,7 @@ object VeloSecurePrefs {
         "x.com",
         "facebook.com",
         "reddit.com",
+        "pinterest.com",
         "t.me"
     )
 
@@ -113,7 +126,7 @@ object VeloSecurePrefs {
                     EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
                     EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
                 )
-            } catch (e: Exception) {
+            } catch (_: Exception) {
                 try {
                     appCtx.deleteSharedPreferences(PREF_FILE)
                 } catch (_: Exception) {}
@@ -156,7 +169,7 @@ object VeloSecurePrefs {
         getPrefs(ctx).edit().putString(KEY_VISITOR_DATA, value.trim()).apply()
     }
 
-    // ---------- App Lock & Accounts Biometric Lock ----------
+    // ---------- App Lock & Biometric Lock ----------
 
     fun isAppLockEnabled(ctx: Context): Boolean =
         getPrefs(ctx).getBoolean(KEY_APP_LOCK, false) && hasPin(ctx)
@@ -237,6 +250,24 @@ object VeloSecurePrefs {
         val count: Int,
         val netscapeBody: String
     )
+
+    data class NetscapeCookieRecord(
+        val domain: String,
+        val includeSubdomains: Boolean,
+        val path: String,
+        val secure: Boolean,
+        val expirySec: Long,
+        val httpOnly: Boolean,
+        val name: String,
+        val value: String
+    ) {
+        fun toNetscapeLine(): String {
+            val prefix = if (httpOnly) "#HttpOnly_" else ""
+            val sub = if (includeSubdomains) "TRUE" else "FALSE"
+            val sec = if (secure) "TRUE" else "FALSE"
+            return "$prefix$domain\t$sub\t$path\t$sec\t$expirySec\t$name\t$value"
+        }
+    }
 
     fun relatedUrlsForDomain(rawDomainOrUrl: String, currentPageUrl: String? = null): List<String> {
         val normalized = normalizeDomain(rawDomainOrUrl)
@@ -324,11 +355,13 @@ object VeloSecurePrefs {
                     )
                 )
             }
-            normalized == "pinterest.com" || normalized.endsWith(".pinterest.com") -> {
+            normalized == "pinterest.com" || normalized.endsWith(".pinterest.com") || normalized == "pin.it" -> {
                 urls.addAll(
                     listOf(
                         "https://www.pinterest.com/",
-                        "https://pinterest.com/"
+                        "https://pinterest.com/",
+                        "https://in.pinterest.com/",
+                        "https://uk.pinterest.com/"
                     )
                 )
             }
@@ -367,7 +400,8 @@ object VeloSecurePrefs {
             d.endsWith("telegram.org") || d.endsWith("telegram.me") || d.endsWith("telegram.dog") -> "t.me"
             d.endsWith(".twitch.tv") -> "twitch.tv"
             d.endsWith(".bilibili.com") -> "bilibili.com"
-            d.endsWith(".pinterest.com") -> "pinterest.com"
+            d == "pin.it" || d == "pinterest.com" || d.endsWith(".pinterest.com") ||
+                d.startsWith("pinterest.") -> "pinterest.com"
             d.endsWith(".vimeo.com") -> "vimeo.com"
             d.endsWith(".soundcloud.com") -> "soundcloud.com"
             d == "youtu.be" || d.endsWith("youtube.com") || d == "accounts.google.com" -> "youtube.com"
@@ -445,33 +479,314 @@ object VeloSecurePrefs {
             .replace(Regex("[^a-z0-9.-]"), "")
     }
 
-    fun setSiteCookies(ctx: Context, rawDomain: String, content: String): Boolean {
+    fun setSiteCookies(
+        ctx: Context,
+        rawDomain: String,
+        content: String,
+        userAgent: String? = null
+    ): Boolean {
         val domain = canonicalPlatformDomain(rawDomain)
         val cleanContent = content.trim()
         if (domain.isBlank() || cleanContent.isBlank()) return false
         val prefs = getPrefs(ctx)
         val existingDomains = prefs.getStringSet(KEY_SITE_DOMAINS, emptySet())?.toMutableSet() ?: mutableSetOf()
         existingDomains.add(domain)
-        prefs.edit()
+        val editor = prefs.edit()
             .putStringSet(KEY_SITE_DOMAINS, existingDomains)
             .putString("$SITE_COOKIE_PREFIX$domain", cleanContent)
             .putLong("$SITE_COOKIE_TIME_PREFIX$domain", System.currentTimeMillis())
+            .putLong("$SITE_COOKIE_VERIFIED_PREFIX$domain", System.currentTimeMillis())
             .putString("$SITE_COOKIE_STATUS_PREFIX$domain", AccountStatus.SIGNED_IN.name)
-            .apply()
+        if (!userAgent.isNullOrBlank()) {
+            editor.putString("$SITE_COOKIE_UA_PREFIX$domain", userAgent.trim())
+        }
+        editor.apply()
         writeSiteCookieFile(ctx, domain, cleanContent)
         return true
     }
 
+    fun getSiteUserAgent(ctx: Context, rawDomainOrUrl: String): String {
+        val canonical = canonicalPlatformDomain(rawDomainOrUrl)
+        if (canonical.isBlank()) return ""
+        return getPrefs(ctx).getString("$SITE_COOKIE_UA_PREFIX$canonical", "") ?: ""
+    }
+
+    fun setSiteUserAgent(ctx: Context, rawDomainOrUrl: String, userAgent: String) {
+        val canonical = canonicalPlatformDomain(rawDomainOrUrl)
+        if (canonical.isBlank() || userAgent.isBlank()) return
+        getPrefs(ctx).edit().putString("$SITE_COOKIE_UA_PREFIX$canonical", userAgent.trim()).apply()
+    }
+
     /**
-     * Converts WebView cookies captured across one or more related URLs into
-     * Netscape cookies.txt format (1-year expiry, accurate HTTPS secure flag)
-     * and persists them encrypted without ever logging cookie values.
+     * Reads full cookie attributes from WebView CookieManager using CookieManagerCompat.getCookieInfo
+     * when supported (preserving exact Domain, Path, Secure, HttpOnly, and real Expires/Max-Age),
+     * falling back cleanly to CookieManager.getCookie(url) on older WebView builds.
      */
+    fun saveFromCookieManager(
+        ctx: Context,
+        rawDomainOrUrl: String,
+        currentPageUrl: String? = null,
+        userAgent: String? = null,
+        requireSessionCookie: Boolean = true
+    ): WebViewCookieSaveResult {
+        val canonical = canonicalPlatformDomain(rawDomainOrUrl)
+        if (canonical.isBlank()) {
+            return WebViewCookieSaveResult(false, 0, true, canonical)
+        }
+        val cm = CookieManager.getInstance()
+        runCatching { cm.flush() }
+
+        val relatedUrls = relatedUrlsForDomain(canonical, currentPageUrl)
+        val records = LinkedHashMap<String, NetscapeCookieRecord>()
+        val collectedNames = LinkedHashSet<String>()
+        val defaultExpiry = (System.currentTimeMillis() / 1000L) + 365L * 24L * 3600L
+
+        val supportsCookieInfo = runCatching {
+            WebViewFeature.isFeatureSupported(WebViewFeature.GET_COOKIE_INFO)
+        }.getOrDefault(false)
+
+        if (supportsCookieInfo) {
+            relatedUrls.forEach { url ->
+                val infoList = runCatching { CookieManagerCompat.getCookieInfo(cm, url) }.getOrNull().orEmpty()
+                infoList.forEach { setCookieLine ->
+                    parseSetCookieToRecord(setCookieLine, url, defaultExpiry)?.let { rec ->
+                        collectedNames.add(rec.name)
+                        records["${rec.domain}|${rec.path}|${rec.name}"] = rec
+                    }
+                }
+            }
+        }
+
+        // Supplement / fallback with CookieManager.getCookie() for any cookie not returned by getCookieInfo
+        relatedUrls.forEach { url ->
+            val header = cm.getCookie(url).orEmpty()
+            if (header.isBlank()) return@forEach
+            val host = normalizeDomain(url).ifBlank { canonical }
+            val netscapeDomain = ".$host"
+            val isHttps = url.trim().startsWith("https://", ignoreCase = true)
+            header.split(';').forEach { pair ->
+                val trimmed = pair.trim()
+                val eqIdx = trimmed.indexOf('=')
+                if (eqIdx > 0) {
+                    val name = trimmed.substring(0, eqIdx).trim()
+                    val value = trimmed.substring(eqIdx + 1).trim()
+                    if (name.isNotBlank() && value.isNotBlank()) {
+                        collectedNames.add(name)
+                        val exactKey = records.keys.firstOrNull { it.endsWith("|$name") }
+                        if (exactKey == null) {
+                            records["$netscapeDomain|/|$name"] = NetscapeCookieRecord(
+                                domain = netscapeDomain,
+                                includeSubdomains = true,
+                                path = "/",
+                                secure = isHttps,
+                                expirySec = defaultExpiry,
+                                httpOnly = false,
+                                name = name,
+                                value = value
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        if (records.isEmpty()) {
+            return WebViewCookieSaveResult(false, 0, true, canonical)
+        }
+
+        val hasSession = hasRequiredSessionCookie(canonical, collectedNames)
+        if (requireSessionCookie && !hasSession) {
+            return WebViewCookieSaveResult(
+                saved = false,
+                cookieCount = collectedNames.size,
+                missingSessionCookie = true,
+                targetDomain = canonical
+            )
+        }
+
+        val lines = ArrayList<String>(records.size + 2)
+        lines.add("# Netscape HTTP Cookie File")
+        lines.add("# Velo Encrypted Account Cookies")
+        records.values.forEach { lines.add(it.toNetscapeLine()) }
+
+        val ok = setSiteCookies(ctx, canonical, lines.joinToString("\n"), userAgent = userAgent)
+        return WebViewCookieSaveResult(
+            saved = ok,
+            cookieCount = records.size,
+            missingSessionCookie = !hasSession,
+            targetDomain = canonical
+        )
+    }
+
+    /**
+     * Merges `Set-Cookie` headers from HTTP responses back into stored site cookies so active sessions never go stale.
+     */
+    fun mergeSetCookieHeaders(ctx: Context, url: String, setCookieHeaders: List<String>) {
+        if (setCookieHeaders.isEmpty()) return
+        val canonical = canonicalPlatformDomain(url)
+        if (canonical.isBlank()) return
+        val prefs = getPrefs(ctx)
+        val existingDomains = prefs.getStringSet(KEY_SITE_DOMAINS, emptySet()).orEmpty()
+        if (canonical !in existingDomains) return
+
+        val existingBody = prefs.getString("$SITE_COOKIE_PREFIX$canonical", null).orEmpty()
+        val records = parseNetscapeRecords(existingBody)
+        val defaultExpiry = (System.currentTimeMillis() / 1000L) + 365L * 24L * 3600L
+        var updated = false
+
+        setCookieHeaders.forEach { headerLine ->
+            parseSetCookieToRecord(headerLine, url, defaultExpiry)?.let { rec ->
+                val key = "${rec.domain}|${rec.path}|${rec.name}"
+                if (rec.value.isBlank() || rec.value.equals("deleted", ignoreCase = true) || rec.expirySec in 1L..10L) {
+                    if (records.remove(key) != null) updated = true
+                } else {
+                    records[key] = rec
+                    updated = true
+                }
+            }
+        }
+
+        if (updated && records.isNotEmpty()) {
+            val lines = ArrayList<String>(records.size + 2)
+            lines.add("# Netscape HTTP Cookie File")
+            lines.add("# Velo Encrypted Account Cookies")
+            records.values.forEach { lines.add(it.toNetscapeLine()) }
+            setSiteCookies(ctx, canonical, lines.joinToString("\n"))
+        }
+    }
+
+    fun getNetscapeRecordsForDomain(ctx: Context, rawDomainOrUrl: String): List<NetscapeCookieRecord> {
+        val canonical = canonicalPlatformDomain(rawDomainOrUrl)
+        if (canonical.isBlank()) return emptyList()
+        val body = getPrefs(ctx).getString("$SITE_COOKIE_PREFIX$canonical", null).orEmpty()
+        return parseNetscapeRecords(body).values.toList()
+    }
+
+    fun exportSiteCookiesMap(ctx: Context): Map<String, String> {
+        val prefs = getPrefs(ctx)
+        val domains = prefs.getStringSet(KEY_SITE_DOMAINS, emptySet()).orEmpty()
+        val result = LinkedHashMap<String, String>()
+        domains.forEach { domain ->
+            val body = prefs.getString("$SITE_COOKIE_PREFIX$domain", null)
+            if (!body.isNullOrBlank()) {
+                result[domain] = body
+            }
+        }
+        return result
+    }
+
+    private fun parseNetscapeRecords(body: String): LinkedHashMap<String, NetscapeCookieRecord> {
+        val map = LinkedHashMap<String, NetscapeCookieRecord>()
+        body.lines().forEach { raw ->
+            val trimmed = raw.trim()
+            if (trimmed.isEmpty()) return@forEach
+            val httpOnly = trimmed.startsWith("#HttpOnly_")
+            val clean = if (httpOnly) trimmed.removePrefix("#HttpOnly_") else if (trimmed.startsWith("#")) return@forEach else trimmed
+            val parts = clean.split('\t')
+            if (parts.size >= 7 && parts[5].isNotBlank()) {
+                val rec = NetscapeCookieRecord(
+                    domain = parts[0].trim(),
+                    includeSubdomains = parts[1].trim().equals("TRUE", ignoreCase = true),
+                    path = parts[2].trim().ifBlank { "/" },
+                    secure = parts[3].trim().equals("TRUE", ignoreCase = true),
+                    expirySec = parts[4].trim().toLongOrNull() ?: 0L,
+                    httpOnly = httpOnly,
+                    name = parts[5].trim(),
+                    value = parts[6].trim()
+                )
+                map["${rec.domain}|${rec.path}|${rec.name}"] = rec
+            }
+        }
+        return map
+    }
+
+    private fun parseSetCookieToRecord(
+        setCookieLine: String,
+        sourceUrl: String,
+        defaultExpirySec: Long
+    ): NetscapeCookieRecord? {
+        val segments = setCookieLine.split(';')
+        val nameVal = segments.firstOrNull()?.trim() ?: return null
+        val eqIdx = nameVal.indexOf('=')
+        if (eqIdx <= 0) return null
+        val name = nameVal.substring(0, eqIdx).trim()
+        val value = nameVal.substring(eqIdx + 1).trim()
+        if (name.isBlank()) return null
+
+        val sourceHost = runCatching { Uri.parse(sourceUrl).host.orEmpty().lowercase(Locale.US) }.getOrDefault("")
+        var domain = if (sourceHost.isNotBlank()) ".$sourceHost" else ""
+        var includeSub = true
+        var path = "/"
+        var secure = sourceUrl.startsWith("https://", ignoreCase = true)
+        var httpOnly = false
+        var expirySec = defaultExpirySec
+
+        segments.drop(1).forEach { attr ->
+            val trimmedAttr = attr.trim()
+            val aEq = trimmedAttr.indexOf('=')
+            val attrName = (if (aEq > 0) trimmedAttr.substring(0, aEq) else trimmedAttr).trim().lowercase(Locale.US)
+            val attrVal = if (aEq > 0) trimmedAttr.substring(aEq + 1).trim() else ""
+            when (attrName) {
+                "domain" -> {
+                    val cleanDom = attrVal.lowercase(Locale.US)
+                    if (cleanDom.isNotBlank()) {
+                        domain = if (cleanDom.startsWith(".")) cleanDom else ".$cleanDom"
+                        includeSub = true
+                    }
+                }
+                "path" -> if (attrVal.isNotBlank()) path = attrVal
+                "secure" -> secure = true
+                "httponly" -> httpOnly = true
+                "max-age" -> {
+                    val secs = attrVal.toLongOrNull()
+                    if (secs != null) {
+                        expirySec = if (secs <= 0L) 1L else (System.currentTimeMillis() / 1000L) + secs
+                    }
+                }
+                "expires" -> {
+                    parseHttpDateEpochSec(attrVal)?.let { expirySec = it }
+                }
+            }
+        }
+
+        if (domain.isBlank()) return null
+        return NetscapeCookieRecord(
+            domain = domain,
+            includeSubdomains = includeSub,
+            path = path,
+            secure = secure,
+            expirySec = expirySec,
+            httpOnly = httpOnly,
+            name = name,
+            value = value
+        )
+    }
+
+    private fun parseHttpDateEpochSec(raw: String): Long? {
+        val patterns = listOf(
+            "EEE, dd MMM yyyy HH:mm:ss z",
+            "EEE, dd-MMM-yyyy HH:mm:ss z",
+            "EEE, dd-MMM-yy HH:mm:ss z",
+            "EEE MMM dd HH:mm:ss yyyy"
+        )
+        for (pattern in patterns) {
+            runCatching {
+                val fmt = SimpleDateFormat(pattern, Locale.US).apply {
+                    timeZone = TimeZone.getTimeZone("GMT")
+                }
+                val date = fmt.parse(raw.trim())
+                if (date != null) return date.time / 1000L
+            }
+        }
+        return null
+    }
+
     fun saveWebViewCookiesByUrlMap(
         ctx: Context,
         rawDomainOrUrl: String,
         cookiesByUrl: Map<String, String>,
-        requireSessionCookie: Boolean = true
+        requireSessionCookie: Boolean = true,
+        userAgent: String? = null
     ): WebViewCookieSaveResult {
         val canonical = canonicalPlatformDomain(rawDomainOrUrl)
         if (canonical.isBlank() || cookiesByUrl.isEmpty()) {
@@ -484,8 +799,7 @@ object VeloSecurePrefs {
         }
 
         val expiry = (System.currentTimeMillis() / 1000L) + 365L * 24L * 3600L
-        data class NetscapeRecord(val domain: String, val secure: Boolean, val name: String, val value: String)
-        val deduped = LinkedHashMap<String, NetscapeRecord>()
+        val deduped = LinkedHashMap<String, NetscapeCookieRecord>()
         val collectedNames = LinkedHashSet<String>()
 
         cookiesByUrl.forEach { (url, header) ->
@@ -501,9 +815,13 @@ object VeloSecurePrefs {
                     val value = trimmed.substring(eqIdx + 1).trim()
                     if (name.isNotBlank() && value.isNotBlank()) {
                         collectedNames.add(name)
-                        deduped["$netscapeDomain|$name"] = NetscapeRecord(
+                        deduped["$netscapeDomain|$name"] = NetscapeCookieRecord(
                             domain = netscapeDomain,
+                            includeSubdomains = true,
+                            path = "/",
                             secure = isHttps,
+                            expirySec = expiry,
+                            httpOnly = false,
                             name = name,
                             value = value
                         )
@@ -513,12 +831,7 @@ object VeloSecurePrefs {
         }
 
         if (deduped.isEmpty()) {
-            return WebViewCookieSaveResult(
-                saved = false,
-                cookieCount = 0,
-                missingSessionCookie = true,
-                targetDomain = canonical
-            )
+            return WebViewCookieSaveResult(false, 0, true, canonical)
         }
 
         val hasSession = hasRequiredSessionCookie(canonical, collectedNames)
@@ -534,12 +847,9 @@ object VeloSecurePrefs {
         val lines = ArrayList<String>(deduped.size + 2)
         lines.add("# Netscape HTTP Cookie File")
         lines.add("# Velo Encrypted Account Cookies")
-        deduped.values.forEach { rec ->
-            val secureFlag = if (rec.secure) "TRUE" else "FALSE"
-            lines.add("${rec.domain}\tTRUE\t/\t$secureFlag\t$expiry\t${rec.name}\t${rec.value}")
-        }
+        deduped.values.forEach { lines.add(it.toNetscapeLine()) }
 
-        val ok = setSiteCookies(ctx, canonical, lines.joinToString("\n"))
+        val ok = setSiteCookies(ctx, canonical, lines.joinToString("\n"), userAgent = userAgent)
         return WebViewCookieSaveResult(
             saved = ok,
             cookieCount = deduped.size,
@@ -548,10 +858,6 @@ object VeloSecurePrefs {
         )
     }
 
-    /**
-     * Validates pasted Netscape cookies.txt OR a raw HTTP `Cookie` header string
-     * (`name=value; name2=value2`) and normalizes it into Netscape format with 1-year expiry.
-     */
     fun parseAndValidateCookiesInput(rawText: String, targetDomain: String): ParsedCookieImport {
         val cleanDomain = canonicalPlatformDomain(targetDomain).ifBlank { "youtube.com" }
         val trimmed = rawText.trim()
@@ -575,7 +881,6 @@ object VeloSecurePrefs {
             return ParsedCookieImport(valid = true, count = netscapeLines.size, netscapeBody = out.joinToString("\n"))
         }
 
-        // Fallback: parse raw Cookie header format "key=val; key2=val2"
         val expiry = (System.currentTimeMillis() / 1000L) + 365L * 24L * 3600L
         val out = ArrayList<String>()
         out.add("# Netscape HTTP Cookie File")
@@ -600,10 +905,6 @@ object VeloSecurePrefs {
         }
     }
 
-    /**
-     * Converts an HTTP `Cookie` header captured from WebView CookieManager into
-     * Netscape cookies.txt format and persists it encrypted without logging cookie values.
-     */
     fun saveWebViewCookiesAsNetscape(ctx: Context, rawDomain: String, rawCookieHeader: String): Int {
         val domain = canonicalPlatformDomain(rawDomain)
         if (domain.isBlank() || rawCookieHeader.isBlank()) return 0
@@ -617,28 +918,47 @@ object VeloSecurePrefs {
     }
 
     fun setAccountStatus(ctx: Context, rawDomain: String, status: AccountStatus) {
-        val domain = normalizeDomain(rawDomain)
+        val domain = canonicalPlatformDomain(rawDomain)
         if (domain.isBlank()) return
-        getPrefs(ctx).edit().putString("$SITE_COOKIE_STATUS_PREFIX$domain", status.name).apply()
+        getPrefs(ctx).edit()
+            .putString("$SITE_COOKIE_STATUS_PREFIX$domain", status.name)
+            .putLong("$SITE_COOKIE_VERIFIED_PREFIX$domain", System.currentTimeMillis())
+            .apply()
     }
 
     /**
-     * Lightweight on-demand validation using stored cookies for a given account domain.
-     * Updates status to SIGNED_IN or EXPIRED without throwing or logging secrets.
+     * Tolerant session verification:
+     * - 401 or redirect straight to login/signin/accounts.google -> EXPIRED.
+     * - Missing or locally-expired required session cookie -> EXPIRED.
+     * - 403 / 429 / 5xx / generic redirects / IO timeouts -> UNVERIFIED (never wipes a valid session!).
      */
     fun verifyAccountSession(ctx: Context, rawDomain: String): AccountStatus {
-        val domain = normalizeDomain(rawDomain)
+        val domain = canonicalPlatformDomain(rawDomain)
         val prefs = getPrefs(ctx)
         val body = prefs.getString("$SITE_COOKIE_PREFIX$domain", null)
         if (body.isNullOrBlank()) {
             return AccountStatus.SIGNED_OUT
         }
+
+        val records = parseNetscapeRecords(body).values
+        val nowSec = System.currentTimeMillis() / 1000L
+        val validRecords = records.filter { it.expirySec == 0L || it.expirySec > nowSec }
+        val validNames = validRecords.map { it.name }.toSet()
+        if (validRecords.isEmpty() || !hasRequiredSessionCookie(domain, validNames)) {
+            setAccountStatus(ctx, domain, AccountStatus.EXPIRED)
+            return AccountStatus.EXPIRED
+        }
+
         val preset = PLATFORM_ACCOUNT_PRESETS.firstOrNull { it.domain == domain }
         val verifyUrl = preset?.verifyUrl ?: "https://$domain/"
-        val cookieHeader = buildHeaderFromNetscape(body)
+        val cookieHeader = buildHeaderFromRecords(validRecords)
         if (cookieHeader.isBlank()) {
             setAccountStatus(ctx, domain, AccountStatus.EXPIRED)
             return AccountStatus.EXPIRED
+        }
+
+        val ua = getSiteUserAgent(ctx, domain).ifBlank {
+            "Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
         }
 
         val resultStatus = runCatching {
@@ -649,44 +969,39 @@ object VeloSecurePrefs {
                 .build()
             val req = Request.Builder()
                 .url(verifyUrl)
-                .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
+                .header("User-Agent", ua)
+                .header("Accept", "text/html,application/xhtml+xml,*/*")
                 .header("Cookie", cookieHeader)
                 .get()
                 .build()
             client.newCall(req).execute().use { resp ->
+                val setCookies = resp.headers("Set-Cookie")
+                if (setCookies.isNotEmpty()) {
+                    mergeSetCookieHeaders(ctx, verifyUrl, setCookies)
+                }
                 val location = resp.header("Location").orEmpty().lowercase(Locale.US)
                 val redirectedToLogin = resp.code in 300..399 &&
-                    (location.contains("login") || location.contains("signin") || location.contains("accounts.google"))
+                    (location.contains("/login") || location.contains("/signin") ||
+                        location.contains("/flow/login") || location.contains("accounts.google"))
                 when {
-                    resp.code == 401 || resp.code == 403 || redirectedToLogin -> AccountStatus.EXPIRED
+                    resp.code == 401 || redirectedToLogin -> AccountStatus.EXPIRED
+                    resp.code == 403 || resp.code == 429 || resp.code >= 500 -> AccountStatus.UNVERIFIED
                     resp.code in 200..399 -> AccountStatus.SIGNED_IN
-                    else -> AccountStatus.EXPIRED
+                    else -> AccountStatus.UNVERIFIED
                 }
             }
-        }.getOrDefault(AccountStatus.EXPIRED)
+        }.getOrDefault(AccountStatus.UNVERIFIED)
 
         setAccountStatus(ctx, domain, resultStatus)
         return resultStatus
     }
 
-    private fun buildHeaderFromNetscape(netscapeBody: String): String {
-        val pairs = ArrayList<String>()
-        netscapeBody.lines().forEach { raw ->
-            val line = raw.trim()
-            if (line.isEmpty()) return@forEach
-            val clean = if (line.startsWith("#HttpOnly_")) line.removePrefix("#HttpOnly_")
-            else if (line.startsWith("#")) return@forEach
-            else line
-            val parts = clean.split('\t')
-            if (parts.size >= 7 && parts[5].isNotBlank()) {
-                pairs.add("${parts[5].trim()}=${parts[6].trim()}")
-            }
-        }
-        return pairs.joinToString("; ")
+    private fun buildHeaderFromRecords(records: Collection<NetscapeCookieRecord>): String {
+        return records.joinToString("; ") { "${it.name}=${it.value}" }
     }
 
     fun removeSiteCookies(ctx: Context, rawDomain: String) {
-        val domain = normalizeDomain(rawDomain)
+        val domain = canonicalPlatformDomain(rawDomain)
         if (domain.isBlank()) return
         val prefs = getPrefs(ctx)
         val existingDomains = prefs.getStringSet(KEY_SITE_DOMAINS, emptySet())?.toMutableSet() ?: mutableSetOf()
@@ -696,6 +1011,8 @@ object VeloSecurePrefs {
             .remove("$SITE_COOKIE_PREFIX$domain")
             .remove("$SITE_COOKIE_TIME_PREFIX$domain")
             .remove("$SITE_COOKIE_STATUS_PREFIX$domain")
+            .remove("$SITE_COOKIE_VERIFIED_PREFIX$domain")
+            .remove("$SITE_COOKIE_UA_PREFIX$domain")
             .apply()
         siteCookieFile(ctx, domain).delete()
     }
@@ -708,6 +1025,8 @@ object VeloSecurePrefs {
             editor.remove("$SITE_COOKIE_PREFIX$domain")
             editor.remove("$SITE_COOKIE_TIME_PREFIX$domain")
             editor.remove("$SITE_COOKIE_STATUS_PREFIX$domain")
+            editor.remove("$SITE_COOKIE_VERIFIED_PREFIX$domain")
+            editor.remove("$SITE_COOKIE_UA_PREFIX$domain")
             siteCookieFile(ctx, domain).delete()
         }
         editor.apply()
@@ -720,6 +1039,8 @@ object VeloSecurePrefs {
             val body = prefs.getString("$SITE_COOKIE_PREFIX$domain", null) ?: return@mapNotNull null
             val lines = body.lines().count { it.isNotBlank() && !it.startsWith("#") }
             val updated = prefs.getLong("$SITE_COOKIE_TIME_PREFIX$domain", 0L)
+            val verified = prefs.getLong("$SITE_COOKIE_VERIFIED_PREFIX$domain", updated)
+            val ua = prefs.getString("$SITE_COOKIE_UA_PREFIX$domain", "") ?: ""
             val status = runCatching {
                 AccountStatus.valueOf(prefs.getString("$SITE_COOKIE_STATUS_PREFIX$domain", AccountStatus.SIGNED_IN.name)!!)
             }.getOrDefault(AccountStatus.SIGNED_IN)
@@ -727,6 +1048,8 @@ object VeloSecurePrefs {
                 domain = domain,
                 lineCount = lines.coerceAtLeast(1),
                 updatedAtMs = updated,
+                lastVerifiedAtMs = verified,
+                preferredUserAgent = ua,
                 status = status
             )
         }.sortedBy { it.domain }
@@ -746,6 +1069,8 @@ object VeloSecurePrefs {
                     status = saved?.status ?: AccountStatus.SIGNED_OUT,
                     cookieCount = saved?.lineCount ?: 0,
                     updatedAtMs = saved?.updatedAtMs ?: 0L,
+                    lastVerifiedAtMs = saved?.lastVerifiedAtMs ?: 0L,
+                    preferredUserAgent = saved?.preferredUserAgent.orEmpty(),
                     isCustom = false,
                     supportsEmbeddedLogin = preset.supportsEmbeddedLogin
                 )
@@ -762,6 +1087,8 @@ object VeloSecurePrefs {
                     status = entry.status,
                     cookieCount = entry.lineCount,
                     updatedAtMs = entry.updatedAtMs,
+                    lastVerifiedAtMs = entry.lastVerifiedAtMs,
+                    preferredUserAgent = entry.preferredUserAgent,
                     isCustom = true,
                     supportsEmbeddedLogin = true
                 )
@@ -771,23 +1098,19 @@ object VeloSecurePrefs {
     }
 
     fun resolveCookiesFileForUrl(ctx: Context, url: String, globalFallback: File): File? {
-        val host = normalizeDomain(url)
+        val canonical = canonicalPlatformDomain(url)
         val prefs = getPrefs(ctx)
         val domains = prefs.getStringSet(KEY_SITE_DOMAINS, emptySet()).orEmpty()
+        val host = normalizeDomain(url)
         val matchedDomain = domains.firstOrNull { d ->
-            host == d || host.endsWith(".$d") ||
-                (d == "youtube.com" && (host == "youtu.be" || host.endsWith("youtube-nocookie.com"))) ||
-                (d == "instagram.com" && host == "instagr.am") ||
-                (d == "x.com" && (host == "twitter.com" || host.endsWith(".twitter.com"))) ||
-                (d == "t.me" && (host.endsWith("telegram.me") || host.endsWith("telegram.dog")))
+            d == canonical || host == d || host.endsWith(".$d")
         }
         if (matchedDomain != null) {
             val file = siteCookieFile(ctx, matchedDomain)
-            if (!file.exists() || file.length() == 0L) {
-                val body = prefs.getString("$SITE_COOKIE_PREFIX$matchedDomain", null)
-                if (!body.isNullOrBlank()) {
-                    writeSiteCookieFile(ctx, matchedDomain, body)
-                }
+            val body = prefs.getString("$SITE_COOKIE_PREFIX$matchedDomain", null)
+            if (!body.isNullOrBlank()) {
+                // Keep disk cookies.txt file synced with encrypted store (WebView/store is source of truth)
+                writeSiteCookieFile(ctx, matchedDomain, body)
             }
             if (file.exists() && file.length() > 0L) return file
         }

@@ -201,10 +201,13 @@ fun VeloTheme(
     }
 
     val baseContext = LocalContext.current
-    val targetLocale = remember(language) { resolveLocale(language) }
+    val targetLocale = remember(language) {
+        resolveLocale(language).also { Locale.setDefault(it) }
+    }
     val localizedContext = remember(baseContext, targetLocale) {
         val config = Configuration(baseContext.resources.configuration)
         config.setLocale(targetLocale)
+        config.setLayoutDirection(targetLocale)
         baseContext.createConfigurationContext(config)
     }
 

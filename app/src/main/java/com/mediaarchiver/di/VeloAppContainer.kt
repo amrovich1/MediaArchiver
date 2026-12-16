@@ -67,6 +67,23 @@ class VeloAppContainer(context: Context) {
         )
     }
 
+    val googleDriveBackupManager: com.mediaarchiver.data.remote.GoogleDriveBackupManager by lazy {
+        com.mediaarchiver.data.remote.GoogleDriveBackupManager(
+            context = appContext,
+            settingsStore = settingsStore,
+            backupRestoreUseCase = backupRestoreUseCase
+        )
+    }
+
+    val downloadDoctorUseCase: com.mediaarchiver.domain.DownloadDoctorUseCase by lazy {
+        com.mediaarchiver.domain.DownloadDoctorUseCase(
+            context = appContext,
+            taskDao = database.downloadTaskDao(),
+            orgDao = database.archiveOrganizationDao(),
+            settingsStore = settingsStore
+        )
+    }
+
     companion object {
         @Volatile
         private var fallbackInstance: VeloAppContainer? = null

@@ -57,11 +57,13 @@ import coil.compose.AsyncImage
 import com.mediaarchiver.R
 import com.mediaarchiver.data.db.AudioFormat
 import com.mediaarchiver.data.db.VideoContainer
+import com.mediaarchiver.data.prefs.DownloadPresetProfile
 import com.mediaarchiver.data.prefs.RecentCaptureLink
 import com.mediaarchiver.domain.ClipError
 import com.mediaarchiver.domain.ClipValidation
 import com.mediaarchiver.engine.ChapterOption
 import com.mediaarchiver.engine.DirectFileInfo
+import com.mediaarchiver.engine.EarlyInspectMeta
 import com.mediaarchiver.engine.MediaInfo
 import com.mediaarchiver.engine.SUPPORTED_PLATFORMS
 import com.mediaarchiver.engine.formatBytes
@@ -372,21 +374,226 @@ internal fun SupportedPlatformsSheet(
 }
 
 @Composable
-internal fun CaptureSkeletonCard() {
+internal fun HomeStatsSummaryStrip(
+    activeCount: Int,
+    libraryCount: Int,
+    totalBytes: Long,
+    modifier: Modifier = Modifier
+) {
     val colors = VeloDS.colors
-    VeloBentoCard(tone = VeloCardTone.Default, modifier = Modifier.fillMaxWidth()) {
-        VeloSkeleton(
+    VeloBentoCard(
+        tone = VeloCardTone.Low,
+        contentPadding = PaddingValues(horizontal = VeloSpacing.md, vertical = VeloSpacing.xs),
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("home_stats_summary_strip")
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Icon(
+                    imageVector = VeloIcons.Queue,
+                    contentDescription = null,
+                    tint = if (activeCount > 0) colors.accent else colors.textSecondary,
+                    modifier = Modifier.size(16.dp)
+                )
+                Text(
+                    text = str(R.string.home_stats_active, activeCount),
+                    style = VeloDS.type.monoTabular.copy(fontWeight = FontWeight.SemiBold),
+                    color = if (activeCount > 0) colors.accent else colors.textSecondary
+                )
+            }
+            Text(
+                text = str(R.string.home_stats_saved, libraryCount, formatBytes(totalBytes)),
+                style = VeloDS.type.monoTabular,
+                color = colors.textSecondary
+            )
+        }
+    }
+}
+
+@Composable
+internal fun ProfileQuickSelectorRow(
+    profiles: List<DownloadPresetProfile>,
+    selectedProfileId: String,
+    isArabic: Boolean,
+    onSelect: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    if (profiles.isEmpty()) return
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        profiles.forEach { profile ->
+            val label = if (isArabic) profile.titleAr else profile.titleEn
+            VeloChip(
+                label = label,
+                selected = profile.id == selectedProfileId,
+                onClick = { onSelect(profile.id) },
+                modifier = Modifier.testTag("capture_profile_chip_${profile.id}")
+            )
+        }
+    }
+}
+
+@Composable
+internal fun BatchLinksBanner(
+    count: Int,
+    onQueueAll: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = VeloDS.colors
+    VeloBentoCard(
+        tone = VeloCardTone.Elevated,
+        neonColor = colors.accent,
+        contentPadding = PaddingValues(VeloSpacing.md),
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("capture_batch_links_banner")
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = str(R.string.share_batch_detected_fmt, count),
+                    style = VeloDS.type.title,
+                    color = colors.accent
+                )
+                Text(
+                    text = str(R.string.capture_batch_sub),
+                    style = VeloDS.type.caption,
+                    color = colors.textSecondary
+                )
+            }
+            Spacer(modifier = Modifier.width(VeloSpacing.xs))
+            VeloButton(
+                text = str(R.string.capture_queue_all_btn, count),
+                leadingIcon = VeloIcons.Playlist,
+                variant = VeloButtonVariant.Primary,
+                onClick = onQueueAll,
+                modifier = Modifier.testTag("capture_queue_all_button")
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun InlineFilenameTemplateStrip(
+    templateValue: String,
+    onTemplateChange: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = VeloDS.colors
+    val tokens = listOf("{title}", "{date}", "{channel}", "{quality}", "{seq}")
+    VeloBentoCard(
+        tone = VeloCardTone.Low,
+        contentPadding = PaddingValues(VeloSpacing.sm),
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("capture_inline_filename_card")
+    ) {
+        VeloTextField(
+            value = templateValue,
+            onValueChange = onTemplateChange,
+            label = str(R.string.capture_inline_filename_label),
+            placeholder = "{title}",
+            leadingIcon = VeloIcons.Rename,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(160.dp),
-            height = 160.dp,
-            cornerRadius = VeloRadii.md
+                .testTag("capture_inline_filename_input")
         )
-        Spacer(modifier = Modifier.height(VeloSpacing.sm))
-        VeloSkeleton(modifier = Modifier.fillMaxWidth(0.85f), height = 18.dp)
-        Spacer(modifier = Modifier.height(VeloSpacing.xs))
-        VeloSkeleton(modifier = Modifier.fillMaxWidth(0.5f), height = 14.dp)
-        Spacer(modifier = Modifier.height(VeloSpacing.sm))
+        Spacer(modifier = Modifier.height(6.dp))
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            tokens.forEach { tok ->
+                VeloChip(
+                    label = tok,
+                    selected = templateValue.contains(tok),
+                    onClick = {
+                        val next = if (templateValue.isBlank()) tok else "${templateValue.trim()}_$tok"
+                        onTemplateChange(next)
+                    },
+                    modifier = Modifier.testTag("filename_token_$tok")
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun CaptureSkeletonCard(earlyMeta: EarlyInspectMeta? = null) {
+    val colors = VeloDS.colors
+    VeloBentoCard(tone = VeloCardTone.Default, modifier = Modifier.fillMaxWidth()) {
+        if (earlyMeta != null && (earlyMeta.title.isNotBlank() || earlyMeta.thumbnailUrl.isNotBlank())) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(VeloSpacing.sm),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (earlyMeta.thumbnailUrl.isNotBlank()) {
+                    AsyncImage(
+                        model = earlyMeta.thumbnailUrl,
+                        contentDescription = earlyMeta.title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .size(width = 88.dp, height = 60.dp)
+                            .clip(RoundedCornerShape(VeloRadii.sm))
+                    )
+                } else {
+                    VeloSkeleton(
+                        modifier = Modifier.size(width = 88.dp, height = 60.dp),
+                        height = 60.dp,
+                        cornerRadius = VeloRadii.sm
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    if (earlyMeta.platform.isNotBlank()) {
+                        Text(
+                            text = earlyMeta.platform,
+                            style = VeloDS.type.monoTabular.copy(fontWeight = FontWeight.Bold),
+                            color = colors.accent
+                        )
+                    }
+                    Text(
+                        text = earlyMeta.title.ifBlank { str(R.string.inspect_loading) },
+                        style = VeloDS.type.title,
+                        color = colors.textPrimary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(VeloSpacing.sm))
+        } else {
+            VeloSkeleton(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(160.dp),
+                height = 160.dp,
+                cornerRadius = VeloRadii.md
+            )
+            Spacer(modifier = Modifier.height(VeloSpacing.sm))
+            VeloSkeleton(modifier = Modifier.fillMaxWidth(0.85f), height = 18.dp)
+            Spacer(modifier = Modifier.height(VeloSpacing.xs))
+            VeloSkeleton(modifier = Modifier.fillMaxWidth(0.5f), height = 14.dp)
+            Spacer(modifier = Modifier.height(VeloSpacing.sm))
+        }
         Text(
             text = str(R.string.inspect_loading),
             style = VeloDS.type.caption,

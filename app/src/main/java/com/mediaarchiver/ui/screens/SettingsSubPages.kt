@@ -129,6 +129,14 @@ internal fun AppearanceSettingsSubPage(
             onCheckedChange = viewModel::setReduceMotion,
             testTag = "switch_reduce_motion"
         )
+        Spacer(modifier = Modifier.height(VeloSpacing.xs))
+        SettingsSwitchRow(
+            title = str(R.string.settings_performance_mode),
+            subtitle = str(R.string.settings_performance_mode_sub),
+            checked = prefs.performanceMode,
+            onCheckedChange = viewModel::setPerformanceMode,
+            testTag = "switch_performance_mode"
+        )
     }
 }
 
@@ -449,6 +457,7 @@ internal fun StorageSettingsSubPage(
     uiState: SettingsUiState,
     viewModel: SettingsViewModel,
     onOpenVaultStats: () -> Unit,
+    onOpenDriveBackup: () -> Unit,
     onExportBackup: () -> Unit,
     onImportBackup: () -> Unit,
     onShowMessage: (String) -> Unit
@@ -548,9 +557,18 @@ internal fun StorageSettingsSubPage(
 
     SettingsItemCard {
         VeloButton(
+            text = str(R.string.drive_sheet_title),
+            leadingIcon = VeloIcons.Public,
+            variant = VeloButtonVariant.Primary,
+            fillWidth = true,
+            onClick = onOpenDriveBackup,
+            modifier = Modifier.testTag("settings_drive_backup_button")
+        )
+        Spacer(modifier = Modifier.height(VeloSpacing.xs))
+        VeloButton(
             text = str(R.string.settings_storage_stats),
             leadingIcon = VeloIcons.BarChart,
-            variant = VeloButtonVariant.Primary,
+            variant = VeloButtonVariant.Secondary,
             fillWidth = true,
             onClick = onOpenVaultStats,
             modifier = Modifier.testTag("settings_storage_stats_button")
@@ -580,6 +598,26 @@ internal fun StorageSettingsSubPage(
                     .weight(1f)
                     .testTag("settings_import_backup_button")
             )
+        }
+        Spacer(modifier = Modifier.height(VeloSpacing.xs))
+        Text(
+            text = str(R.string.trash_retention_label),
+            style = VeloDS.type.caption.copy(fontWeight = FontWeight.SemiBold),
+            color = colors.textSecondary
+        )
+        Spacer(modifier = Modifier.height(VeloSpacing.xs))
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs),
+            verticalArrangement = Arrangement.spacedBy(VeloSpacing.xs)
+        ) {
+            listOf(7, 14, 30, 60).forEach { days ->
+                VeloChip(
+                    label = str(R.string.trash_retention_days_fmt, days),
+                    selected = prefs.trashRetentionDays == days,
+                    numeric = true,
+                    onClick = { viewModel.setTrashRetentionDays(days) }
+                )
+            }
         }
         Spacer(modifier = Modifier.height(VeloSpacing.xs))
         VeloButton(
@@ -659,16 +697,89 @@ internal fun NetworkSettingsSubPage(
             testTag = "switch_charging_only"
         )
     }
+
+    val quotaResetMsg = str(R.string.network_quota_reset_done)
+    SettingsItemCard {
+        Text(
+            text = str(R.string.network_mobile_quota_title),
+            style = VeloDS.type.title,
+            color = colors.textPrimary
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = str(
+                R.string.network_mobile_quota_used_fmt,
+                com.mediaarchiver.engine.formatBytes(prefs.mobileDataUsedBytes)
+            ),
+            style = VeloDS.type.monoTabular,
+            color = colors.accent
+        )
+        Spacer(modifier = Modifier.height(VeloSpacing.xs))
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs),
+            verticalArrangement = Arrangement.spacedBy(VeloSpacing.xs)
+        ) {
+            listOf(0L, 500L, 2048L, 5120L, 10240L).forEach { mb ->
+                val label = when (mb) {
+                    0L -> str(R.string.speed_limit_unlimited)
+                    in 1024L..Long.MAX_VALUE -> "${mb / 1024} GB"
+                    else -> "$mb MB"
+                }
+                VeloChip(
+                    label = label,
+                    selected = prefs.mobileDataQuotaMb == mb,
+                    numeric = mb > 0L,
+                    onClick = { viewModel.setMobileDataQuotaMb(mb) }
+                )
+            }
+        }
+        if (prefs.mobileDataUsedBytes > 0L) {
+            Spacer(modifier = Modifier.height(VeloSpacing.xs))
+            VeloButton(
+                text = str(R.string.network_quota_reset_btn),
+                variant = VeloButtonVariant.Ghost,
+                fillWidth = true,
+                onClick = { viewModel.resetMobileDataUsage(quotaResetMsg) }
+            )
+        }
+    }
 }
 
 @Composable
 internal fun PrivacySettingsSubPage(
+    prefs: UserPreferences,
     uiState: SettingsUiState,
     viewModel: SettingsViewModel,
     onImportCookies: () -> Unit
 ) {
     val colors = VeloDS.colors
     val localizedContext = LocalLocalizedContext.current
+
+    SettingsItemCard {
+        SettingsSwitchRow(
+            title = str(R.string.privacy_vault_biometric_title),
+            subtitle = str(R.string.privacy_vault_biometric_sub),
+            checked = prefs.privateVaultBiometricLock,
+            onCheckedChange = viewModel::setPrivateVaultBiometricLock,
+            testTag = "switch_vault_biometric"
+        )
+        Spacer(modifier = Modifier.height(VeloSpacing.xs))
+        SettingsSwitchRow(
+            title = str(R.string.privacy_hide_recents_title),
+            subtitle = str(R.string.privacy_hide_recents_sub),
+            checked = prefs.hideInRecents,
+            onCheckedChange = viewModel::setHideInRecents,
+            testTag = "switch_hide_recents"
+        )
+        Spacer(modifier = Modifier.height(VeloSpacing.xs))
+        SettingsSwitchRow(
+            title = str(R.string.privacy_incognito_default_title),
+            subtitle = str(R.string.privacy_incognito_default_sub),
+            checked = prefs.incognitoModeDefault,
+            onCheckedChange = viewModel::setIncognitoModeDefault,
+            testTag = "switch_incognito_default"
+        )
+    }
 
     SettingsItemCard {
         VeloButton(
@@ -743,7 +854,8 @@ internal fun PrivacySettingsSubPage(
 @Composable
 internal fun AboutSettingsSubPage(
     uiState: SettingsUiState,
-    viewModel: SettingsViewModel
+    viewModel: SettingsViewModel,
+    onOpenDoctor: () -> Unit
 ) {
     val colors = VeloDS.colors
     val activityContext = LocalContext.current
@@ -760,6 +872,30 @@ internal fun AboutSettingsSubPage(
             label = str(R.string.settings_device_abi),
             value = primaryAbi
         )
+        Spacer(modifier = Modifier.height(VeloSpacing.sm))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs)
+        ) {
+            VeloButton(
+                text = str(R.string.doctor_title),
+                leadingIcon = VeloIcons.Fix,
+                variant = VeloButtonVariant.Primary,
+                onClick = onOpenDoctor,
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("download_doctor_button")
+            )
+            VeloButton(
+                text = str(R.string.doctor_copy_diagnostics),
+                leadingIcon = VeloIcons.Copy,
+                variant = VeloButtonVariant.Secondary,
+                onClick = viewModel::generateDiagnosticsReport,
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("copy_zero_secret_diag_button")
+            )
+        }
     }
 
     SettingsItemCard {

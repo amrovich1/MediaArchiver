@@ -82,3 +82,31 @@ data class SubscriptionEntity(
     val keywordFilter: String = "",
     val audioOnly: Boolean = false
 )
+
+@Serializable
+@Entity(tableName = "host_reliability")
+data class HostReliabilityEntity(
+    @PrimaryKey val host: String,
+    val winningStrategy: String = "",
+    val successCount: Int = 0,
+    val failureCount: Int = 0,
+    val consecutiveFailures: Int = 0,
+    val lastAvgInspectMs: Long = 0L,
+    val lastSuccessAtMs: Long = 0L,
+    val lastFailureAtMs: Long = 0L,
+    val lastAutoUpdateAttemptMs: Long = 0L
+)
+
+@Serializable
+@Entity(tableName = "site_rules")
+data class SiteRuleEntity(
+    @PrimaryKey val hostPattern: String,
+    val preferredMaxHeight: Int = 0,
+    val preferredAudioOnly: Boolean = false,
+    val preferredContainer: String = "",
+    val customSubfolder: String = "",
+    val preferredStrategy: String = "",
+    val speedLimitKbps: Int = 0,
+    val useAccountCookies: Boolean = true,
+    val updatedAtMs: Long = System.currentTimeMillis()
+)

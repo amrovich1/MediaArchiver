@@ -33,6 +33,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.runtime.remember
 import com.mediaarchiver.R
 import com.mediaarchiver.engine.formatBytes
 import com.mediaarchiver.ui.designsystem.VeloBentoCard
@@ -40,6 +42,7 @@ import com.mediaarchiver.ui.designsystem.VeloBottomSheet
 import com.mediaarchiver.ui.designsystem.VeloButton
 import com.mediaarchiver.ui.designsystem.VeloButtonVariant
 import com.mediaarchiver.ui.designsystem.VeloCardTone
+import com.mediaarchiver.ui.designsystem.VeloChip
 import com.mediaarchiver.ui.designsystem.VeloDS
 import com.mediaarchiver.ui.designsystem.VeloDialog
 import com.mediaarchiver.ui.designsystem.VeloEmptyState
@@ -49,17 +52,41 @@ import com.mediaarchiver.ui.designsystem.VeloSpacing
 import com.mediaarchiver.ui.designsystem.VeloTextField
 import com.mediaarchiver.ui.theme.str
 
+internal enum class BrowserMediaFilter {
+    ALL,
+    VIDEO,
+    AUDIO,
+    DOCS
+}
+
 @Composable
 internal fun BrowserCapturedMediaSheet(
     visible: Boolean,
     items: List<CapturedBrowserMedia>,
     onProbeSize: (CapturedBrowserMedia) -> Unit,
     onDownloadSingle: (CapturedBrowserMedia) -> Unit,
-    onDownloadAll: () -> Unit,
+    onDownloadSelected: (List<CapturedBrowserMedia>) -> Unit,
     onClearAll: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val colors = VeloDS.colors
+    var activeFilter by remember(visible) { mutableStateOf(BrowserMediaFilter.ALL) }
+    val dedupedItems = remember(items) {
+        items.distinctBy { it.normalizedKey }
+    }
+    val filteredItems = remember(dedupedItems, activeFilter) {
+        when (activeFilter) {
+            BrowserMediaFilter.ALL -> dedupedItems
+            BrowserMediaFilter.VIDEO -> dedupedItems.filter {
+                it.kind == SniffMediaKind.VIDEO ||
+                    it.kind == SniffMediaKind.HLS_MANIFEST ||
+                    it.kind == SniffMediaKind.DASH_MANIFEST
+            }
+            BrowserMediaFilter.AUDIO -> dedupedItems.filter { it.kind == SniffMediaKind.AUDIO }
+            BrowserMediaFilter.DOCS -> dedupedItems.filter { it.kind == SniffMediaKind.ARCHIVE_OR_DOC }
+        }
+    }
+
     VeloBottomSheet(
         visible = visible,
         onDismiss = onDismiss
@@ -71,7 +98,7 @@ internal fun BrowserCapturedMediaSheet(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = str(R.string.browser_captured_sheet_title, items.size),
+                    text = str(R.string.browser_captured_sheet_title, dedupedItems.size),
                     style = VeloDS.type.headline,
                     color = colors.textPrimary
                 )
@@ -81,7 +108,7 @@ internal fun BrowserCapturedMediaSheet(
                     color = colors.textSecondary
                 )
             }
-            if (items.isNotEmpty()) {
+            if (dedupedItems.isNotEmpty()) {
                 VeloButton(
                     text = str(R.string.browser_clear_captured),
                     variant = VeloButtonVariant.Ghost,
@@ -91,7 +118,41 @@ internal fun BrowserCapturedMediaSheet(
             }
         }
 
-        if (items.isEmpty()) {
+        if (dedupedItems.isNotEmpty()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs)
+            ) {
+                VeloChip(
+                    label = str(R.string.filter_all),
+                    selected = activeFilter == BrowserMediaFilter.ALL,
+                    onClick = { activeFilter = BrowserMediaFilter.ALL },
+                    modifier = Modifier.testTag("browser_filter_all")
+                )
+                VeloChip(
+                    label = str(R.string.filter_video),
+                    selected = activeFilter == BrowserMediaFilter.VIDEO,
+                    onClick = { activeFilter = BrowserMediaFilter.VIDEO },
+                    modifier = Modifier.testTag("browser_filter_video")
+                )
+                VeloChip(
+                    label = str(R.string.filter_audio),
+                    selected = activeFilter == BrowserMediaFilter.AUDIO,
+                    onClick = { activeFilter = BrowserMediaFilter.AUDIO },
+                    modifier = Modifier.testTag("browser_filter_audio")
+                )
+                VeloChip(
+                    label = str(R.string.browser_filter_docs),
+                    selected = activeFilter == BrowserMediaFilter.DOCS,
+                    onClick = { activeFilter = BrowserMediaFilter.DOCS },
+                    modifier = Modifier.testTag("browser_filter_docs")
+                )
+            }
+        }
+
+        if (filteredItems.isEmpty()) {
             VeloEmptyState(
                 icon = VeloIcons.Video,
                 title = str(R.string.browser_captured_empty_title),
@@ -105,7 +166,7 @@ internal fun BrowserCapturedMediaSheet(
                     .heightIn(max = 360.dp),
                 verticalArrangement = Arrangement.spacedBy(VeloSpacing.xs)
             ) {
-                items(items, key = { it.normalizedKey }) { entry ->
+                items(filteredItems, key = { it.normalizedKey }) { entry ->
                     CapturedMediaRow(
                         entry = entry,
                         onProbeSize = { onProbeSize(entry) },
@@ -125,10 +186,10 @@ internal fun BrowserCapturedMediaSheet(
                     modifier = Modifier.weight(1f)
                 )
                 VeloButton(
-                    text = str(R.string.browser_download_all, items.size),
+                    text = str(R.string.browser_download_selected, filteredItems.size),
                     leadingIcon = VeloIcons.Capture,
                     variant = VeloButtonVariant.Primary,
-                    onClick = onDownloadAll,
+                    onClick = { onDownloadSelected(filteredItems) },
                     modifier = Modifier
                         .weight(1.3f)
                         .testTag("browser_download_all_button")

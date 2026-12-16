@@ -39,9 +39,17 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
 import com.mediaarchiver.R
 import com.mediaarchiver.data.db.CollectionEntity
+import com.mediaarchiver.data.db.DownloadTaskEntity
 import com.mediaarchiver.data.db.TagEntity
+import com.mediaarchiver.domain.BulkRenameRule
+import com.mediaarchiver.domain.RenamePreviewItem
 import com.mediaarchiver.domain.VaultHealthReport
 import com.mediaarchiver.engine.formatBytes
 import com.mediaarchiver.ui.designsystem.VeloBentoCard
@@ -323,6 +331,8 @@ internal fun VaultStorageStatsSheet(
     visible: Boolean,
     report: VaultHealthReport,
     isScanning: Boolean,
+    duplicateGroups: List<List<DownloadTaskEntity>> = emptyList(),
+    onCleanDuplicateGroup: (List<DownloadTaskEntity>) -> Unit = {},
     onRefresh: () -> Unit,
     onCleanMissing: () -> Unit,
     onCleanDuplicates: () -> Unit,
@@ -558,12 +568,415 @@ internal fun VaultStorageStatsSheet(
                 }
             }
 
+            if (duplicateGroups.isNotEmpty()) {
+                VeloBentoCard(tone = VeloCardTone.Default, modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        text = str(R.string.duplicate_groups_title),
+                        style = VeloDS.type.title,
+                        color = colors.textPrimary
+                    )
+                    Spacer(modifier = Modifier.height(VeloSpacing.xs))
+                    duplicateGroups.take(6).forEach { group ->
+                        val head = group.firstOrNull()
+                        if (head != null) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 4.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                    Text(
+                                        text = head.title,
+                                        style = VeloDS.type.caption.copy(fontWeight = FontWeight.SemiBold),
+                                        color = colors.textPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = str(
+                                            R.string.duplicate_group_meta_fmt,
+                                            group.size,
+                                            formatBytes(head.fileSizeBytes)
+                                        ),
+                                        style = VeloDS.type.monoTabular,
+                                        color = colors.textSecondary
+                                    )
+                                }
+                                VeloButton(
+                                    text = str(R.string.stats_clean_action),
+                                    variant = VeloButtonVariant.Secondary,
+                                    onClick = { onCleanDuplicateGroup(group) },
+                                    modifier = Modifier.testTag("clean_dup_group_${head.id}")
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
             VeloButton(
                 text = str(R.string.action_done),
                 variant = VeloButtonVariant.Primary,
                 fillWidth = true,
                 onClick = onDismiss
             )
+        }
+    }
+}
+
+@Composable
+internal fun TrashBinSheet(
+    visible: Boolean,
+    tasks: List<DownloadTaskEntity>,
+    retentionDays: Int,
+    onRestore: (DownloadTaskEntity) -> Unit,
+    onDeletePermanently: (DownloadTaskEntity) -> Unit,
+    onEmptyTrash: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val colors = VeloDS.colors
+    val now = remember(visible, tasks.size) { System.currentTimeMillis() }
+
+    VeloBottomSheet(visible = visible, onDismiss = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(VeloSpacing.sm)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = str(R.string.trash_bin_title),
+                        style = VeloDS.type.headline,
+                        color = colors.textPrimary
+                    )
+                    Text(
+                        text = str(R.string.trash_bin_subtitle, retentionDays),
+                        style = VeloDS.type.caption,
+                        color = colors.textSecondary
+                    )
+                }
+                if (tasks.isNotEmpty()) {
+                    VeloButton(
+                        text = str(R.string.trash_empty_action),
+                        leadingIcon = VeloIcons.DeleteSweep,
+                        variant = VeloButtonVariant.Destructive,
+                        onClick = onEmptyTrash,
+                        modifier = Modifier.testTag("trash_empty_button")
+                    )
+                }
+            }
+
+            if (tasks.isEmpty()) {
+                Text(
+                    text = str(R.string.trash_empty_state),
+                    style = VeloDS.type.body,
+                    color = colors.textSecondary,
+                    modifier = Modifier.padding(vertical = VeloSpacing.md)
+                )
+            } else {
+                tasks.forEach { task ->
+                    val elapsedDays = ((now - task.deletedAtMs).coerceAtLeast(0L) / 86_400_000L).toInt()
+                    val daysLeft = (retentionDays - elapsedDays).coerceAtLeast(0)
+                    VeloBentoCard(
+                        tone = VeloCardTone.Low,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("trash_item_${task.id}")
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                Text(
+                                    text = task.title,
+                                    style = VeloDS.type.body.copy(fontWeight = FontWeight.SemiBold),
+                                    color = colors.textPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = buildString {
+                                        append(str(R.string.trash_days_remaining_fmt, daysLeft))
+                                        if (task.fileSizeBytes > 0L) {
+                                            append(" • ")
+                                            append(formatBytes(task.fileSizeBytes))
+                                        }
+                                    },
+                                    style = VeloDS.type.monoTabular,
+                                    color = colors.textSecondary
+                                )
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                IconButton(
+                                    onClick = { onRestore(task) },
+                                    modifier = Modifier.testTag("trash_restore_${task.id}")
+                                ) {
+                                    Icon(
+                                        imageVector = VeloIcons.Restore,
+                                        contentDescription = str(R.string.trash_restore_action),
+                                        tint = colors.accent
+                                    )
+                                }
+                                IconButton(
+                                    onClick = { onDeletePermanently(task) },
+                                    modifier = Modifier.testTag("trash_purge_${task.id}")
+                                ) {
+                                    Icon(
+                                        imageVector = VeloIcons.Delete,
+                                        contentDescription = str(R.string.trash_delete_forever),
+                                        tint = colors.danger
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            VeloButton(
+                text = str(R.string.action_close),
+                variant = VeloButtonVariant.Primary,
+                fillWidth = true,
+                onClick = onDismiss
+            )
+        }
+    }
+}
+
+@Composable
+internal fun RenameTaskDialog(
+    visible: Boolean,
+    initialTitle: String,
+    onConfirm: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val colors = VeloDS.colors
+    var draft by remember(visible, initialTitle) {
+        mutableStateOf(initialTitle.substringBeforeLast('.').ifBlank { initialTitle })
+    }
+    VeloDialog(
+        visible = visible,
+        onDismiss = onDismiss,
+        title = str(R.string.rename_file_title),
+        confirmLabel = str(R.string.rename_confirm_action),
+        dismissLabel = str(R.string.action_cancel),
+        onConfirm = {
+            if (draft.isNotBlank()) {
+                onConfirm(draft.trim())
+                onDismiss()
+            }
+        }
+    ) {
+        Text(
+            text = str(R.string.rename_file_hint),
+            style = VeloDS.type.caption,
+            color = colors.textSecondary
+        )
+        Spacer(modifier = Modifier.height(VeloSpacing.xs))
+        VeloTextField(
+            value = draft,
+            onValueChange = { draft = it },
+            placeholder = str(R.string.share_overlay_filename_hint),
+            leadingIcon = VeloIcons.Rename,
+            modifier = Modifier.testTag("rename_single_input")
+        )
+    }
+}
+
+private enum class BulkRenameMode {
+    FIND_REPLACE,
+    PREFIX,
+    SUFFIX,
+    SEQUENTIAL
+}
+
+@Composable
+internal fun BulkRenameSheet(
+    visible: Boolean,
+    tasks: List<DownloadTaskEntity>,
+    onPreview: (BulkRenameRule) -> List<RenamePreviewItem>,
+    onApply: (BulkRenameRule) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val colors = VeloDS.colors
+    var mode by remember(visible) { mutableStateOf(BulkRenameMode.PREFIX) }
+    var findText by remember(visible) { mutableStateOf("") }
+    var replaceText by remember(visible) { mutableStateOf("") }
+    var prefixText by remember(visible) { mutableStateOf("") }
+    var suffixText by remember(visible) { mutableStateOf("") }
+    var seqBase by remember(visible) { mutableStateOf("Velo") }
+    var seqStartText by remember(visible) { mutableStateOf("1") }
+
+    val activeRule = when (mode) {
+        BulkRenameMode.FIND_REPLACE -> BulkRenameRule.FindReplace(findText, replaceText)
+        BulkRenameMode.PREFIX -> BulkRenameRule.AddPrefix(prefixText)
+        BulkRenameMode.SUFFIX -> BulkRenameRule.AddSuffix(suffixText)
+        BulkRenameMode.SEQUENTIAL -> BulkRenameRule.Sequential(seqBase, seqStartText.toIntOrNull() ?: 1)
+    }
+    val previews = remember(visible, tasks, activeRule) {
+        if (visible) onPreview(activeRule) else emptyList()
+    }
+
+    VeloBottomSheet(visible = visible, onDismiss = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(VeloSpacing.sm)
+        ) {
+            Text(
+                text = str(R.string.bulk_rename_title, tasks.size),
+                style = VeloDS.type.headline,
+                color = colors.textPrimary
+            )
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs)
+            ) {
+                VeloChip(
+                    label = str(R.string.bulk_rename_mode_prefix),
+                    selected = mode == BulkRenameMode.PREFIX,
+                    onClick = { mode = BulkRenameMode.PREFIX }
+                )
+                VeloChip(
+                    label = str(R.string.bulk_rename_mode_suffix),
+                    selected = mode == BulkRenameMode.SUFFIX,
+                    onClick = { mode = BulkRenameMode.SUFFIX }
+                )
+                VeloChip(
+                    label = str(R.string.bulk_rename_mode_find_replace),
+                    selected = mode == BulkRenameMode.FIND_REPLACE,
+                    onClick = { mode = BulkRenameMode.FIND_REPLACE }
+                )
+                VeloChip(
+                    label = str(R.string.bulk_rename_mode_sequential),
+                    selected = mode == BulkRenameMode.SEQUENTIAL,
+                    onClick = { mode = BulkRenameMode.SEQUENTIAL }
+                )
+            }
+
+            when (mode) {
+                BulkRenameMode.FIND_REPLACE -> {
+                    VeloTextField(
+                        value = findText,
+                        onValueChange = { findText = it },
+                        placeholder = str(R.string.bulk_rename_find_hint),
+                        modifier = Modifier.testTag("bulk_rename_find_input")
+                    )
+                    VeloTextField(
+                        value = replaceText,
+                        onValueChange = { replaceText = it },
+                        placeholder = str(R.string.bulk_rename_replace_hint),
+                        modifier = Modifier.testTag("bulk_rename_replace_input")
+                    )
+                }
+                BulkRenameMode.PREFIX -> {
+                    VeloTextField(
+                        value = prefixText,
+                        onValueChange = { prefixText = it },
+                        placeholder = str(R.string.bulk_rename_prefix_hint),
+                        modifier = Modifier.testTag("bulk_rename_prefix_input")
+                    )
+                }
+                BulkRenameMode.SUFFIX -> {
+                    VeloTextField(
+                        value = suffixText,
+                        onValueChange = { suffixText = it },
+                        placeholder = str(R.string.bulk_rename_suffix_hint),
+                        modifier = Modifier.testTag("bulk_rename_suffix_input")
+                    )
+                }
+                BulkRenameMode.SEQUENTIAL -> {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs)
+                    ) {
+                        VeloTextField(
+                            value = seqBase,
+                            onValueChange = { seqBase = it },
+                            placeholder = str(R.string.bulk_rename_seq_base_hint),
+                            modifier = Modifier.weight(1f).testTag("bulk_rename_seq_base")
+                        )
+                        VeloTextField(
+                            value = seqStartText,
+                            onValueChange = { seqStartText = it.filter { c -> c.isDigit() }.take(4) },
+                            placeholder = "1",
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.width(80.dp).testTag("bulk_rename_seq_start")
+                        )
+                    }
+                }
+            }
+
+            Text(
+                text = str(R.string.bulk_rename_preview_title),
+                style = VeloDS.type.caption.copy(fontWeight = FontWeight.SemiBold),
+                color = colors.textSecondary
+            )
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 190.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                previews.take(12).forEach { item ->
+                    VeloBentoCard(
+                        tone = VeloCardTone.Low,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = item.oldTitle,
+                            style = VeloDS.type.caption,
+                            color = colors.textMuted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "→ ${item.newBaseName}",
+                            style = VeloDS.type.monoTabular.copy(fontWeight = FontWeight.SemiBold),
+                            color = colors.accent,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs)
+            ) {
+                VeloButton(
+                    text = str(R.string.action_cancel),
+                    variant = VeloButtonVariant.Secondary,
+                    onClick = onDismiss,
+                    modifier = Modifier.weight(1f)
+                )
+                VeloButton(
+                    text = str(R.string.bulk_rename_apply),
+                    leadingIcon = VeloIcons.Check,
+                    variant = VeloButtonVariant.Primary,
+                    onClick = { onApply(activeRule) },
+                    modifier = Modifier
+                        .weight(1.2f)
+                        .testTag("bulk_rename_apply_btn")
+                )
+            }
         }
     }
 }

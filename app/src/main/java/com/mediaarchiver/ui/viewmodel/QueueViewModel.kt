@@ -122,4 +122,16 @@ class QueueViewModel(application: Application) : AndroidViewModel(application) {
     fun refreshExpiredLink(taskId: Long) {
         com.mediaarchiver.DownloadService.refreshTaskLink(getApplication(), taskId)
     }
+
+    fun retryTask(taskId: Long) {
+        viewModelScope.launch {
+            queueUseCase.retryTask(taskId)
+        }
+    }
+
+    fun retryTaskWithLowerQuality(taskId: Long) {
+        viewModelScope.launch {
+            queueUseCase.retryTaskWithLowerQuality(taskId, 480)
+        }
+    }
 }

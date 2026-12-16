@@ -304,7 +304,7 @@ object Downloader {
         if (attempt.useCookies) {
             val lookupUrl = if (accountDomainOverride.isNotBlank()) "https://$accountDomainOverride/" else targetUrl
             val resolvedCookies = if (lookupUrl.isNotBlank()) {
-                VeloSecurePrefs.resolveCookiesFileForUrl(ctx, lookupUrl, cookiesFile(ctx))
+                CookieSyncBridge.syncStoreToDisk(ctx, lookupUrl)
             } else {
                 cookiesFile(ctx).takeIf { it.exists() && it.length() > 0L }
             }
@@ -331,10 +331,16 @@ object Downloader {
                 request.addOption("--extractor-args", "youtube:${args.joinToString(";")}")
             }
         } else {
-            val ua = userAgentOverride?.takeIf { it.isNotBlank() } ?: when (attempt.uaMode) {
+            val defaultAttemptUa = when (attempt.uaMode) {
                 UserAgentMode.DESKTOP -> DESKTOP_UA
                 UserAgentMode.MOBILE, UserAgentMode.DEFAULT -> BROWSER_UA
             }
+            val ua = userAgentOverride?.takeIf { it.isNotBlank() }
+                ?: if (attempt.useCookies && targetUrl.isNotBlank()) {
+                    CookieSyncBridge.resolveEffectiveUserAgent(ctx, targetUrl, defaultAttemptUa)
+                } else {
+                    defaultAttemptUa
+                }
             request.addOption("--user-agent", ua)
             request.addOption("--add-header", "Accept-Language:en-US,en;q=0.9")
             if (instagram) {
@@ -660,7 +666,10 @@ object Downloader {
                             }
                         }
                     }
-                    return info
+                    val savedInfoJsonPath = if (!info.isPlaylist && customHeaders.isEmpty() && !forceSkipCookies) {
+                        saveInspectInfoJson(ctx, resolvedUrl, raw)
+                    } else ""
+                    return info.copy(infoJsonPath = savedInfoJsonPath)
                 }
                 failure = "Could not parse link metadata"
             }
@@ -696,6 +705,29 @@ object Downloader {
             } catch (_: Throwable) {
             }
         }
+    }
+
+    internal fun saveInspectInfoJson(ctx: Context, url: String, raw: String): String {
+        return runCatching {
+            val start = raw.indexOf('{')
+            val end = raw.lastIndexOf('}')
+            if (start < 0 || end <= start) return@runCatching ""
+            val jsonSlice = raw.substring(start, end + 1)
+            if (jsonSlice.length > 2 * 1024 * 1024) return@runCatching ""
+            val hash = java.security.MessageDigest.getInstance("SHA-256")
+                .digest(url.toByteArray(Charsets.UTF_8))
+                .joinToString("") { "%02x".format(it) }
+                .take(16)
+            val cacheDir = File(ctx.cacheDir, "yt_info").apply { mkdirs() }
+            // Keep cache tidy (max 24 entries)
+            val existing = cacheDir.listFiles()?.sortedBy { it.lastModified() }.orEmpty()
+            if (existing.size >= 24) {
+                existing.take(existing.size - 20).forEach { runCatching { it.delete() } }
+            }
+            val outFile = File(cacheDir, "info_$hash.json")
+            outFile.writeText(jsonSlice, Charsets.UTF_8)
+            outFile.absolutePath
+        }.getOrDefault("")
     }
 
     private class VideoFormat(
@@ -1162,9 +1194,16 @@ class DownloadSession(
         dir: File,
         attempt: Attempt,
         youtube: Boolean,
-        instagram: Boolean
+        instagram: Boolean,
+        infoJsonFile: File? = null
     ): YoutubeDLRequest {
-        val request = YoutubeDLRequest(targetUrl)
+        val request = if (infoJsonFile != null && infoJsonFile.exists()) {
+            YoutubeDLRequest(emptyList<String>()).apply {
+                addOption("--load-info-json", infoJsonFile.absolutePath)
+            }
+        } else {
+            YoutubeDLRequest(targetUrl)
+        }
         request.addOption("--no-playlist")
         request.addOption("--no-mtime")
         request.addOption("--embed-metadata")
@@ -1328,6 +1367,14 @@ class DownloadSession(
         val attempts = Downloader.buildAttempts(resolvedUrl, useCookiesForSession, preferred)
         val errors = ArrayList<String>()
         var savedOk = false
+        val validInfoJsonFile = spec.infoJsonPath
+            .takeIf { it.isNotBlank() && !spec.skipCookies }
+            ?.let { File(it) }
+            ?.takeIf {
+                it.exists() && it.length() > 128L &&
+                    (System.currentTimeMillis() - it.lastModified()) < 2 * 60 * 60 * 1000L
+            }
+        var tryInfoJsonFirst = validInfoJsonFile != null
 
         try {
             var index = 0
@@ -1337,12 +1384,20 @@ class DownloadSession(
                 if (waitingForNetwork || !isNetworkAvailable()) throw DownloadWaitingNetworkException()
 
                 val attempt = attempts[index]
-                emitStatusIfNew("جاري تحليل الرابط…")
+                val usingCachedInfoJson = tryInfoJsonFirst && index == 0
+                emitStatusIfNew(if (usingCachedInfoJson) "جاري التحميل…" else "جاري تحليل الرابط…")
                 tracker.onNewProcess()
 
                 var threw: Throwable? = null
                 try {
-                    val request = buildRequest(resolvedUrl, dir, attempt, youtube, instagram)
+                    val request = buildRequest(
+                        targetUrl = resolvedUrl,
+                        dir = dir,
+                        attempt = attempt,
+                        youtube = youtube,
+                        instagram = instagram,
+                        infoJsonFile = if (usingCachedInfoJson) validInfoJsonFile else null
+                    )
                     YoutubeDL.getInstance().execute(request, processId) { percent, _, line ->
                         Downloader.translateYtdlpStatusLine(line)?.let { mapped ->
                             emitStatusIfNew(mapped)
@@ -1394,6 +1449,15 @@ class DownloadSession(
                 } else {
                     "No media file produced"
                 }
+
+                // If fast-start --load-info-json failed (e.g. expired CDN URL), fall back immediately to live URL extraction for the same attempt
+                if (usingCachedInfoJson) {
+                    tryInfoJsonFirst = false
+                    runCatching { validInfoJsonFile?.delete() }
+                    errors.add("${attempt.label()} (cached-info): $reason")
+                    continue
+                }
+
                 errors.add("${attempt.label()}: $reason")
 
                 if (Downloader.isTerminal(reason)) break

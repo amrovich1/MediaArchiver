@@ -26,6 +26,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.mediaarchiver.R
+import com.mediaarchiver.data.db.SiteRuleEntity
 import com.mediaarchiver.data.prefs.DownloadFileCategory
 import com.mediaarchiver.data.prefs.FileExistsPolicy
 import com.mediaarchiver.data.prefs.UserAgentPreset
@@ -62,12 +63,18 @@ internal fun categoryDisplayLabel(category: DownloadFileCategory): String = when
 @Composable
 internal fun FileProfilesSubPage(
     prefs: UserPreferences,
+    siteRules: List<SiteRuleEntity>,
     viewModel: SettingsViewModel,
     onShowMessage: (String) -> Unit
 ) {
     val colors = VeloDS.colors
     var selectedCategory by remember { mutableStateOf(DownloadFileCategory.VIDEO) }
     val activeProfile = prefs.profileFor(selectedCategory)
+    val isArabic = com.mediaarchiver.ui.theme.LocalLocalizedContext.current.resources.configuration.locales[0]?.language == "ar"
+
+    var newRuleHost by remember { mutableStateOf("") }
+    var newRuleSubfolder by remember { mutableStateOf("") }
+    var newRuleMaxHeight by remember { mutableIntStateOf(720) }
 
     var subfolderDraft by remember(selectedCategory, activeProfile.subfolder) {
         mutableStateOf(activeProfile.subfolder)
@@ -85,6 +92,36 @@ internal fun FileProfilesSubPage(
     var maxRedirects by remember(prefs.maxRedirects) { mutableIntStateOf(prefs.maxRedirects) }
 
     val savedToast = str(R.string.profiles_saved_toast)
+
+    // 0) Download Preset Profiles (Fast / Highest Quality / Data Saver / Audio Only)
+    val activePreset = prefs.presetProfile()
+    SettingsItemCard(tone = VeloCardTone.Elevated) {
+        Text(
+            text = str(R.string.preset_profiles_title),
+            style = VeloDS.type.title,
+            color = colors.textPrimary
+        )
+        Spacer(modifier = Modifier.height(VeloSpacing.xs))
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs),
+            verticalArrangement = Arrangement.spacedBy(VeloSpacing.xs)
+        ) {
+            prefs.downloadPresetProfiles.forEach { preset ->
+                VeloChip(
+                    label = if (isArabic) preset.titleAr else preset.titleEn,
+                    selected = prefs.selectedProfileId == preset.id,
+                    onClick = { viewModel.selectPresetProfile(preset.id) },
+                    modifier = Modifier.testTag("preset_profile_${preset.id}")
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(VeloSpacing.xs))
+        Text(
+            text = "${if (activePreset.mediaType == com.mediaarchiver.data.db.MediaType.AUDIO) activePreset.audioFormat.label else "${activePreset.maxHeight}p"} • seg ${activePreset.directSegments} • frag ${activePreset.concurrentFragments}",
+            style = VeloDS.type.monoTabular,
+            color = colors.accent
+        )
+    }
 
     // 1) File Type Selector & Per-Type Profile Editor
     SettingsItemCard(tone = VeloCardTone.Elevated) {
@@ -388,5 +425,101 @@ internal fun FileProfilesSubPage(
             },
             testTag = "switch_torrent_seed"
         )
+    }
+
+    // 5) Per-Site Rules (Host -> Quality / Folder)
+    SettingsItemCard {
+        Text(
+            text = str(R.string.site_rules_title),
+            style = VeloDS.type.title,
+            color = colors.textPrimary
+        )
+        Text(
+            text = str(R.string.site_rules_subtitle),
+            style = VeloDS.type.caption,
+            color = colors.textSecondary
+        )
+        Spacer(modifier = Modifier.height(VeloSpacing.xs))
+        VeloTextField(
+            value = newRuleHost,
+            onValueChange = { newRuleHost = it },
+            label = str(R.string.site_rules_host_label),
+            placeholder = "pinterest.com",
+            modifier = Modifier.fillMaxWidth()
+        )
+        Spacer(modifier = Modifier.height(VeloSpacing.xs))
+        VeloTextField(
+            value = newRuleSubfolder,
+            onValueChange = { newRuleSubfolder = it },
+            label = str(R.string.profiles_subfolder_label),
+            placeholder = "Pinterest",
+            modifier = Modifier.fillMaxWidth()
+        )
+        Spacer(modifier = Modifier.height(VeloSpacing.xs))
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs),
+            verticalArrangement = Arrangement.spacedBy(VeloSpacing.xs)
+        ) {
+            listOf(480, 720, 1080, 2160).forEach { h ->
+                VeloChip(
+                    label = "${h}p",
+                    selected = newRuleMaxHeight == h,
+                    numeric = true,
+                    onClick = { newRuleMaxHeight = h }
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(VeloSpacing.xs))
+        VeloButton(
+            text = str(R.string.site_rules_add_button),
+            leadingIcon = VeloIcons.Add,
+            variant = VeloButtonVariant.Secondary,
+            fillWidth = true,
+            onClick = {
+                val cleanHost = newRuleHost.trim().lowercase().removePrefix("https://").removePrefix("http://").substringBefore('/').removePrefix("www.")
+                if (cleanHost.isNotBlank()) {
+                    viewModel.upsertSiteRule(
+                        SiteRuleEntity(
+                            hostPattern = cleanHost,
+                            preferredMaxHeight = newRuleMaxHeight,
+                            customSubfolder = newRuleSubfolder.trim()
+                        )
+                    )
+                    newRuleHost = ""
+                    newRuleSubfolder = ""
+                    onShowMessage(savedToast)
+                }
+            }
+        )
+        if (siteRules.isNotEmpty()) {
+            Spacer(modifier = Modifier.height(VeloSpacing.sm))
+            siteRules.forEach { rule ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = rule.hostPattern,
+                            style = VeloDS.type.body.copy(fontWeight = FontWeight.SemiBold),
+                            color = colors.textPrimary
+                        )
+                        Text(
+                            text = "${if (rule.preferredMaxHeight > 0) "${rule.preferredMaxHeight}p" else "auto"} • ${rule.customSubfolder.ifBlank { "default" }}",
+                            style = VeloDS.type.caption,
+                            color = colors.textSecondary
+                        )
+                    }
+                    VeloChip(
+                        label = str(R.string.action_delete),
+                        selected = false,
+                        onClick = { viewModel.deleteSiteRule(rule.hostPattern) }
+                    )
+                }
+            }
+        }
     }
 }

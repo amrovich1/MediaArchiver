@@ -47,6 +47,8 @@ import com.mediaarchiver.ui.viewmodel.QueueViewModel
 @Composable
 fun QueueScreen(
     viewModel: QueueViewModel,
+    onOpenBrowser: (url: String, domain: String?, isLoginFocus: Boolean) -> Unit = { _, _, _ -> },
+    onOpenStorageSettings: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val tasks by viewModel.queueTasks.collectAsStateWithLifecycle()
@@ -197,6 +199,10 @@ fun QueueScreen(
                             onDragReorderStep = { delta -> viewModel.moveQueuedItem(task.id, delta) },
                             onOpenOptions = { taskForOptions = task },
                             onRefreshLink = { viewModel.refreshExpiredLink(task.id) },
+                            onRetryNow = { viewModel.retryTask(task.id) },
+                            onRetryLowerQuality = { viewModel.retryTaskWithLowerQuality(task.id) },
+                            onOpenBrowser = onOpenBrowser,
+                            onOpenStorageSettings = onOpenStorageSettings,
                             onCancel = { viewModel.requestCancel(task) }
                         )
                     }

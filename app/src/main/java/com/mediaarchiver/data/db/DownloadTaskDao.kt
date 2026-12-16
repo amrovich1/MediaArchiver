@@ -12,8 +12,11 @@ interface DownloadTaskDao {
     @Query("SELECT * FROM download_tasks WHERE status IN ('QUEUED', 'DOWNLOADING', 'PAUSED') ORDER BY CASE status WHEN 'DOWNLOADING' THEN 0 WHEN 'PAUSED' THEN 1 ELSE 2 END, priorityOrder ASC, id ASC")
     fun observeQueueTasks(): Flow<List<DownloadTaskEntity>>
 
-    @Query("SELECT * FROM download_tasks WHERE status IN ('COMPLETED', 'FAILED') ORDER BY CASE WHEN completedAt > 0 THEN completedAt ELSE createdAt END DESC, id DESC")
+    @Query("SELECT * FROM download_tasks WHERE status IN ('COMPLETED', 'FAILED') AND deletedAtMs = 0 ORDER BY CASE WHEN completedAt > 0 THEN completedAt ELSE createdAt END DESC, id DESC")
     fun observeLibraryTasks(): Flow<List<DownloadTaskEntity>>
+
+    @Query("SELECT * FROM download_tasks WHERE deletedAtMs > 0 ORDER BY deletedAtMs DESC, id DESC")
+    fun observeTrashTasks(): Flow<List<DownloadTaskEntity>>
 
     @Query(
         """
@@ -21,6 +24,7 @@ interface DownloadTaskDao {
         JOIN download_tasks_fts ON download_tasks.id = download_tasks_fts.docid
         WHERE download_tasks_fts MATCH :ftsQuery
           AND download_tasks.status IN ('COMPLETED', 'FAILED')
+          AND download_tasks.deletedAtMs = 0
         ORDER BY CASE WHEN download_tasks.completedAt > 0 THEN download_tasks.completedAt ELSE download_tasks.createdAt END DESC, download_tasks.id DESC
         """
     )
@@ -29,10 +33,10 @@ interface DownloadTaskDao {
     @Query("SELECT * FROM download_tasks ORDER BY id ASC")
     suspend fun getAllTasks(): List<DownloadTaskEntity>
 
-    @Query("SELECT * FROM download_tasks WHERE status IN ('COMPLETED', 'FAILED')")
+    @Query("SELECT * FROM download_tasks WHERE status IN ('COMPLETED', 'FAILED') AND deletedAtMs = 0")
     suspend fun getAllLibraryTasksOnce(): List<DownloadTaskEntity>
 
-    @Query("SELECT * FROM download_tasks WHERE status = 'COMPLETED'")
+    @Query("SELECT * FROM download_tasks WHERE status = 'COMPLETED' AND deletedAtMs = 0")
     suspend fun getCompletedTasksOnce(): List<DownloadTaskEntity>
 
     @Query("SELECT COUNT(*) FROM download_tasks WHERE status IN ('QUEUED', 'DOWNLOADING', 'PAUSED')")
@@ -162,6 +166,51 @@ interface DownloadTaskDao {
     @Query("UPDATE download_tasks SET status = 'QUEUED' WHERE status = 'DOWNLOADING'")
     suspend fun recoverInterruptedDownloads()
 
+    @Query("UPDATE download_tasks SET deletedAtMs = :deletedAtMs WHERE id = :id")
+    suspend fun moveToTrash(id: Long, deletedAtMs: Long)
+
+    @Query("UPDATE download_tasks SET deletedAtMs = :deletedAtMs WHERE id IN (:ids)")
+    suspend fun moveToTrashByIds(ids: List<Long>, deletedAtMs: Long)
+
+    @Query("UPDATE download_tasks SET deletedAtMs = 0 WHERE id = :id")
+    suspend fun restoreFromTrash(id: Long)
+
+    @Query("UPDATE download_tasks SET deletedAtMs = 0 WHERE id IN (:ids)")
+    suspend fun restoreFromTrashByIds(ids: List<Long>)
+
+    @Query("SELECT * FROM download_tasks WHERE deletedAtMs > 0 AND deletedAtMs < :cutoffMs")
+    suspend fun getExpiredTrashTasks(cutoffMs: Long): List<DownloadTaskEntity>
+
+    @Query("DELETE FROM download_tasks WHERE deletedAtMs > 0 AND deletedAtMs < :cutoffMs")
+    suspend fun purgeExpiredTrash(cutoffMs: Long)
+
+    @Query("SELECT * FROM download_tasks WHERE deletedAtMs > 0")
+    suspend fun getAllTrashTasks(): List<DownloadTaskEntity>
+
+    @Query("DELETE FROM download_tasks WHERE deletedAtMs > 0")
+    suspend fun emptyTrash()
+
+    @Query("UPDATE download_tasks SET title = :title, outputUri = :outputUri, displayPath = :displayPath WHERE id = :id")
+    suspend fun markRenamed(id: Long, title: String, outputUri: String?, displayPath: String)
+
+    @Query("UPDATE download_tasks SET fileHashSha256 = :hash WHERE id = :id")
+    suspend fun updateFileHash(id: Long, hash: String)
+
+    @Query("UPDATE download_tasks SET infoJsonPath = :path WHERE id = :id")
+    suspend fun updateInfoJsonPath(id: Long, path: String)
+
+    @Query("UPDATE download_tasks SET status = 'FAILED', errorCode = :errorCode, errorMessage = :error, statusMessage = :message, speedText = '', etaText = '', completedAt = :failedAt WHERE id = :id")
+    suspend fun markFailedWithCode(
+        id: Long,
+        errorCode: String,
+        error: String,
+        message: String,
+        failedAt: Long
+    )
+
+    @Query("SELECT * FROM download_tasks WHERE fileHashSha256 = :hash AND :hash != '' AND deletedAtMs = 0 AND status = 'COMPLETED' ORDER BY id ASC")
+    suspend fun findTasksBySha256(hash: String): List<DownloadTaskEntity>
+
     @Query("DELETE FROM download_tasks WHERE id = :id")
     suspend fun deleteById(id: Long)
 
@@ -171,6 +220,9 @@ interface DownloadTaskDao {
     @Query("DELETE FROM download_tasks WHERE status IN ('QUEUED', 'DOWNLOADING', 'PAUSED')")
     suspend fun deleteAllActiveQueue()
 
-    @Query("DELETE FROM download_tasks WHERE status IN ('COMPLETED', 'FAILED', 'CANCELLED')")
+    @Query("DELETE FROM download_tasks WHERE status IN ('COMPLETED', 'FAILED', 'CANCELLED') AND deletedAtMs = 0")
     suspend fun clearFinishedHistory()
+
+    @Query("DELETE FROM download_tasks")
+    suspend fun deleteAllTasks()
 }

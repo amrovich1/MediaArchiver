@@ -103,4 +103,49 @@ interface ArchiveOrganizationDao {
 
     @Query("DELETE FROM subscriptions WHERE id = :id")
     suspend fun deleteSubscription(id: Long)
+
+    // Host Reliability
+    @Query("SELECT * FROM host_reliability ORDER BY successCount DESC")
+    suspend fun getAllHostReliability(): List<HostReliabilityEntity>
+
+    @Query("SELECT * FROM host_reliability WHERE host = :host LIMIT 1")
+    suspend fun getHostReliability(host: String): HostReliabilityEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertHostReliability(entity: HostReliabilityEntity)
+
+    // Per-Site Rules
+    @Query("SELECT * FROM site_rules ORDER BY hostPattern ASC")
+    fun observeSiteRules(): Flow<List<SiteRuleEntity>>
+
+    @Query("SELECT * FROM site_rules ORDER BY hostPattern ASC")
+    suspend fun getAllSiteRules(): List<SiteRuleEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertSiteRule(rule: SiteRuleEntity)
+
+    @Query("DELETE FROM site_rules WHERE hostPattern = :hostPattern")
+    suspend fun deleteSiteRule(hostPattern: String)
+
+    // Full-restore clearing helpers
+    @Query("DELETE FROM task_tag_cross_ref")
+    suspend fun deleteAllCrossRefs()
+
+    @Query("DELETE FROM collections")
+    suspend fun deleteAllCollections()
+
+    @Query("DELETE FROM tags")
+    suspend fun deleteAllTags()
+
+    @Query("DELETE FROM watch_history")
+    suspend fun deleteAllWatchHistory()
+
+    @Query("DELETE FROM smart_searches")
+    suspend fun deleteAllSmartSearches()
+
+    @Query("DELETE FROM subscriptions")
+    suspend fun deleteAllSubscriptions()
+
+    @Query("DELETE FROM site_rules")
+    suspend fun deleteAllSiteRules()
 }

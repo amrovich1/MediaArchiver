@@ -608,4 +608,144 @@
     <string name="browser_diag_title">Browser Diagnostics</string>
     <string name="browser_diag_copy">Copy Report</string>
     <string name="browser_diag_copied">Diagnostics report copied</string>
+
+    <!-- Phase 6–8 Overhaul: Performance, Presets, Share Overlay, Search & Batch -->
+    <string name="settings_performance_mode">Low-Memory Mode (4 GB RAM)</string>
+    <string name="settings_performance_mode_sub">Caps concurrent connections, tones down blur/glow effects, and trims caches for smooth stability.</string>
+    <string name="preset_profiles_title">Preset Profiles</string>
+    <string name="home_stats_active">Active: %1$d</string>
+    <string name="home_stats_saved">Saved: %1$d • %2$s</string>
+    <string name="capture_inline_filename_label">Filename / Template</string>
+    <string name="capture_queue_all_btn">Queue %1$d Links</string>
+    <string name="capture_batch_sub">Paste multiple links — duplicates and empty lines are skipped automatically.</string>
+    <string name="capture_batch_all_duplicates">All pasted links are already in your library or queue.</string>
+    <string name="share_overlay_title">Quick Download</string>
+    <string name="share_batch_detected_fmt">%1$d links detected</string>
+    <string name="share_filename_label">Filename</string>
+    <string name="share_overlay_filename_hint">Optional custom filename</string>
+    <string name="share_open_in_velo">Open in Velo</string>
+    <string name="global_search_title">Global Search</string>
+    <string name="global_search_hint">Search library, queue, or settings…</string>
+    <string name="browser_filter_docs">Docs</string>
+    <string name="browser_download_selected">Download (%1$d)</string>
+    <string name="account_status_unverified">Cookies saved</string>
+
+    <!-- Google Drive Backup & Restore -->
+    <string name="drive_chip_title_signed_out">Google Drive Cloud Backup</string>
+    <string name="drive_chip_sub_setup_needed">Configure Google Web Client ID in build to enable cloud sync</string>
+    <string name="drive_chip_sub_signed_out">Back up settings, presets, tags, and collections privately in Drive</string>
+    <string name="drive_chip_manage">Manage</string>
+    <string name="drive_chip_connect">Connect</string>
+    <string name="drive_sheet_title">Google Drive Sync</string>
+    <string name="drive_sheet_subtitle">Stored privately in your Google Drive app folder.</string>
+    <string name="drive_sign_in_button">Sign in with Google</string>
+    <string name="drive_sign_out_button">Sign out</string>
+    <string name="drive_signed_in_toast">Signed in to Google Drive</string>
+    <string name="drive_signed_out_toast">Signed out from Google Drive</string>
+    <string name="drive_last_backup_fmt">Last backup: %1$s • %2$s</string>
+    <string name="drive_auto_backup_title">Automatic Cloud Backup</string>
+    <string name="drive_auto_backup_sub">Uploads a compact backup automatically in the background.</string>
+    <string name="drive_schedule_daily">Daily</string>
+    <string name="drive_schedule_weekly">Weekly</string>
+    <string name="drive_schedule_onchange">On Change</string>
+    <string name="drive_restore_mode_label">Restore Mode</string>
+    <string name="drive_mode_merge">Merge</string>
+    <string name="drive_mode_replace">Replace</string>
+    <string name="drive_include_cookies_title">Include Encrypted Cookies</string>
+    <string name="drive_include_cookies_sub">Encrypts saved site cookies with AES-256-GCM before upload.</string>
+    <string name="drive_passphrase_label">Encryption Passphrase</string>
+    <string name="drive_passphrase_hint">At least 8 characters</string>
+    <string name="drive_passphrase_short">Passphrase must be at least 8 characters.</string>
+    <string name="drive_upload_now">Back Up Now</string>
+    <string name="drive_restore_now">Restore from Drive</string>
+    <string name="drive_delete_remote">Delete Cloud Backup</string>
+    <string name="drive_upload_success">Cloud backup uploaded to Google Drive</string>
+    <string name="drive_restore_success">Backup restored from Google Drive</string>
+    <string name="drive_delete_success">Cloud backup deleted from Google Drive</string>
+    <string name="drive_err_client_id">Google Web Client ID is missing in build config.</string>
+    <string name="drive_err_gms">Google Play Services is unavailable on this device.</string>
+    <string name="drive_err_cancelled">Google sign-in was cancelled.</string>
+    <string name="drive_err_no_cred">No Google account credential found on this device.</string>
+    <string name="drive_err_auth">Google Drive authorization failed or expired.</string>
+    <string name="drive_err_network">Network error communicating with Google Drive.</string>
+    <string name="drive_err_no_backup">No Velo backup found in Google Drive yet.</string>
+    <string name="drive_err_not_signed_in">Sign in with Google first to sync backups.</string>
+
+    <!-- Download Doctor & Diagnostics -->
+    <string name="doctor_title">Download Doctor</string>
+    <string name="doctor_scanning">Scanning engines, storage, network, and rules…</string>
+    <string name="doctor_hardware_summary">Free storage: %1$s • RAM: %2$d / %3$d MB</string>
+    <string name="doctor_fix_action">Fix</string>
+    <string name="doctor_copy_diagnostics">Copy Report</string>
+    <string name="doctor_diag_copied">Diagnostic report copied</string>
+    <string name="doctor_queue_woken_toast">Queue re-checked and resumed</string>
+
+    <!-- Trash Recycle Bin, Smart Rename & Duplicate Groups -->
+    <string name="trash_bin_title">Recycle Bin</string>
+    <string name="trash_bin_subtitle">Deleted records stay recoverable for %1$d days.</string>
+    <string name="trash_empty_action">Empty</string>
+    <string name="trash_empty_state">Recycle bin is empty.</string>
+    <string name="trash_days_remaining_fmt">%1$d days left</string>
+    <string name="trash_restore_action">Restore</string>
+    <string name="trash_delete_forever">Delete Forever</string>
+    <string name="trash_moved_toast">Moved to Recycle Bin</string>
+    <string name="trash_restored_toast">Restored to Library</string>
+    <string name="trash_emptied_toast">Emptied %1$d items permanently</string>
+    <string name="trash_undo_banner_fmt">Moved %1$d item(s) to Recycle Bin</string>
+    <string name="trash_retention_label">Recycle Bin Auto-Purge</string>
+    <string name="trash_retention_days_fmt">%1$d days</string>
+    <string name="action_move_to_trash">Move to Recycle Bin</string>
+    <string name="action_undo">Undo</string>
+    <string name="rename_file_title">Rename File</string>
+    <string name="rename_file_hint">Extension is preserved and collisions are auto-numbered.</string>
+    <string name="rename_confirm_action">Rename</string>
+    <string name="rename_success_toast">File renamed cleanly</string>
+    <string name="rename_failed_toast">Could not rename this file</string>
+    <string name="rename_undo_banner_fmt">Renamed to: %1$s</string>
+    <string name="bulk_rename_title">Bulk Rename (%1$d)</string>
+    <string name="bulk_rename_mode_prefix">Prefix</string>
+    <string name="bulk_rename_mode_suffix">Suffix</string>
+    <string name="bulk_rename_mode_find_replace">Find &amp; Replace</string>
+    <string name="bulk_rename_mode_sequential">Sequential</string>
+    <string name="bulk_rename_prefix_hint">Text before filename</string>
+    <string name="bulk_rename_suffix_hint">Text after filename</string>
+    <string name="bulk_rename_find_hint">Text to find</string>
+    <string name="bulk_rename_replace_hint">Replacement text</string>
+    <string name="bulk_rename_seq_base_hint">Series base title</string>
+    <string name="bulk_rename_preview_title">Live Preview</string>
+    <string name="bulk_rename_apply">Apply Rename</string>
+    <string name="bulk_rename_done_fmt">Renamed %1$d files</string>
+    <string name="duplicate_groups_title">Duplicate File Groups</string>
+    <string name="duplicate_group_meta_fmt">%1$d copies • %2$s</string>
+
+    <!-- Private Vault, Privacy Toggles, Site Rules & Quota -->
+    <string name="filter_private_vault">Private Vault</string>
+    <string name="private_vault_toggle">Toggle Private Vault</string>
+    <string name="private_vault_added_toast">Moved to Private Vault</string>
+    <string name="private_vault_removed_toast">Removed from Private Vault</string>
+    <string name="private_vault_unlock_title">Unlock Private Vault</string>
+    <string name="private_vault_unlock_subtitle">Verify your fingerprint or screen lock to view private files.</string>
+    <string name="privacy_vault_biometric_title">Lock Private Vault with Biometrics</string>
+    <string name="privacy_vault_biometric_sub">Requires fingerprint/PIN only when opening Private Vault.</string>
+    <string name="privacy_hide_recents_title">Hide App Preview in Recents</string>
+    <string name="privacy_hide_recents_sub">Applies FLAG_SECURE to mask screenshots and Recents previews.</string>
+    <string name="privacy_incognito_default_title">Incognito Browser by Default</string>
+    <string name="privacy_incognito_default_sub">Disables saving browsing cookies unless you explicitly save a session.</string>
+    <string name="network_mobile_quota_title">Monthly Mobile Data Quota</string>
+    <string name="network_mobile_quota_used_fmt">Used on cellular: %1$s</string>
+    <string name="network_quota_reset_btn">Reset Counter</string>
+    <string name="network_quota_reset_done">Mobile data counter reset</string>
+    <string name="queue_mobile_quota_reached">Monthly mobile data quota reached — paused until Wi-Fi or reset</string>
+    <string name="site_rules_title">Per-Site Rules</string>
+    <string name="site_rules_subtitle">Override engine, quality, or speed limit automatically per host.</string>
+    <string name="site_rules_host_label">Domain (e.g. youtube.com)</string>
+    <string name="site_rules_add_button">Add Site Rule</string>
+
+    <!-- Contextual Error Recovery CTAs -->
+    <string name="recovery_relogin_browser">Sign In Again</string>
+    <string name="recovery_refresh_link">Refresh Link</string>
+    <string name="recovery_lower_quality">Retry in 480p</string>
+    <string name="recovery_open_sniffer">Open in Browser</string>
+    <string name="recovery_free_storage">Manage Storage</string>
+    <string name="recovery_retry_now">Retry Now</string>
 </resources>

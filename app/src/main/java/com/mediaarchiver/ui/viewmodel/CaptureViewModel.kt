@@ -8,8 +8,10 @@ import com.mediaarchiver.data.db.DownloadTaskEntity
 import com.mediaarchiver.data.db.MediaType
 import com.mediaarchiver.data.db.VideoContainer
 import com.mediaarchiver.data.prefs.DownloadFileCategory
+import com.mediaarchiver.data.prefs.DownloadPresetProfile
 import com.mediaarchiver.data.prefs.RecentCaptureLink
 import com.mediaarchiver.data.prefs.UserPreferences
+import com.mediaarchiver.data.prefs.defaultDownloadPresetProfiles
 import com.mediaarchiver.di.VeloAppContainer
 import com.mediaarchiver.domain.ClipValidation
 import com.mediaarchiver.domain.EnqueueOutcome
@@ -20,6 +22,7 @@ import com.mediaarchiver.engine.ChapterOption
 import com.mediaarchiver.engine.DirectDownloader
 import com.mediaarchiver.engine.DirectFileInfo
 import com.mediaarchiver.engine.DownloadCancelledException
+import com.mediaarchiver.engine.EarlyInspectMeta
 import com.mediaarchiver.engine.InspectOutcome
 import com.mediaarchiver.engine.MediaInfo
 import com.mediaarchiver.engine.ScrapedPageResult
@@ -27,6 +30,7 @@ import com.mediaarchiver.engine.SniffedMediaItem
 import com.mediaarchiver.engine.SnifferRecommendedException
 import com.mediaarchiver.engine.TorrentInspectInfo
 import com.mediaarchiver.engine.cleanUrl
+import com.mediaarchiver.engine.extractAllUrls
 import com.mediaarchiver.engine.formatTime
 import com.mediaarchiver.engine.isPlausibleUrl
 import com.mediaarchiver.security.AccountStatus
@@ -126,7 +130,14 @@ data class CaptureUiState(
     val pendingDuplicateTask: DownloadTaskEntity? = null,
     val pendingDuplicatePrioritize: Boolean? = null,
     val pendingAuthPrompt: AuthRequiredException? = null,
-    val pendingSnifferPrompt: SnifferRecommendedException? = null
+    val pendingSnifferPrompt: SnifferRecommendedException? = null,
+    val earlyMeta: EarlyInspectMeta? = null,
+    val batchUrls: List<String> = emptyList(),
+    val selectedProfileId: String = "fast",
+    val presetProfiles: List<DownloadPresetProfile> = defaultDownloadPresetProfiles(),
+    val homeStatsActive: Int = 0,
+    val homeStatsLibraryCount: Int = 0,
+    val homeStatsTotalBytes: Long = 0L
 )
 
 class CaptureViewModel(application: Application) : AndroidViewModel(application) {
@@ -141,7 +152,7 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
     val preferences: StateFlow<UserPreferences> = settingsStore.preferences.stateIn(
         viewModelScope,
         SharingStarted.WhileSubscribed(5000),
-        UserPreferences()
+        settingsStore.getCachedOrDefault()
     )
 
     private val _uiState = MutableStateFlow(CaptureUiState())
@@ -157,7 +168,11 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             settingsStore.preferences.collect { prefs ->
                 _uiState.update { state ->
-                    val base = state.copy(recentLinks = prefs.recentLinks)
+                    val base = state.copy(
+                        recentLinks = prefs.recentLinks,
+                        selectedProfileId = prefs.selectedProfileId,
+                        presetProfiles = prefs.downloadPresetProfiles
+                    )
                     if (state.inspect is InspectUi.Idle && state.urlInput.isBlank()) {
                         base.copy(
                             audioOnly = prefs.defaultMediaType == MediaType.AUDIO,
@@ -174,23 +189,60 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
                 }
             }
         }
+        viewModelScope.launch {
+            container.downloadRepository.activeQueueCount.collect { active ->
+                _uiState.update { it.copy(homeStatsActive = active) }
+            }
+        }
+        viewModelScope.launch {
+            container.downloadRepository.libraryTasks.collect { lib ->
+                val completed = lib.filter { !it.isPrivateVault && it.status == com.mediaarchiver.data.db.TaskStatus.COMPLETED }
+                val totalBytes = completed.sumOf { it.fileSizeBytes.coerceAtLeast(0L) }
+                _uiState.update {
+                    it.copy(
+                        homeStatsLibraryCount = completed.size,
+                        homeStatsTotalBytes = totalBytes
+                    )
+                }
+            }
+        }
         refreshSignedInAccounts()
     }
 
     fun refreshSignedInAccounts() {
         viewModelScope.launch(Dispatchers.IO) {
             val domains = VeloSecurePrefs.listPlatformAccounts(getApplication())
-                .filter { it.status == AccountStatus.SIGNED_IN }
+                .filter { it.status == AccountStatus.SIGNED_IN || it.status == AccountStatus.UNVERIFIED }
                 .map { it.domain }
             _uiState.update { it.copy(signedInDomains = domains) }
         }
     }
 
+    fun selectPresetProfile(profileId: String) {
+        val chosen = _uiState.value.presetProfiles.firstOrNull { it.id == profileId } ?: return
+        _uiState.update {
+            it.copy(
+                selectedProfileId = chosen.id,
+                audioOnly = chosen.mediaType == MediaType.AUDIO,
+                selectedHeight = chosen.maxHeight,
+                videoContainer = chosen.videoContainer,
+                audioFormat = chosen.audioFormat,
+                audioBitrateKbps = chosen.audioBitrateKbps,
+                taskSpeedLimitKbps = chosen.speedLimitKbps
+            )
+        }
+        viewModelScope.launch {
+            settingsStore.selectDownloadPresetProfile(profileId)
+        }
+    }
+
     fun onUrlChanged(raw: String) {
-        val cat = DownloadFileCategory.classify(url = raw)
+        val allUrls = extractAllUrls(raw).distinct()
+        val cat = DownloadFileCategory.classify(url = allUrls.firstOrNull() ?: raw)
         _uiState.update {
             it.copy(
                 urlInput = raw,
+                batchUrls = if (allUrls.size > 1) allUrls else emptyList(),
                 detectedCategory = cat,
                 httpWarnAcknowledged = false,
                 apkWarnAcknowledged = false,
@@ -205,6 +257,7 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
         _uiState.update {
             it.copy(
                 urlInput = url,
+                batchUrls = emptyList(),
                 clipboardCandidate = null,
                 detectedCategory = DownloadFileCategory.classify(url = url)
             )
@@ -219,11 +272,13 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun onSharedUrlReceived(url: String) {
+        val allUrls = extractAllUrls(url).distinct()
         _uiState.update {
             it.copy(
                 urlInput = url,
+                batchUrls = if (allUrls.size > 1) allUrls else emptyList(),
                 clipboardCandidate = null,
-                detectedCategory = DownloadFileCategory.classify(url = url)
+                detectedCategory = DownloadFileCategory.classify(url = allUrls.firstOrNull() ?: url)
             )
         }
         _effects.tryEmit(CaptureEffect.ShowFeedback("shared"))
@@ -244,6 +299,7 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
         _uiState.update {
             it.copy(
                 urlInput = candidate,
+                batchUrls = emptyList(),
                 clipboardCandidate = null,
                 detectedCategory = DownloadFileCategory.classify(url = candidate)
             )
@@ -269,6 +325,8 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
         _uiState.update {
             it.copy(
                 urlInput = "",
+                batchUrls = emptyList(),
+                earlyMeta = null,
                 inspect = InspectUi.Idle,
                 clipEnabled = false,
                 fromText = "",
@@ -288,6 +346,42 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
                 pendingSnifferPrompt = null,
                 selectedSubtitleLang = if (prefs.rememberCaptureChoices) prefs.preferredSubtitleLang else null
             )
+        }
+    }
+
+    fun enqueueBatchLinks(prioritize: Boolean = false) {
+        val state = _uiState.value
+        val targets = state.batchUrls.ifEmpty { extractAllUrls(state.urlInput).distinct() }
+        if (targets.isEmpty()) return
+        viewModelScope.launch {
+            val unique = withContext(Dispatchers.IO) {
+                targets.filter { link ->
+                    enqueueUseCase.findDuplicate(link, "") == null
+                }
+            }
+            if (unique.isEmpty()) {
+                _effects.emit(CaptureEffect.ShowFeedback("batch_all_duplicates", isError = true))
+                return@launch
+            }
+            val count = enqueueUseCase.enqueueMultipleLinks(
+                urls = unique,
+                audioOnly = state.audioOnly,
+                audioFormat = state.audioFormat,
+                maxHeight = state.selectedHeight,
+                videoContainer = state.videoContainer,
+                audioBitrateKbps = state.audioBitrateKbps,
+                embedArtwork = state.embedArtwork,
+                filenameTemplate = state.taskFilenameTemplate,
+                speedLimitKbps = state.taskSpeedLimitKbps,
+                requireCharging = state.requireCharging,
+                isPrivateVault = false,
+                incognitoMode = preferences.value.incognitoModeDefault
+            )
+            if (count > 0) {
+                _uiState.update { it.copy(urlInput = "", batchUrls = emptyList()) }
+                _effects.emit(CaptureEffect.ShowFeedback("queued_batch:$count", isError = false))
+                _effects.emit(CaptureEffect.DownloadEnqueued(count, goToQueue = prioritize || count > 1))
+            }
         }
     }
 
@@ -959,12 +1053,20 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
     }
 
     private fun scheduleInspect(raw: String, immediate: Boolean = false) {
-        val link = cleanUrl(raw)
+        val allUrls = extractAllUrls(raw).distinct()
+        if (allUrls.size > 1) {
+            inspectJob?.cancel()
+            inspectUseCase.cancelOngoing()
+            lastInspectedUrl = null
+            _uiState.update { it.copy(inspect = InspectUi.Idle, earlyMeta = null, batchUrls = allUrls) }
+            return
+        }
+        val link = allUrls.firstOrNull() ?: cleanUrl(raw)
         if (link == null || !isPlausibleUrl(link)) {
             inspectJob?.cancel()
             inspectUseCase.cancelOngoing()
             lastInspectedUrl = null
-            _uiState.update { it.copy(inspect = InspectUi.Idle) }
+            _uiState.update { it.copy(inspect = InspectUi.Idle, earlyMeta = null) }
             return
         }
         val currentInspect = _uiState.value.inspect
@@ -980,15 +1082,27 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
         inspectUseCase.cancelOngoing()
 
         inspectJob = viewModelScope.launch {
-            _uiState.update { it.copy(inspect = InspectUi.Idle, smartAdvice = null, pendingAuthPrompt = null, pendingSnifferPrompt = null) }
-            if (!immediate) delay(750)
+            _uiState.update {
+                it.copy(
+                    inspect = InspectUi.Idle,
+                    earlyMeta = null,
+                    smartAdvice = null,
+                    pendingAuthPrompt = null,
+                    pendingSnifferPrompt = null
+                )
+            }
+            if (!immediate) delay(350)
             _uiState.update { it.copy(inspect = InspectUi.Loading) }
 
             val result = inspectUseCase(
                 url = link,
                 customHeaders = parseCustomHeadersMap(),
-                skipCookies = false
+                skipCookies = false,
+                onEarlyMeta = { meta ->
+                    _uiState.update { it.copy(earlyMeta = meta) }
+                }
             )
+            _uiState.update { it.copy(earlyMeta = null) }
             when (val outcome = result.getOrNull()) {
                 is InspectOutcome.YtDlpMedia -> {
                     val found = outcome.info

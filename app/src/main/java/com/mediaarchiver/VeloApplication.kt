@@ -5,7 +5,9 @@ import android.util.Log
 import com.mediaarchiver.di.VeloAppContainer
 import com.mediaarchiver.engine.Downloader
 import com.mediaarchiver.worker.EngineUpdateWorker
+import com.mediaarchiver.worker.GoogleDriveBackupWorker
 import com.mediaarchiver.worker.SubscriptionWorker
+import com.mediaarchiver.worker.TrashPurgeWorker
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -41,7 +43,11 @@ class VeloApplication : Application() {
             Log.e("VeloApplication", "Failed to initialize VeloAppContainer", t)
         }
 
+        // Pre-warm preferences & engines off the main thread immediately
         CoroutineScope(Dispatchers.IO).launch {
+            runCatching { container.settingsStore.preload() }
+            runCatching { GoogleDriveBackupWorker.syncScheduleFromPrefs(this@VeloApplication) }
+                .onFailure { Log.e("VeloApplication", "Failed to schedule GoogleDriveBackupWorker", it) }
             Downloader.initEngineAsync(applicationContext)
         }
 
@@ -55,6 +61,12 @@ class VeloApplication : Application() {
             EngineUpdateWorker.schedulePeriodic(this)
         } catch (t: Throwable) {
             Log.e("VeloApplication", "Failed to schedule EngineUpdateWorker", t)
+        }
+
+        try {
+            TrashPurgeWorker.schedulePeriodic(this)
+        } catch (t: Throwable) {
+            Log.e("VeloApplication", "Failed to schedule TrashPurgeWorker", t)
         }
     }
 }

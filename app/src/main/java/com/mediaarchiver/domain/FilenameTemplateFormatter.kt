@@ -12,6 +12,7 @@ object FilenameTemplateFormatter {
         "{channel}",
         "{date}",
         "{quality}",
+        "{seq}",
         "{id}"
     )
 
@@ -22,7 +23,8 @@ object FilenameTemplateFormatter {
         channel: String,
         quality: String,
         id: String,
-        timestampMs: Long = System.currentTimeMillis()
+        timestampMs: Long = System.currentTimeMillis(),
+        seq: Int = 1
     ): String {
         val rawTemplate = template.trim().ifBlank { "{title}" }
         val dateText = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(timestampMs))
@@ -31,6 +33,7 @@ object FilenameTemplateFormatter {
         val safeChannel = sanitizeSegment(channel).ifBlank { "Unknown" }
         val safeQuality = sanitizeSegment(quality).ifBlank { "best" }
         val safeId = sanitizeSegment(id).ifBlank { timestampMs.toString() }
+        val seqText = String.format(Locale.US, "%02d", seq.coerceAtLeast(1))
 
         val replaced = rawTemplate
             .replace("{title}", safeTitle, ignoreCase = true)
@@ -38,6 +41,7 @@ object FilenameTemplateFormatter {
             .replace("{channel}", safeChannel, ignoreCase = true)
             .replace("{date}", dateText, ignoreCase = true)
             .replace("{quality}", safeQuality, ignoreCase = true)
+            .replace("{seq}", seqText, ignoreCase = true)
             .replace("{id}", safeId, ignoreCase = true)
 
         return sanitizeSegment(replaced)
@@ -64,7 +68,8 @@ object FilenameTemplateFormatter {
             platform = "YouTube",
             channel = sampleChannel,
             quality = "1080p",
-            id = "dQw4w9WgXcQ"
+            id = "dQw4w9WgXcQ",
+            seq = 1
         ) + ".mp4"
     }
 }

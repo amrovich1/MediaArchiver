@@ -671,7 +671,8 @@ class EnqueueDownloadUseCase(
                 useAccountDomain = req.useAccountDomain,
                 pageSourceUrl = req.pageSourceUrl,
                 httpInsecureWarned = req.httpInsecureWarned,
-                apkWarned = req.apkWarned
+                apkWarned = req.apkWarned,
+                infoJsonPath = info?.infoJsonPath.orEmpty()
             )
         )
     }

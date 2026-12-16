@@ -38,4 +38,12 @@ class ManageQueueUseCase(
 
     suspend fun refreshExpiredLink(taskId: Long): Boolean =
         repository.refreshExpiredTaskLink(taskId)
+
+    suspend fun retryTask(taskId: Long) {
+        repository.retryTask(taskId)
+    }
+
+    suspend fun retryTaskWithLowerQuality(taskId: Long, fallbackMaxHeight: Int = 480) {
+        repository.retryTaskWithLowerQuality(taskId, fallbackMaxHeight)
+    }
 }

@@ -131,6 +131,7 @@ internal fun SharedTransitionScope.LibraryTaskBentoCard(
     onPlay: () -> Unit,
     onCopyLink: () -> Unit,
     onRedownload: () -> Unit,
+    onRenameRequest: () -> Unit = {},
     onDeleteRequest: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -419,6 +420,18 @@ internal fun SharedTransitionScope.LibraryTaskBentoCard(
                     )
                 }
 
+                if (!isFailed && !task.outputUri.isNullOrBlank()) {
+                    IconButton(
+                        onClick = onRenameRequest,
+                        modifier = Modifier.testTag("rename_task_${task.id}")
+                    ) {
+                        Icon(
+                            imageVector = VeloIcons.Rename,
+                            contentDescription = str(R.string.rename_file_title),
+                            tint = colors.textSecondary
+                        )
+                    }
+                }
                 IconButton(
                     onClick = onCopyLink,
                     modifier = Modifier.testTag("copy_task_${task.id}")
@@ -723,12 +736,15 @@ internal fun LibraryFiltersSheet(
                         LibraryFilter.FAILED to str(R.string.filter_failed),
                         LibraryFilter.VIDEO to str(R.string.filter_video),
                         LibraryFilter.AUDIO to str(R.string.filter_audio),
-                        LibraryFilter.CLIPPED to str(R.string.filter_clipped)
+                        LibraryFilter.CLIPPED to str(R.string.filter_clipped),
+                        LibraryFilter.PRIVATE_VAULT to str(R.string.filter_private_vault)
                     ).forEach { (item, label) ->
                         VeloChip(
                             label = label,
                             selected = filterState.statusFilter == item,
-                            onClick = { onStatusChange(item) }
+                            leadingIcon = if (item == LibraryFilter.PRIVATE_VAULT) VeloIcons.Privacy else null,
+                            onClick = { onStatusChange(item) },
+                            modifier = Modifier.testTag("sheet_filter_${item.name.lowercase()}")
                         )
                     }
                     VeloChip(
@@ -1005,7 +1021,8 @@ internal fun LibraryDeleteSheet(
             )
         }
         VeloButton(
-            text = str(R.string.action_delete_record),
+            text = str(R.string.action_move_to_trash),
+            leadingIcon = VeloIcons.Restore,
             variant = VeloButtonVariant.Secondary,
             fillWidth = true,
             onClick = onDeleteHistoryOnly,

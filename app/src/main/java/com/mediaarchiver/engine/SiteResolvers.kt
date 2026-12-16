@@ -29,6 +29,7 @@ object SiteResolverRegistry {
     val resolvers: List<LinkResolver> = listOf(
         TwimgDirectResolver(),
         TwitterLinkResolver(),
+        PinterestResolver(),
         GoogleDriveResolver(),
         DropboxResolver(),
         ImgurResolver(),
@@ -575,4 +576,340 @@ private fun extractMetaContent(html: String, key: String): String? {
         if (!value.isNullOrBlank()) return value.trim()
     }
     return null
+}
+
+data class PinterestExtractedPin(
+    val pinId: String,
+    val title: String,
+    val author: String,
+    val videoUrl: String? = null,
+    val isHls: Boolean = false,
+    val thumbnailUrl: String = "",
+    val imageUrls: List<String> = emptyList()
+)
+
+object PinterestParser {
+
+    fun isPinterestHost(rawUrl: String): Boolean {
+        val afterScheme = rawUrl.trim().substringAfter("://", rawUrl.trim())
+        val host = afterScheme.substringBefore('/').substringBefore('?').substringBefore(':')
+            .lowercase(Locale.US)
+            .removePrefix("www.")
+        return host == "pin.it" ||
+            host == "pinterest.com" ||
+            host.endsWith(".pinterest.com") ||
+            host.startsWith("pinterest.") ||
+            host.endsWith("pinimg.com")
+    }
+
+    fun isDirectPinimgMedia(rawUrl: String): Boolean {
+        val afterScheme = rawUrl.trim().substringAfter("://", rawUrl.trim())
+        val host = afterScheme.substringBefore('/').substringBefore('?').lowercase(Locale.US)
+        return host.endsWith("pinimg.com")
+    }
+
+    fun extractPinId(url: String): String? {
+        Regex("""/pin/(?:[^/?#]*--)?(\d{6,})""").find(url)?.groupValues?.getOrNull(1)?.let { return it }
+        Regex("""[?&](?:pin_?id|id)=(\d{6,})""", RegexOption.IGNORE_CASE).find(url)?.groupValues?.getOrNull(1)?.let { return it }
+        return null
+    }
+
+    fun parsePinterestHtml(html: String, pageUrl: String): PinterestExtractedPin? {
+        val pinId = extractPinId(pageUrl).orEmpty()
+        var bestTitle = ""
+        var bestAuthor = ""
+        val videoCandidates = ArrayList<Triple<String, Int, Boolean>>() // url, width, isMp4
+        val imageCandidates = LinkedHashSet<String>()
+        var thumbUrl = ""
+
+        fun collectFromJsonNode(node: Any?, depth: Int = 0) {
+            if (node == null || depth > 14) return
+            when (node) {
+                is JSONObject -> {
+                    val nodeId = node.optString("id", "")
+                    val matchesTarget = pinId.isBlank() || nodeId == pinId || !node.has("id")
+                    if (matchesTarget) {
+                        val t = node.optString("title").ifBlank { node.optString("grid_title") }
+                            .ifBlank { node.optString("description") }.trim()
+                        if (t.isNotBlank() && bestTitle.isBlank()) {
+                            bestTitle = t.replace(Regex("\\s+"), " ").take(90)
+                        }
+                        val pinner = node.optJSONObject("pinner") ?: node.optJSONObject("creator")
+                        val uName = pinner?.optString("username")?.ifBlank { pinner.optString("full_name") }.orEmpty()
+                        if (uName.isNotBlank() && bestAuthor.isBlank()) {
+                            bestAuthor = uName
+                        }
+                    }
+
+                    // video_list
+                    val videoList = node.optJSONObject("video_list")
+                        ?: node.optJSONObject("videos")?.optJSONObject("video_list")
+                    if (videoList != null) {
+                        val keys = videoList.keys()
+                        while (keys.hasNext()) {
+                            val k = keys.next()
+                            val item = videoList.optJSONObject(k) ?: continue
+                            val vUrl = item.optString("url").replace("\\u002F", "/").trim()
+                            if (vUrl.startsWith("http")) {
+                                val w = item.optInt("width", 0)
+                                val isMp4 = vUrl.substringBefore('?').endsWith(".mp4", ignoreCase = true) ||
+                                    k.contains("720P", ignoreCase = true) ||
+                                    k.contains("EXP", ignoreCase = true)
+                                val isHls = vUrl.contains(".m3u8", ignoreCase = true) || k.contains("HLS", ignoreCase = true)
+                                videoCandidates.add(Triple(vUrl, w, isMp4 && !isHls))
+                                val tUrl = item.optString("thumbnail").trim()
+                                if (tUrl.startsWith("http") && thumbUrl.isBlank()) thumbUrl = tUrl
+                            }
+                        }
+                    }
+
+                    // images.orig
+                    val images = node.optJSONObject("images")
+                    if (images != null) {
+                        val orig = images.optJSONObject("orig")
+                            ?: images.optJSONObject("originals")
+                            ?: images.optJSONObject("736x")
+                            ?: images.optJSONObject("564x")
+                        val iUrl = orig?.optString("url").orEmpty().replace("\\u002F", "/").trim()
+                        if (iUrl.startsWith("http") && !iUrl.contains("/avatars/")) {
+                            imageCandidates.add(iUrl)
+                            if (thumbUrl.isBlank()) thumbUrl = iUrl
+                        }
+                    }
+
+                    val keys = node.keys()
+                    while (keys.hasNext()) {
+                        val k = keys.next()
+                        if (k == "related_pins" || k == "closeup_user_note" || k == "comments") continue
+                        collectFromJsonNode(node.opt(k), depth + 1)
+                    }
+                }
+                is org.json.JSONArray -> {
+                    val limit = minOf(node.length(), 40)
+                    for (i in 0 until limit) {
+                        collectFromJsonNode(node.opt(i), depth + 1)
+                    }
+                }
+            }
+        }
+
+        // 1) Parse __PWS_DATA__ and script[type="application/json"] blocks
+        val scriptRegex = Regex(
+            """<script[^>]*(?:id=["']__PWS_DATA__["']|type=["']application/json["']|data-relay-response=["']true["'])[^>]*>(.*?)</script>""",
+            setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)
+        )
+        for (match in scriptRegex.findAll(html)) {
+            val rawJson = match.groupValues.getOrNull(1)?.trim().orEmpty()
+            if (!rawJson.startsWith("{") && !rawJson.startsWith("[")) continue
+            runCatching {
+                if (rawJson.startsWith("{")) collectFromJsonNode(JSONObject(rawJson))
+                else collectFromJsonNode(org.json.JSONArray(rawJson))
+            }
+        }
+
+        // 2) Fallback regex scan for raw pinimg MP4 / HLS / originals inside inline scripts
+        if (videoCandidates.isEmpty()) {
+            Regex("""https?://v\d*\.pinimg\.com/videos/[^"'\s\\<>]+?\.(?:mp4|m3u8)[^"'\s\\<>]*""", RegexOption.IGNORE_CASE)
+                .findAll(html)
+                .forEach { m ->
+                    val raw = m.value.replace("\\u002F", "/")
+                    val isMp4 = raw.substringBefore('?').endsWith(".mp4", ignoreCase = true)
+                    videoCandidates.add(Triple(raw, if (raw.contains("720p", true)) 720 else 480, isMp4))
+                }
+        }
+        if (imageCandidates.isEmpty()) {
+            Regex("""https?://i\.pinimg\.com/(?:originals|736x)/[^"'\s\\<>]+\.(?:jpg|jpeg|png|webp|gif)""", RegexOption.IGNORE_CASE)
+                .findAll(html)
+                .take(8)
+                .forEach { m ->
+                    imageCandidates.add(m.value.replace("\\u002F", "/"))
+                }
+        }
+
+        // 3) OpenGraph fallback
+        val ogVideo = extractMetaContent(html, "og:video:secure_url")
+            ?: extractMetaContent(html, "og:video")
+            ?: extractMetaContent(html, "og:video:url")
+        if (!ogVideo.isNullOrBlank() && ogVideo.startsWith("http")) {
+            val clean = ogVideo.replace("&amp;", "&")
+            val isMp4 = clean.substringBefore('?').endsWith(".mp4", ignoreCase = true)
+            videoCandidates.add(Triple(clean, 720, isMp4))
+        }
+        val ogTitle = extractMetaContent(html, "og:title") ?: extractMetaContent(html, "twitter:title")
+        if (bestTitle.isBlank() && !ogTitle.isNullOrBlank()) {
+            bestTitle = ogTitle.replace(Regex("\\s+"), " ").trim().take(90)
+        }
+        val ogImage = extractMetaContent(html, "og:image:secure_url")
+            ?: extractMetaContent(html, "og:image")
+            ?: extractMetaContent(html, "twitter:image")
+        if (!ogImage.isNullOrBlank() && ogImage.startsWith("http") && !ogImage.contains("pinterest_logo", true)) {
+            val cleanImg = ogImage.replace("&amp;", "&")
+            if (thumbUrl.isBlank()) thumbUrl = cleanImg
+            if (imageCandidates.isEmpty()) imageCandidates.add(cleanImg)
+        }
+
+        val chosenVideo = videoCandidates.sortedWith(
+            compareByDescending<Triple<String, Int, Boolean>> { it.third } // prefer MP4 over HLS
+                .thenByDescending { it.second }
+        ).firstOrNull()
+
+        if (chosenVideo == null && imageCandidates.isEmpty()) return null
+        val fallbackTitle = bestTitle.ifBlank {
+            if (pinId.isNotBlank()) "Pinterest Pin $pinId" else "Pinterest Pin"
+        }
+        return PinterestExtractedPin(
+            pinId = pinId.ifBlank { "pin" },
+            title = fallbackTitle,
+            author = bestAuthor.ifBlank { "Pinterest" },
+            videoUrl = chosenVideo?.first,
+            isHls = chosenVideo != null && !chosenVideo.third && chosenVideo.first.contains(".m3u8", ignoreCase = true),
+            thumbnailUrl = thumbUrl.ifBlank { imageCandidates.firstOrNull().orEmpty() },
+            imageUrls = imageCandidates.toList()
+        )
+    }
+}
+
+class PinterestResolver : LinkResolver {
+    override val name: String = "Pinterest"
+
+    override fun canHandle(url: String): Boolean = PinterestParser.isPinterestHost(url)
+
+    override suspend fun resolve(url: String, ctx: ResolverContext): InspectOutcome? {
+        if (PinterestParser.isDirectPinimgMedia(url)) {
+            val direct = DirectDownloader.probeUrlOptional(
+                ctx = ctx.appContext,
+                url = url,
+                referer = "https://www.pinterest.com/",
+                skipCookies = true,
+                fastTimeout = true
+            )
+            if (direct != null && !direct.mimeType.contains("html", ignoreCase = true)) {
+                ctx.trace("Pinterest direct pinimg media")
+                return InspectOutcome.DirectFile(direct.copy(platform = "Pinterest"))
+            }
+        }
+
+        val fetched = fetchPinterestPage(url, ctx)
+        val finalUrl = fetched?.first ?: url
+        var parsed = fetched?.second?.let { PinterestParser.parsePinterestHtml(it, finalUrl) }
+
+        if (parsed == null) {
+            val pinId = PinterestParser.extractPinId(finalUrl)
+            if (!pinId.isNullOrBlank()) {
+                val resourceUrl = "https://www.pinterest.com/resource/PinResource/get/" +
+                    "?source_url=%2Fpin%2F$pinId%2F" +
+                    "&data=%7B%22options%22%3A%7B%22id%22%3A%22$pinId%22%2C%22field_set_key%22%3A%22detailed%22%7D%7D"
+                val (_, apiJson) = SiteResolverRegistry.fetchText(resourceUrl, ctx, "application/json")
+                    ?: (resourceUrl to "")
+                if (apiJson.isNotBlank()) {
+                    parsed = PinterestParser.parsePinterestHtml("<script type=\"application/json\">$apiJson</script>", finalUrl)
+                }
+            }
+        }
+
+        val pin = parsed ?: return null
+        val safeTitle = VeloUrlSecurity.sanitizeFileName(pin.title).ifBlank { "pinterest_${pin.pinId}" }
+
+        if (!pin.videoUrl.isNullOrBlank()) {
+            if (!pin.isHls) {
+                val probed = DirectDownloader.probeUrlOptional(
+                    ctx = ctx.appContext,
+                    url = pin.videoUrl,
+                    referer = "https://www.pinterest.com/",
+                    skipCookies = true,
+                    fastTimeout = true
+                )
+                if (probed != null && !probed.mimeType.contains("html", ignoreCase = true)) {
+                    val ext = probed.fileName.substringAfterLast('.', "mp4").ifBlank { "mp4" }
+                    ctx.trace("Pinterest video MP4 resolved")
+                    return InspectOutcome.DirectFile(
+                        probed.copy(
+                            fileName = "$safeTitle.$ext",
+                            platform = "Pinterest",
+                            refererUrl = "https://www.pinterest.com/"
+                        )
+                    )
+                }
+            }
+            ctx.trace("Pinterest video stream resolved")
+            return InspectOutcome.YtDlpMedia(
+                MediaInfo(
+                    url = finalUrl,
+                    title = pin.title,
+                    uploader = pin.author,
+                    platform = "Pinterest",
+                    thumbnailUrl = pin.thumbnailUrl,
+                    durationSec = 0,
+                    qualities = listOf(QualityOption(720), QualityOption(480)),
+                    audioBytes = 0L,
+                    subtitles = emptyList(),
+                    isPlaylist = false,
+                    playlistEntries = emptyList(),
+                    bestClient = null,
+                    bestUsedCookies = false,
+                    directMediaUrl = pin.videoUrl,
+                    mediaId = pin.pinId
+                )
+            )
+        }
+
+        if (pin.imageUrls.size == 1) {
+            val imgUrl = pin.imageUrls.first()
+            val probed = DirectDownloader.probeUrlOptional(
+                ctx = ctx.appContext,
+                url = imgUrl,
+                referer = finalUrl,
+                skipCookies = true,
+                fastTimeout = true
+            )
+            val ext = (probed?.fileName ?: imgUrl).substringBefore('?').substringAfterLast('.', "jpg")
+                .ifBlank { "jpg" }
+            ctx.trace("Pinterest image pin resolved")
+            return InspectOutcome.DirectFile(
+                DirectFileInfo(
+                    url = imgUrl,
+                    finalUrl = probed?.finalUrl ?: imgUrl,
+                    fileName = "$safeTitle.$ext",
+                    mimeType = probed?.mimeType ?: "image/jpeg",
+                    contentLength = probed?.contentLength ?: 0L,
+                    supportsRange = probed?.supportsRange ?: true,
+                    etag = probed?.etag.orEmpty(),
+                    lastModified = probed?.lastModified.orEmpty(),
+                    platform = "Pinterest",
+                    refererUrl = finalUrl
+                )
+            )
+        }
+
+        if (pin.imageUrls.size > 1) {
+            val items = pin.imageUrls.mapIndexed { idx, imgUrl ->
+                val ext = imgUrl.substringBefore('?').substringAfterLast('.', "jpg").ifBlank { "jpg" }
+                ScrapedMediaItem(
+                    url = imgUrl,
+                    fileName = "${safeTitle}_${idx + 1}.$ext",
+                    mimeType = "image/$ext",
+                    sizeBytes = 0L,
+                    isImage = true,
+                    isVideoOrAudio = false,
+                    isSmallIcon = false,
+                    previewUrl = imgUrl,
+                    refererUrl = finalUrl
+                )
+            }
+            ctx.trace("Pinterest multi-image pin (${items.size})")
+            return InspectOutcome.PageMedia(
+                ScrapedPageResult(pageUrl = finalUrl, pageTitle = pin.title, platform = "Pinterest", items = items)
+            )
+        }
+
+        return null
+    }
+
+    private fun fetchPinterestPage(rawUrl: String, ctx: ResolverContext): Pair<String, String>? {
+        return SiteResolverRegistry.fetchText(
+            url = rawUrl,
+            ctx = ctx,
+            accept = "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
+        )
+    }
 }

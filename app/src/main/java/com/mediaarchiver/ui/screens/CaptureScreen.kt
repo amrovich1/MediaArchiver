@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -78,6 +79,7 @@ fun CaptureScreen(
     onShowMessage: (String, Boolean) -> Unit,
     onNavigateToAccounts: () -> Unit = {},
     onOpenBrowser: (String) -> Unit = {},
+    onOpenGlobalSearch: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val clipboard = LocalClipboardManager.current
@@ -103,6 +105,7 @@ fun CaptureScreen(
                         effect.key == "shared" -> localizedContext.getString(R.string.status_shared_received)
                         effect.key == "queued_one" -> localizedContext.getString(R.string.status_added_to_queue)
                         effect.key == "subscribed" -> localizedContext.getString(R.string.sub_added_toast)
+                        effect.key == "batch_all_duplicates" -> localizedContext.getString(R.string.capture_batch_all_duplicates)
                         effect.key.startsWith("queued_batch:") -> {
                             val c = effect.key.substringAfter(":").toIntOrNull() ?: 0
                             localizedContext.getString(R.string.status_playlist_queued, c)
@@ -147,15 +150,45 @@ fun CaptureScreen(
                     activeCount = activeCount,
                     modifier = Modifier.fillMaxWidth(),
                     trailingContent = {
-                        VeloChip(
-                            label = "AR / EN",
-                            selected = false,
-                            onClick = onToggleLanguageQuick,
-                            numeric = true,
-                            modifier = Modifier.testTag("quick_lang_toggle")
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            IconButton(
+                                onClick = onOpenGlobalSearch,
+                                modifier = Modifier.testTag("global_search_button")
+                            ) {
+                                Icon(
+                                    imageVector = VeloIcons.Search,
+                                    contentDescription = str(R.string.global_search_title),
+                                    tint = colors.textPrimary
+                                )
+                            }
+                            VeloChip(
+                                label = "AR / EN",
+                                selected = false,
+                                onClick = onToggleLanguageQuick,
+                                numeric = true,
+                                modifier = Modifier.testTag("quick_lang_toggle")
+                            )
+                        }
                     }
                 )
+
+                val isArabicUi = localizedContext.resources.configuration.locales[0]?.language == "ar"
+                if (state.urlInput.isBlank() && state.inspect is InspectUi.Idle) {
+                    HomeStatsSummaryStrip(
+                        activeCount = state.homeStatsActive,
+                        libraryCount = state.homeStatsLibraryCount,
+                        totalBytes = state.homeStatsTotalBytes
+                    )
+                    ProfileQuickSelectorRow(
+                        profiles = state.presetProfiles,
+                        selectedProfileId = state.selectedProfileId,
+                        isArabic = isArabicUi,
+                        onSelect = viewModel::selectPresetProfile
+                    )
+                }
 
                 AnimatedVisibility(visible = state.clipboardCandidate != null) {
                     state.clipboardCandidate?.let { candidate ->
@@ -282,6 +315,13 @@ fun CaptureScreen(
                     }
                 }
 
+                if (state.batchUrls.size > 1) {
+                    BatchLinksBanner(
+                        count = state.batchUrls.size,
+                        onQueueAll = { viewModel.enqueueBatchLinks(prioritize = false) }
+                    )
+                }
+
                 // Inspection State Area
                 when (val inspect = state.inspect) {
                     is InspectUi.Idle -> {
@@ -296,7 +336,7 @@ fun CaptureScreen(
                     }
 
                     is InspectUi.Loading -> {
-                        CaptureSkeletonCard()
+                        CaptureSkeletonCard(earlyMeta = state.earlyMeta)
                     }
 
                     is InspectUi.Failed -> {
@@ -446,6 +486,16 @@ fun CaptureScreen(
                             )
                         }
                     }
+                }
+
+                if (state.inspect is InspectUi.Ready ||
+                    state.inspect is InspectUi.DirectReady ||
+                    state.inspect is InspectUi.PageMediaReady
+                ) {
+                    InlineFilenameTemplateStrip(
+                        templateValue = state.taskFilenameTemplate,
+                        onTemplateChange = viewModel::onTaskFilenameTemplateChange
+                    )
                 }
 
                 // Smart Quality Recommendation Banner
@@ -688,6 +738,15 @@ fun CaptureScreen(
                             fillWidth = true,
                             onClick = { viewModel.submitDownload(prioritize = false) },
                             modifier = Modifier.testTag("queue_playlist_button")
+                        )
+                    } else if (state.batchUrls.size > 1) {
+                        VeloButton(
+                            text = str(R.string.capture_queue_all_btn, state.batchUrls.size),
+                            leadingIcon = VeloIcons.Playlist,
+                            variant = VeloButtonVariant.Primary,
+                            fillWidth = true,
+                            onClick = { viewModel.enqueueBatchLinks(prioritize = true) },
+                            modifier = Modifier.testTag("download_batch_button")
                         )
                     } else {
                         VeloButton(

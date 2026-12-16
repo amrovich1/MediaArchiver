@@ -1,10 +1,18 @@
 package com.mediaarchiver
 
+import com.mediaarchiver.data.db.DownloadTaskEntity
 import com.mediaarchiver.data.db.EngineKind
 import com.mediaarchiver.data.db.MediaType
 import com.mediaarchiver.data.prefs.DownloadFileCategory
+import com.mediaarchiver.domain.BulkRenameRule
+import com.mediaarchiver.domain.ErrorCode
+import com.mediaarchiver.domain.ErrorDiagnostics
+import com.mediaarchiver.domain.FilenameTemplateFormatter
+import com.mediaarchiver.domain.RecoveryAction
+import com.mediaarchiver.domain.SmartRenameEngine
 import com.mediaarchiver.engine.LinkCategory
 import com.mediaarchiver.engine.LinkRouter
+import com.mediaarchiver.engine.PinterestParser
 import com.mediaarchiver.engine.SniffedMediaItem
 import com.mediaarchiver.engine.TwitterResolver
 import com.mediaarchiver.security.VeloSecurePrefs
@@ -291,5 +299,75 @@ class VeloUnitTests {
         assertTrue(VeloSecurePrefs.hasRequiredSessionCookie("facebook.com", setOf("c_user", "xs")))
         assertFalse(VeloSecurePrefs.hasRequiredSessionCookie("facebook.com", setOf("c_user")))
         assertTrue(VeloSecurePrefs.hasRequiredSessionCookie("tiktok.com", setOf("sid_tt")))
+    }
+
+    @Test
+    fun `pinterest parser extracts pin id, mp4 video, and image fallback from html`() {
+        assertEquals("987654321", PinterestParser.extractPinId("https://www.pinterest.com/pin/987654321/"))
+        val html = """
+            <html><head>
+            <meta property="og:title" content="Neon Tokyo Wallpaper" />
+            <script id="__PWS_DATA__" type="application/json">
+              {"props":{"initialReduxState":{"pins":{"987654321":{"title":"Neon Tokyo Pin","videos":{"video_list":{"V_720P":{"url":"https://v1.pinimg.com/videos/mc/720p/aa/bb/cc.mp4","height":720},"V_HLSV4":{"url":"https://v1.pinimg.com/videos/mc/hls/aa/bb/cc.m3u8"}}},"images":{"orig":{"url":"https://i.pinimg.com/originals/11/22/33.jpg"}}}}}}}
+            </script>
+            </head><body></body></html>
+        """.trimIndent()
+        val parsed = PinterestParser.parsePinterestHtml(html, "https://www.pinterest.com/pin/987654321/")
+        assertNotNull(parsed)
+        assertEquals("987654321", parsed!!.pinId)
+        assertEquals("https://v1.pinimg.com/videos/mc/720p/aa/bb/cc.mp4", parsed.videoUrl)
+        assertFalse(parsed.isHls)
+        assertTrue(parsed.imageUrls.contains("https://i.pinimg.com/originals/11/22/33.jpg"))
+    }
+
+    @Test
+    fun `filename template formatter expands seq zero-padded and preserves arabic characters`() {
+        val formatted = FilenameTemplateFormatter.formatFilename(
+            template = "{seq} - {title} ({quality})",
+            title = "مراجعة هاتف سامسونج",
+            platform = "YouTube",
+            channel = "قناة التقنية",
+            quality = "1080p",
+            id = "abc123",
+            seq = 3
+        )
+        assertTrue(formatted.startsWith("03 - "))
+        assertTrue(formatted.contains("مراجعة هاتف سامسونج"))
+        assertTrue(formatted.contains("1080p"))
+    }
+
+    @Test
+    fun `error diagnostics maps errors to accurate recovery actions`() {
+        val authDiag = ErrorDiagnostics.diagnoseDetailed("HTTP Error 401: login required to confirm you are not a bot")
+        assertEquals(ErrorCode.AUTH_REQUIRED, authDiag.errorCode)
+        assertEquals(RecoveryAction.RELOGIN_BROWSER, authDiag.recoveryAction)
+
+        val storageDiag = ErrorDiagnostics.diagnoseDetailed("java.io.IOException: write failed: ENOSPC (No space left on device)")
+        assertEquals(ErrorCode.STORAGE_FULL, storageDiag.errorCode)
+        assertEquals(RecoveryAction.FREE_STORAGE, storageDiag.recoveryAction)
+
+        val formatDiag = ErrorDiagnostics.diagnoseDetailed("Requested format is not available")
+        assertEquals(ErrorCode.FORMAT_UNAVAILABLE, formatDiag.errorCode)
+        assertEquals(RecoveryAction.RETRY_LOWER_QUALITY, formatDiag.recoveryAction)
+    }
+
+    @Test
+    fun `smart rename engine generates clean sequential and prefix previews`() {
+        val sample = listOf(
+            DownloadTaskEntity(id = 1L, url = "https://example.com/1", title = "clip_one"),
+            DownloadTaskEntity(id = 2L, url = "https://example.com/2", title = "clip_two")
+        )
+        val seqPreview = SmartRenameEngine.previewBulkRename(
+            sample,
+            BulkRenameRule.Sequential(baseTitle = "Episode", startAt = 5)
+        )
+        assertEquals("Episode 05", seqPreview[0].newBaseName)
+        assertEquals("Episode 06", seqPreview[1].newBaseName)
+
+        val prefixPreview = SmartRenameEngine.previewBulkRename(
+            sample,
+            BulkRenameRule.AddPrefix("[Velo] ")
+        )
+        assertEquals("[Velo] clip_one", prefixPreview[0].newBaseName)
     }
 }

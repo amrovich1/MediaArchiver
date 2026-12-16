@@ -123,7 +123,12 @@ data class DownloadTaskEntity(
     val torrentSelectedIndices: String = "",
     val torrentSequential: Boolean = false,
     val httpInsecureWarned: Boolean = false,
-    val apkWarned: Boolean = false
+    val apkWarned: Boolean = false,
+    // v8 Overhaul (30-day Trash, Duplicate SHA-256, Fast --load-info-json, Granular ErrorCode)
+    val deletedAtMs: Long = 0L,
+    val fileHashSha256: String = "",
+    val infoJsonPath: String = "",
+    val errorCode: String = ""
 ) {
     val hasClip: Boolean
         get() = (clipStartSec >= 0 && clipEndSec > clipStartSec) || extraClipsSpec.isNotBlank()
@@ -136,4 +141,7 @@ data class DownloadTaskEntity(
 
     val isScheduledFuture: Boolean
         get() = scheduledAtMs > System.currentTimeMillis()
+
+    val isInTrash: Boolean
+        get() = deletedAtMs > 0L
 }

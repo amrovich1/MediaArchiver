@@ -219,9 +219,17 @@ internal fun AccountsSettingsSubPage(
     accounts.forEach { item ->
         val (statusText, statusColor) = when (item.status) {
             AccountStatus.SIGNED_IN -> str(R.string.account_status_signed_in) to colors.success
+            AccountStatus.UNVERIFIED -> str(R.string.account_status_unverified) to colors.accent
             AccountStatus.EXPIRED -> str(R.string.account_status_expired) to colors.warning
             AccountStatus.SIGNED_OUT -> str(R.string.account_status_signed_out) to colors.textMuted
         }
+        val verifiedSuffix = if (item.lastVerifiedAtMs > 0L) {
+            " • " + android.text.format.DateUtils.getRelativeTimeSpanString(
+                item.lastVerifiedAtMs,
+                System.currentTimeMillis(),
+                android.text.format.DateUtils.MINUTE_IN_MILLIS
+            )
+        } else ""
 
         SettingsItemCard {
             Row(
@@ -236,7 +244,7 @@ internal fun AccountsSettingsSubPage(
                         color = colors.textPrimary
                     )
                     Text(
-                        text = if (item.cookieCount > 0) "${item.domain} • ${item.cookieCount} cookies" else item.domain,
+                        text = if (item.cookieCount > 0) "${item.domain} • ${item.cookieCount} cookies$verifiedSuffix" else item.domain,
                         style = VeloDS.type.caption,
                         color = colors.textSecondary
                     )
@@ -312,13 +320,13 @@ internal fun AccountsSettingsSubPage(
                                 }
                                 verifyingDomain = null
                                 refreshTick++
-                                onShowMessage(
-                                    when (st) {
-                                        AccountStatus.SIGNED_IN -> "${item.displayName}: الجلسة صالحة"
-                                        AccountStatus.EXPIRED -> "${item.displayName}: الجلسة منتهية"
-                                        AccountStatus.SIGNED_OUT -> "${item.displayName}: غير مسجّل"
-                                    }
-                                )
+                                val statusMsg = when (st) {
+                                    AccountStatus.SIGNED_IN -> context.getString(R.string.account_status_signed_in)
+                                    AccountStatus.UNVERIFIED -> context.getString(R.string.account_status_unverified)
+                                    AccountStatus.EXPIRED -> context.getString(R.string.account_status_expired)
+                                    AccountStatus.SIGNED_OUT -> context.getString(R.string.account_status_signed_out)
+                                }
+                                onShowMessage("${item.displayName}: $statusMsg")
                             }
                         },
                         modifier = Modifier.weight(1f)

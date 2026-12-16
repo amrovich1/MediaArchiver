@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.mediaarchiver.data.db.AudioFormat
@@ -14,9 +15,14 @@ import com.mediaarchiver.data.db.VideoContainer
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import java.util.Calendar
+import java.util.Locale
 
 private val Context.veloDataStore: DataStore<Preferences> by preferencesDataStore(name = "velo_settings")
 
@@ -53,7 +59,7 @@ data class RecentCaptureLink(
 
 @Serializable
 data class PreferencesBackupSnapshot(
-    val language: String = AppLanguage.ARABIC.name,
+    val language: String = AppLanguage.SYSTEM.name,
     val themeMode: String = ThemeMode.SOFT_DARK.name,
     val reduceMotion: Boolean = false,
     val maxConcurrentDownloads: Int = 3,
@@ -85,11 +91,18 @@ data class PreferencesBackupSnapshot(
     val customUserAgent: String = "",
     val torrentWifiOnly: Boolean = true,
     val torrentMaxActive: Int = 3,
-    val torrentSeedAfterFinish: Boolean = false
+    val torrentSeedAfterFinish: Boolean = false,
+    val performanceMode: Boolean = false,
+    val selectedProfileId: String = "fast",
+    val downloadPresetProfilesJson: String = "",
+    val mobileDataQuotaMb: Long = 0L,
+    val trashRetentionDays: Int = 30,
+    val privateVaultBiometricLock: Boolean = true,
+    val incognitoModeDefault: Boolean = false
 )
 
 data class UserPreferences(
-    val language: AppLanguage = AppLanguage.ARABIC,
+    val language: AppLanguage = defaultDeviceAppLanguage(),
     val themeMode: ThemeMode = ThemeMode.SOFT_DARK,
     val reduceMotion: Boolean = false,
     val hasCompletedOnboarding: Boolean = false,
@@ -126,10 +139,34 @@ data class UserPreferences(
     val customUserAgent: String = "",
     val torrentWifiOnly: Boolean = true,
     val torrentMaxActive: Int = 3,
-    val torrentSeedAfterFinish: Boolean = false
+    val torrentSeedAfterFinish: Boolean = false,
+    // New overhaul preferences
+    val performanceMode: Boolean = false,
+    val selectedProfileId: String = "fast",
+    val downloadPresetProfiles: List<DownloadPresetProfile> = defaultDownloadPresetProfiles(),
+    val mobileDataQuotaMb: Long = 0L,
+    val mobileDataUsedBytes: Long = 0L,
+    val mobileDataResetMonth: Int = 0,
+    val trashRetentionDays: Int = 30,
+    val privateVaultBiometricLock: Boolean = true,
+    val incognitoModeDefault: Boolean = false,
+    val driveAccountEmail: String = "",
+    val driveAccountName: String = "",
+    val driveAccountAvatarUrl: String = "",
+    val driveAutoBackupEnabled: Boolean = true,
+    val driveBackupSchedule: GoogleDriveBackupSchedule = GoogleDriveBackupSchedule.DAILY,
+    val driveWifiOnly: Boolean = true,
+    val driveRestoreMode: GoogleDriveRestoreMode = GoogleDriveRestoreMode.MERGE,
+    val driveIncludeEncryptedCookies: Boolean = false,
+    val driveLastBackupMs: Long = 0L,
+    val driveLastBackupBytes: Long = 0L
 ) {
     fun profileFor(category: DownloadFileCategory): FileTypeProfile =
         fileTypeProfiles[category] ?: FileTypeProfile(category = category)
+
+    fun presetProfile(id: String = selectedProfileId): DownloadPresetProfile =
+        downloadPresetProfiles.firstOrNull { it.id == id }
+            ?: downloadPresetProfiles.first()
 
     fun effectiveUserAgent(): String = when (userAgentPreset) {
         UserAgentPreset.DESKTOP -> "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
@@ -140,9 +177,20 @@ data class UserPreferences(
     }
 }
 
+fun defaultDeviceAppLanguage(): AppLanguage {
+    return if (Locale.getDefault().language.equals("ar", ignoreCase = true)) {
+        AppLanguage.ARABIC
+    } else {
+        AppLanguage.ENGLISH
+    }
+}
+
 class SettingsDataStore(private val context: Context) {
 
     private val json = Json { ignoreUnknownKeys = true }
+
+    @Volatile
+    private var cachedPreferences: UserPreferences? = null
 
     private object Keys {
         val LANGUAGE = stringPreferencesKey("app_language")
@@ -184,6 +232,26 @@ class SettingsDataStore(private val context: Context) {
         val TORRENT_WIFI_ONLY = booleanPreferencesKey("torrent_wifi_only")
         val TORRENT_MAX_ACTIVE = intPreferencesKey("torrent_max_active")
         val TORRENT_SEED_AFTER_FINISH = booleanPreferencesKey("torrent_seed_after_finish")
+        // Overhaul keys
+        val PERFORMANCE_MODE = booleanPreferencesKey("performance_mode")
+        val SELECTED_PROFILE_ID = stringPreferencesKey("selected_profile_id")
+        val DOWNLOAD_PRESET_PROFILES = stringPreferencesKey("download_preset_profiles_json")
+        val MOBILE_DATA_QUOTA_MB = longPreferencesKey("mobile_data_quota_mb")
+        val MOBILE_DATA_USED_BYTES = longPreferencesKey("mobile_data_used_bytes")
+        val MOBILE_DATA_RESET_MONTH = intPreferencesKey("mobile_data_reset_month")
+        val TRASH_RETENTION_DAYS = intPreferencesKey("trash_retention_days")
+        val PRIVATE_VAULT_BIOMETRIC = booleanPreferencesKey("private_vault_biometric_lock")
+        val INCOGNITO_DEFAULT = booleanPreferencesKey("incognito_mode_default")
+        val DRIVE_EMAIL = stringPreferencesKey("drive_account_email")
+        val DRIVE_NAME = stringPreferencesKey("drive_account_name")
+        val DRIVE_AVATAR = stringPreferencesKey("drive_account_avatar")
+        val DRIVE_AUTO_BACKUP = booleanPreferencesKey("drive_auto_backup_enabled")
+        val DRIVE_SCHEDULE = stringPreferencesKey("drive_backup_schedule")
+        val DRIVE_WIFI_ONLY = booleanPreferencesKey("drive_wifi_only")
+        val DRIVE_RESTORE_MODE = stringPreferencesKey("drive_restore_mode")
+        val DRIVE_INCLUDE_COOKIES = booleanPreferencesKey("drive_include_encrypted_cookies")
+        val DRIVE_LAST_BACKUP_MS = longPreferencesKey("drive_last_backup_ms")
+        val DRIVE_LAST_BACKUP_BYTES = longPreferencesKey("drive_last_backup_bytes")
     }
 
     private fun decodeProfiles(raw: String?): Map<DownloadFileCategory, FileTypeProfile> {
@@ -203,7 +271,24 @@ class SettingsDataStore(private val context: Context) {
         return defaults
     }
 
-    val preferences: Flow<UserPreferences> = context.veloDataStore.data.map { prefs ->
+    private fun decodePresetProfiles(raw: String?): List<DownloadPresetProfile> {
+        val defaults = defaultDownloadPresetProfiles()
+        if (raw.isNullOrBlank()) return defaults
+        val stored = runCatching {
+            json.decodeFromString<List<DownloadPresetProfile>>(raw)
+        }.getOrNull() ?: return defaults
+        val byId = defaults.associateBy { it.id }.toMutableMap()
+        stored.forEach { p ->
+            byId[p.id] = p.copy(
+                directSegments = p.directSegments.coerceIn(1, 16),
+                concurrentFragments = p.concurrentFragments.coerceIn(1, 8),
+                speedLimitKbps = p.speedLimitKbps.coerceAtLeast(0)
+            )
+        }
+        return defaults.map { byId[it.id] ?: it }
+    }
+
+    private fun mapPreferences(prefs: Preferences): UserPreferences {
         val recents = runCatching {
             val raw = prefs[Keys.RECENT_LINKS].orEmpty()
             if (raw.isBlank()) emptyList()
@@ -215,10 +300,13 @@ class SettingsDataStore(private val context: Context) {
             prefs[Keys.LAST_SUCCESS_CLIENT]?.takeIf { it.isNotBlank() }
         } else null
 
-        UserPreferences(
-            language = runCatching {
-                AppLanguage.valueOf(prefs[Keys.LANGUAGE] ?: AppLanguage.ARABIC.name)
-            }.getOrDefault(AppLanguage.ARABIC),
+        val deviceDefaultLang = defaultDeviceAppLanguage()
+        val language = prefs[Keys.LANGUAGE]?.let { stored ->
+            runCatching { AppLanguage.valueOf(stored) }.getOrNull()
+        } ?: deviceDefaultLang
+
+        return UserPreferences(
+            language = language,
             themeMode = ThemeMode.fromStored(prefs[Keys.THEME_MODE]),
             reduceMotion = prefs[Keys.REDUCE_MOTION] ?: false,
             hasCompletedOnboarding = prefs[Keys.ONBOARDING_COMPLETED] ?: false,
@@ -265,8 +353,53 @@ class SettingsDataStore(private val context: Context) {
             customUserAgent = prefs[Keys.CUSTOM_USER_AGENT].orEmpty(),
             torrentWifiOnly = prefs[Keys.TORRENT_WIFI_ONLY] ?: true,
             torrentMaxActive = (prefs[Keys.TORRENT_MAX_ACTIVE] ?: 3).coerceIn(1, 3),
-            torrentSeedAfterFinish = prefs[Keys.TORRENT_SEED_AFTER_FINISH] ?: false
+            torrentSeedAfterFinish = prefs[Keys.TORRENT_SEED_AFTER_FINISH] ?: false,
+            performanceMode = prefs[Keys.PERFORMANCE_MODE] ?: false,
+            selectedProfileId = prefs[Keys.SELECTED_PROFILE_ID]?.ifBlank { "fast" } ?: "fast",
+            downloadPresetProfiles = decodePresetProfiles(prefs[Keys.DOWNLOAD_PRESET_PROFILES]),
+            mobileDataQuotaMb = (prefs[Keys.MOBILE_DATA_QUOTA_MB] ?: 0L).coerceAtLeast(0L),
+            mobileDataUsedBytes = (prefs[Keys.MOBILE_DATA_USED_BYTES] ?: 0L).coerceAtLeast(0L),
+            mobileDataResetMonth = prefs[Keys.MOBILE_DATA_RESET_MONTH] ?: 0,
+            trashRetentionDays = (prefs[Keys.TRASH_RETENTION_DAYS] ?: 30).coerceIn(1, 90),
+            privateVaultBiometricLock = prefs[Keys.PRIVATE_VAULT_BIOMETRIC] ?: true,
+            incognitoModeDefault = prefs[Keys.INCOGNITO_DEFAULT] ?: false,
+            driveAccountEmail = prefs[Keys.DRIVE_EMAIL].orEmpty(),
+            driveAccountName = prefs[Keys.DRIVE_NAME].orEmpty(),
+            driveAccountAvatarUrl = prefs[Keys.DRIVE_AVATAR].orEmpty(),
+            driveAutoBackupEnabled = prefs[Keys.DRIVE_AUTO_BACKUP] ?: true,
+            driveBackupSchedule = runCatching {
+                GoogleDriveBackupSchedule.valueOf(prefs[Keys.DRIVE_SCHEDULE] ?: GoogleDriveBackupSchedule.DAILY.name)
+            }.getOrDefault(GoogleDriveBackupSchedule.DAILY),
+            driveWifiOnly = prefs[Keys.DRIVE_WIFI_ONLY] ?: true,
+            driveRestoreMode = runCatching {
+                GoogleDriveRestoreMode.valueOf(prefs[Keys.DRIVE_RESTORE_MODE] ?: GoogleDriveRestoreMode.MERGE.name)
+            }.getOrDefault(GoogleDriveRestoreMode.MERGE),
+            driveIncludeEncryptedCookies = prefs[Keys.DRIVE_INCLUDE_COOKIES] ?: false,
+            driveLastBackupMs = prefs[Keys.DRIVE_LAST_BACKUP_MS] ?: 0L,
+            driveLastBackupBytes = prefs[Keys.DRIVE_LAST_BACKUP_BYTES] ?: 0L
         )
+    }
+
+    val preferences: Flow<UserPreferences> = context.veloDataStore.data
+        .map { prefs -> mapPreferences(prefs) }
+        .onEach { cachedPreferences = it }
+
+    fun getCachedOrDefault(): UserPreferences = cachedPreferences ?: UserPreferences()
+
+    fun isPreloaded(): Boolean = cachedPreferences != null
+
+    suspend fun preload(): UserPreferences {
+        cachedPreferences?.let { return it }
+        return preferences.first().also { cachedPreferences = it }
+    }
+
+    fun preloadBlocking(timeoutMs: Long = 350L): UserPreferences {
+        cachedPreferences?.let { return it }
+        return runCatching {
+            runBlocking {
+                withTimeoutOrNull(timeoutMs) { preferences.first() }
+            }
+        }.getOrNull() ?: UserPreferences()
     }
 
     suspend fun setLanguage(language: AppLanguage) {
@@ -366,6 +499,123 @@ class SettingsDataStore(private val context: Context) {
         context.veloDataStore.edit { it[Keys.DIRECT_SEGMENTS] = count.coerceIn(1, 16) }
     }
 
+    suspend fun setPerformanceMode(enabled: Boolean) {
+        context.veloDataStore.edit {
+            it[Keys.PERFORMANCE_MODE] = enabled
+            if (enabled) {
+                it[Keys.REDUCE_MOTION] = true
+                val curMax = it[Keys.MAX_CONCURRENT] ?: 3
+                if (curMax > 2) it[Keys.MAX_CONCURRENT] = 2
+            }
+        }
+    }
+
+    suspend fun selectDownloadPresetProfile(profileId: String) {
+        context.veloDataStore.edit { prefs ->
+            val list = decodePresetProfiles(prefs[Keys.DOWNLOAD_PRESET_PROFILES])
+            val chosen = list.firstOrNull { it.id == profileId } ?: return@edit
+            prefs[Keys.SELECTED_PROFILE_ID] = chosen.id
+            prefs[Keys.DEFAULT_MEDIA_TYPE] = chosen.mediaType.name
+            prefs[Keys.DEFAULT_HEIGHT] = chosen.maxHeight
+            prefs[Keys.DEFAULT_VIDEO_CONTAINER] = chosen.videoContainer.name
+            prefs[Keys.DEFAULT_AUDIO] = chosen.audioFormat.name
+            prefs[Keys.DEFAULT_AUDIO_BITRATE] = chosen.audioBitrateKbps
+            prefs[Keys.DIRECT_SEGMENTS] = chosen.directSegments
+            prefs[Keys.CONCURRENT_FRAGMENTS] = chosen.concurrentFragments
+            prefs[Keys.GLOBAL_SPEED_LIMIT_KBPS] = chosen.speedLimitKbps
+        }
+    }
+
+    suspend fun updateDownloadPresetProfile(profile: DownloadPresetProfile) {
+        context.veloDataStore.edit { prefs ->
+            val current = decodePresetProfiles(prefs[Keys.DOWNLOAD_PRESET_PROFILES]).toMutableList()
+            val idx = current.indexOfFirst { it.id == profile.id }
+            val sanitized = profile.copy(
+                directSegments = profile.directSegments.coerceIn(1, 16),
+                concurrentFragments = profile.concurrentFragments.coerceIn(1, 8),
+                speedLimitKbps = profile.speedLimitKbps.coerceAtLeast(0)
+            )
+            if (idx >= 0) current[idx] = sanitized else current.add(sanitized)
+            prefs[Keys.DOWNLOAD_PRESET_PROFILES] = json.encodeToString(current)
+        }
+    }
+
+    suspend fun setMobileDataQuotaMb(quotaMb: Long) {
+        context.veloDataStore.edit {
+            it[Keys.MOBILE_DATA_QUOTA_MB] = quotaMb.coerceAtLeast(0L)
+        }
+    }
+
+    suspend fun addMobileDataUsage(bytes: Long) {
+        if (bytes <= 0L) return
+        val currentMonth = Calendar.getInstance().let { it.get(Calendar.YEAR) * 100 + it.get(Calendar.MONTH) }
+        context.veloDataStore.edit { prefs ->
+            val storedMonth = prefs[Keys.MOBILE_DATA_RESET_MONTH] ?: 0
+            val base = if (storedMonth == currentMonth) (prefs[Keys.MOBILE_DATA_USED_BYTES] ?: 0L) else 0L
+            prefs[Keys.MOBILE_DATA_RESET_MONTH] = currentMonth
+            prefs[Keys.MOBILE_DATA_USED_BYTES] = base + bytes
+        }
+    }
+
+    suspend fun resetMobileDataUsage() {
+        val currentMonth = Calendar.getInstance().let { it.get(Calendar.YEAR) * 100 + it.get(Calendar.MONTH) }
+        context.veloDataStore.edit {
+            it[Keys.MOBILE_DATA_RESET_MONTH] = currentMonth
+            it[Keys.MOBILE_DATA_USED_BYTES] = 0L
+        }
+    }
+
+    suspend fun setPrivateVaultBiometricLock(enabled: Boolean) {
+        context.veloDataStore.edit { it[Keys.PRIVATE_VAULT_BIOMETRIC] = enabled }
+    }
+
+    suspend fun setIncognitoModeDefault(enabled: Boolean) {
+        context.veloDataStore.edit { it[Keys.INCOGNITO_DEFAULT] = enabled }
+    }
+
+    suspend fun setTrashRetentionDays(days: Int) {
+        context.veloDataStore.edit { it[Keys.TRASH_RETENTION_DAYS] = days.coerceIn(7, 90) }
+    }
+
+    suspend fun setDriveAccount(email: String, displayName: String, avatarUrl: String) {
+        context.veloDataStore.edit {
+            it[Keys.DRIVE_EMAIL] = email.trim()
+            it[Keys.DRIVE_NAME] = displayName.trim()
+            it[Keys.DRIVE_AVATAR] = avatarUrl.trim()
+        }
+    }
+
+    suspend fun clearDriveAccount() {
+        context.veloDataStore.edit {
+            it.remove(Keys.DRIVE_EMAIL)
+            it.remove(Keys.DRIVE_NAME)
+            it.remove(Keys.DRIVE_AVATAR)
+        }
+    }
+
+    suspend fun setDriveBackupConfig(
+        autoEnabled: Boolean,
+        schedule: GoogleDriveBackupSchedule,
+        wifiOnly: Boolean,
+        restoreMode: GoogleDriveRestoreMode,
+        includeEncryptedCookies: Boolean
+    ) {
+        context.veloDataStore.edit {
+            it[Keys.DRIVE_AUTO_BACKUP] = autoEnabled
+            it[Keys.DRIVE_SCHEDULE] = schedule.name
+            it[Keys.DRIVE_WIFI_ONLY] = wifiOnly
+            it[Keys.DRIVE_RESTORE_MODE] = restoreMode.name
+            it[Keys.DRIVE_INCLUDE_COOKIES] = includeEncryptedCookies
+        }
+    }
+
+    suspend fun recordDriveBackupSuccess(timestampMs: Long, bytes: Long) {
+        context.veloDataStore.edit {
+            it[Keys.DRIVE_LAST_BACKUP_MS] = timestampMs
+            it[Keys.DRIVE_LAST_BACKUP_BYTES] = bytes.coerceAtLeast(0L)
+        }
+    }
+
     suspend fun setFileProfile(profile: FileTypeProfile) {
         context.veloDataStore.edit { prefs ->
             val current = decodeProfiles(prefs[Keys.FILE_TYPE_PROFILES]).toMutableMap()
@@ -445,9 +695,10 @@ class SettingsDataStore(private val context: Context) {
 
     suspend fun resetAppearanceDefaults() {
         context.veloDataStore.edit {
-            it[Keys.LANGUAGE] = AppLanguage.ARABIC.name
+            it[Keys.LANGUAGE] = defaultDeviceAppLanguage().name
             it[Keys.THEME_MODE] = ThemeMode.SOFT_DARK.name
             it[Keys.REDUCE_MOTION] = false
+            it[Keys.PERFORMANCE_MODE] = false
         }
     }
 
@@ -467,6 +718,8 @@ class SettingsDataStore(private val context: Context) {
             it[Keys.CONCURRENT_FRAGMENTS] = 4
             it[Keys.DIRECT_SEGMENTS] = 8
             it.remove(Keys.FILE_TYPE_PROFILES)
+            it.remove(Keys.DOWNLOAD_PRESET_PROFILES)
+            it[Keys.SELECTED_PROFILE_ID] = "fast"
         }
     }
 
@@ -486,6 +739,7 @@ class SettingsDataStore(private val context: Context) {
             it[Keys.TORRENT_WIFI_ONLY] = true
             it[Keys.TORRENT_MAX_ACTIVE] = 3
             it[Keys.TORRENT_SEED_AFTER_FINISH] = false
+            it[Keys.MOBILE_DATA_QUOTA_MB] = 0L
         }
     }
 
@@ -524,7 +778,14 @@ class SettingsDataStore(private val context: Context) {
             customUserAgent = current.customUserAgent,
             torrentWifiOnly = current.torrentWifiOnly,
             torrentMaxActive = current.torrentMaxActive,
-            torrentSeedAfterFinish = current.torrentSeedAfterFinish
+            torrentSeedAfterFinish = current.torrentSeedAfterFinish,
+            performanceMode = current.performanceMode,
+            selectedProfileId = current.selectedProfileId,
+            downloadPresetProfilesJson = json.encodeToString(current.downloadPresetProfiles),
+            mobileDataQuotaMb = current.mobileDataQuotaMb,
+            trashRetentionDays = current.trashRetentionDays,
+            privateVaultBiometricLock = current.privateVaultBiometricLock,
+            incognitoModeDefault = current.incognitoModeDefault
         )
     }
 
@@ -565,6 +826,15 @@ class SettingsDataStore(private val context: Context) {
             it[Keys.TORRENT_WIFI_ONLY] = snap.torrentWifiOnly
             it[Keys.TORRENT_MAX_ACTIVE] = snap.torrentMaxActive.coerceIn(1, 3)
             it[Keys.TORRENT_SEED_AFTER_FINISH] = snap.torrentSeedAfterFinish
+            it[Keys.PERFORMANCE_MODE] = snap.performanceMode
+            it[Keys.SELECTED_PROFILE_ID] = snap.selectedProfileId.ifBlank { "fast" }
+            if (snap.downloadPresetProfilesJson.isNotBlank()) {
+                it[Keys.DOWNLOAD_PRESET_PROFILES] = snap.downloadPresetProfilesJson
+            }
+            it[Keys.MOBILE_DATA_QUOTA_MB] = snap.mobileDataQuotaMb.coerceAtLeast(0L)
+            it[Keys.TRASH_RETENTION_DAYS] = snap.trashRetentionDays.coerceIn(1, 90)
+            it[Keys.PRIVATE_VAULT_BIOMETRIC] = snap.privateVaultBiometricLock
+            it[Keys.INCOGNITO_DEFAULT] = snap.incognitoModeDefault
             it[Keys.ONBOARDING_COMPLETED] = true
         }
     }

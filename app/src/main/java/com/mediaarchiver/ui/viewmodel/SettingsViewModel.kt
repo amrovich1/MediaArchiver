@@ -1,22 +1,37 @@
 package com.mediaarchiver.ui.viewmodel
 
+import android.app.Activity
 import android.app.Application
+import android.app.PendingIntent
+import android.content.Intent
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.mediaarchiver.DownloadService
+import com.mediaarchiver.R
 import com.mediaarchiver.data.db.AudioFormat
 import com.mediaarchiver.data.db.MediaType
+import com.mediaarchiver.data.db.SiteRuleEntity
 import com.mediaarchiver.data.db.VideoContainer
 import com.mediaarchiver.data.prefs.AppLanguage
-import com.mediaarchiver.data.prefs.SettingsDataStore
+import com.mediaarchiver.data.prefs.DownloadPresetProfile
+import com.mediaarchiver.data.prefs.FileTypeProfile
+import com.mediaarchiver.data.prefs.GoogleDriveBackupSchedule
+import com.mediaarchiver.data.prefs.GoogleDriveRestoreMode
 import com.mediaarchiver.data.prefs.ThemeMode
+import com.mediaarchiver.data.prefs.UserAgentPreset
 import com.mediaarchiver.data.prefs.UserPreferences
+import com.mediaarchiver.data.remote.DriveActionOutcome
+import com.mediaarchiver.data.remote.DriveBackupMetadata
+import com.mediaarchiver.data.remote.DriveErrorCode
 import com.mediaarchiver.di.VeloAppContainer
+import com.mediaarchiver.domain.DoctorReport
 import com.mediaarchiver.domain.VaultHealthReport
 import com.mediaarchiver.engine.AppUpdater
 import com.mediaarchiver.engine.Downloader
 import com.mediaarchiver.engine.UpdateCheckResult
 import com.mediaarchiver.engine.formatBytes
+import com.mediaarchiver.worker.GoogleDriveBackupWorker
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -39,6 +54,14 @@ enum class SettingsSection {
     ABOUT
 }
 
+enum class PendingDriveOperation {
+    NONE,
+    UPLOAD,
+    RESTORE,
+    DELETE,
+    FETCH_INFO
+}
+
 data class SettingsUiState(
     val searchQuery: String = "",
     val hasCookies: Boolean = false,
@@ -50,7 +73,21 @@ data class SettingsUiState(
     val appUpdateResult: UpdateCheckResult? = null,
     val isScanningHealth: Boolean = false,
     val isBackingUp: Boolean = false,
-    val diagnosticMessage: String? = null
+    val diagnosticMessage: String? = null,
+    // Google Drive state
+    val isDriveBusy: Boolean = false,
+    val driveConfigured: Boolean = false,
+    val drivePlayServicesOk: Boolean = true,
+    val remoteBackupMeta: DriveBackupMetadata? = null,
+    val pendingDriveConsent: PendingIntent? = null,
+    val pendingDriveOp: PendingDriveOperation = PendingDriveOperation.NONE,
+    val pendingDriveCookiePassphrase: String = "",
+    val pendingDriveIncludeCookies: Boolean = false,
+    val pendingDriveRestoreMode: GoogleDriveRestoreMode = GoogleDriveRestoreMode.MERGE,
+    // Doctor state
+    val isRunningDoctor: Boolean = false,
+    val doctorReport: DoctorReport? = null,
+    val diagnosticsReportText: String? = null
 )
 
 class SettingsViewModel(application: Application) : AndroidViewModel(application) {
@@ -59,6 +96,9 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     private val settingsStore = container.settingsStore
     private val maintenanceUseCase = container.vaultMaintenanceUseCase
     private val backupRestoreUseCase = container.backupRestoreUseCase
+    private val driveManager = container.googleDriveBackupManager
+    private val doctorUseCase = container.downloadDoctorUseCase
+    private val orgDao = container.database.archiveOrganizationDao()
 
     private val _vaultHealth = MutableStateFlow(VaultHealthReport())
     val vaultHealth: StateFlow<VaultHealthReport> = _vaultHealth.asStateFlow()
@@ -66,17 +106,22 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     private val _requestedSection = MutableStateFlow<SettingsSection?>(null)
     val requestedSection: StateFlow<SettingsSection?> = _requestedSection.asStateFlow()
 
+    val siteRules: StateFlow<List<SiteRuleEntity>> = orgDao.observeSiteRules()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     val preferences: StateFlow<UserPreferences> = settingsStore.preferences.stateIn(
         viewModelScope,
         SharingStarted.WhileSubscribed(5000),
-        UserPreferences()
+        settingsStore.getCachedOrDefault()
     )
 
     private val _uiState = MutableStateFlow(
         SettingsUiState(
             hasCookies = Downloader.hasCookies(application),
             poToken = Downloader.getPoToken(application),
-            visitorData = Downloader.getVisitorData(application)
+            visitorData = Downloader.getVisitorData(application),
+            driveConfigured = driveManager.isConfigured(),
+            drivePlayServicesOk = driveManager.isPlayServicesAvailable()
         )
     )
     val uiState: StateFlow<SettingsUiState> = _uiState.asStateFlow()
@@ -126,6 +171,42 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch { settingsStore.setReduceMotion(enabled) }
     }
 
+    fun setPerformanceMode(enabled: Boolean) {
+        viewModelScope.launch { settingsStore.setPerformanceMode(enabled) }
+    }
+
+    fun setHideInRecents(enabled: Boolean) {
+        viewModelScope.launch { settingsStore.setHideInRecents(enabled) }
+    }
+
+    fun setPrivateVaultBiometricLock(enabled: Boolean) {
+        viewModelScope.launch { settingsStore.setPrivateVaultBiometricLock(enabled) }
+    }
+
+    fun setIncognitoModeDefault(enabled: Boolean) {
+        viewModelScope.launch { settingsStore.setIncognitoModeDefault(enabled) }
+    }
+
+    fun setTrashRetentionDays(days: Int) {
+        viewModelScope.launch { settingsStore.setTrashRetentionDays(days) }
+    }
+
+    fun selectPresetProfile(profileId: String) {
+        viewModelScope.launch { settingsStore.selectDownloadPresetProfile(profileId) }
+    }
+
+    fun updatePresetProfile(profile: DownloadPresetProfile) {
+        viewModelScope.launch { settingsStore.updateDownloadPresetProfile(profile) }
+    }
+
+    fun upsertSiteRule(rule: SiteRuleEntity) {
+        viewModelScope.launch(Dispatchers.IO) { orgDao.upsertSiteRule(rule) }
+    }
+
+    fun deleteSiteRule(hostPattern: String) {
+        viewModelScope.launch(Dispatchers.IO) { orgDao.deleteSiteRule(hostPattern) }
+    }
+
     fun setMaxConcurrent(count: Int) {
         viewModelScope.launch { settingsStore.setMaxConcurrentDownloads(count) }
     }
@@ -156,6 +237,17 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
 
     fun setWifiOnly(enabled: Boolean) {
         viewModelScope.launch { settingsStore.setWifiOnly(enabled) }
+    }
+
+    fun setMobileDataQuotaMb(quotaMb: Long) {
+        viewModelScope.launch { settingsStore.setMobileDataQuotaMb(quotaMb) }
+    }
+
+    fun resetMobileDataUsage(doneMsg: String) {
+        viewModelScope.launch {
+            settingsStore.resetMobileDataUsage()
+            _uiState.update { it.copy(diagnosticMessage = doneMsg) }
+        }
     }
 
     fun setConfirmBeforeDownload(enabled: Boolean) {
@@ -194,7 +286,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch { settingsStore.setSmartQualityEnabled(enabled) }
     }
 
-    fun updateFileProfile(profile: com.mediaarchiver.data.prefs.FileTypeProfile) {
+    fun updateFileProfile(profile: FileTypeProfile) {
         viewModelScope.launch { settingsStore.setFileProfile(profile) }
     }
 
@@ -216,7 +308,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    fun setUserAgent(preset: com.mediaarchiver.data.prefs.UserAgentPreset, customUa: String) {
+    fun setUserAgent(preset: UserAgentPreset, customUa: String) {
         viewModelScope.launch { settingsStore.setUserAgent(preset, customUa) }
     }
 
@@ -267,6 +359,9 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                     Downloader.clearCookies(getApplication())
                     Downloader.setPoToken(getApplication(), "")
                     Downloader.setVisitorData(getApplication(), "")
+                    settingsStore.setHideInRecents(false)
+                    settingsStore.setPrivateVaultBiometricLock(true)
+                    settingsStore.setIncognitoModeDefault(false)
                     _uiState.update {
                         it.copy(hasCookies = false, poToken = "", visitorData = "")
                     }
@@ -283,6 +378,302 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
             _uiState.update { it.copy(diagnosticMessage = doneMessage) }
         }
     }
+
+    // ---------- Google Sign-In & Drive AppData Backup ----------
+
+    fun signInGoogle(activity: Activity) {
+        if (_uiState.value.isDriveBusy) return
+        _uiState.update { it.copy(isDriveBusy = true) }
+        viewModelScope.launch {
+            when (val res = driveManager.signInWithGoogle(activity)) {
+                is DriveActionOutcome.Success -> {
+                    GoogleDriveBackupWorker.syncScheduleFromPrefs(getApplication())
+                    _uiState.update {
+                        it.copy(
+                            isDriveBusy = false,
+                            diagnosticMessage = getApplication<Application>().getString(
+                                R.string.drive_signed_in_toast,
+                                res.data.email
+                            )
+                        )
+                    }
+                }
+                is DriveActionOutcome.Error -> {
+                    _uiState.update {
+                        it.copy(isDriveBusy = false, diagnosticMessage = mapDriveError(res.code, res.detail))
+                    }
+                }
+                is DriveActionOutcome.NeedsResolution -> {
+                    _uiState.update { it.copy(isDriveBusy = false, pendingDriveConsent = res.pendingIntent) }
+                }
+            }
+        }
+    }
+
+    fun signOutGoogle(activity: Activity) {
+        if (_uiState.value.isDriveBusy) return
+        _uiState.update { it.copy(isDriveBusy = true) }
+        viewModelScope.launch {
+            driveManager.signOut(activity)
+            GoogleDriveBackupWorker.schedule(
+                context = getApplication(),
+                enabled = false,
+                schedule = GoogleDriveBackupSchedule.DAILY,
+                wifiOnly = true
+            )
+            _uiState.update {
+                it.copy(
+                    isDriveBusy = false,
+                    remoteBackupMeta = null,
+                    diagnosticMessage = getApplication<Application>().getString(R.string.drive_signed_out_toast)
+                )
+            }
+        }
+    }
+
+    fun updateDriveConfig(
+        autoEnabled: Boolean,
+        schedule: GoogleDriveBackupSchedule,
+        wifiOnly: Boolean,
+        restoreMode: GoogleDriveRestoreMode,
+        includeEncryptedCookies: Boolean
+    ) {
+        viewModelScope.launch {
+            settingsStore.setDriveBackupConfig(
+                autoEnabled = autoEnabled,
+                schedule = schedule,
+                wifiOnly = wifiOnly,
+                restoreMode = restoreMode,
+                includeEncryptedCookies = includeEncryptedCookies
+            )
+            GoogleDriveBackupWorker.syncScheduleFromPrefs(getApplication())
+        }
+    }
+
+    fun startDriveOperation(
+        activity: Activity,
+        op: PendingDriveOperation,
+        includeCookies: Boolean = false,
+        cookiePassphrase: String = "",
+        restoreMode: GoogleDriveRestoreMode = preferences.value.driveRestoreMode
+    ) {
+        if (_uiState.value.isDriveBusy) return
+        if (op == PendingDriveOperation.UPLOAD && includeCookies && cookiePassphrase.length < 4) {
+            _uiState.update {
+                it.copy(diagnosticMessage = getApplication<Application>().getString(R.string.drive_passphrase_short))
+            }
+            return
+        }
+        _uiState.update {
+            it.copy(
+                isDriveBusy = true,
+                pendingDriveOp = op,
+                pendingDriveIncludeCookies = includeCookies,
+                pendingDriveCookiePassphrase = cookiePassphrase,
+                pendingDriveRestoreMode = restoreMode
+            )
+        }
+        viewModelScope.launch {
+            when (val authRes = driveManager.authorizeDriveScope(activity)) {
+                is DriveActionOutcome.Success -> executeAuthorizedDriveOp(authRes.data)
+                is DriveActionOutcome.NeedsResolution -> {
+                    _uiState.update { it.copy(pendingDriveConsent = authRes.pendingIntent) }
+                }
+                is DriveActionOutcome.Error -> {
+                    _uiState.update {
+                        it.copy(
+                            isDriveBusy = false,
+                            pendingDriveOp = PendingDriveOperation.NONE,
+                            diagnosticMessage = mapDriveError(authRes.code, authRes.detail)
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun onDriveConsentResult(activity: Activity, ok: Boolean, data: Intent?) {
+        _uiState.update { it.copy(pendingDriveConsent = null) }
+        if (!ok) {
+            _uiState.update {
+                it.copy(
+                    isDriveBusy = false,
+                    pendingDriveOp = PendingDriveOperation.NONE,
+                    diagnosticMessage = getApplication<Application>().getString(R.string.drive_err_cancelled)
+                )
+            }
+            return
+        }
+        val token = driveManager.extractTokenFromConsentResult(activity, data)
+        if (token.isNullOrBlank()) {
+            _uiState.update {
+                it.copy(
+                    isDriveBusy = false,
+                    pendingDriveOp = PendingDriveOperation.NONE,
+                    diagnosticMessage = getApplication<Application>().getString(R.string.drive_err_auth)
+                )
+            }
+            return
+        }
+        viewModelScope.launch { executeAuthorizedDriveOp(token) }
+    }
+
+    fun consumePendingConsentIntent() {
+        _uiState.update { it.copy(pendingDriveConsent = null) }
+    }
+
+    private suspend fun executeAuthorizedDriveOp(accessToken: String) {
+        val state = _uiState.value
+        val op = state.pendingDriveOp
+        val ctx = getApplication<Application>()
+        when (op) {
+            PendingDriveOperation.UPLOAD -> {
+                when (val res = driveManager.uploadBackupNow(
+                    accessToken = accessToken,
+                    includeCookies = state.pendingDriveIncludeCookies,
+                    cookiePassphrase = state.pendingDriveCookiePassphrase
+                )) {
+                    is DriveActionOutcome.Success -> _uiState.update {
+                        it.copy(
+                            isDriveBusy = false,
+                            pendingDriveOp = PendingDriveOperation.NONE,
+                            remoteBackupMeta = res.data,
+                            diagnosticMessage = ctx.getString(R.string.drive_upload_success, formatBytes(res.data.sizeBytes))
+                        )
+                    }
+                    is DriveActionOutcome.Error -> _uiState.update {
+                        it.copy(
+                            isDriveBusy = false,
+                            pendingDriveOp = PendingDriveOperation.NONE,
+                            diagnosticMessage = mapDriveError(res.code, res.detail)
+                        )
+                    }
+                    is DriveActionOutcome.NeedsResolution -> _uiState.update {
+                        it.copy(isDriveBusy = false, pendingDriveOp = PendingDriveOperation.NONE)
+                    }
+                }
+            }
+            PendingDriveOperation.RESTORE -> {
+                when (val res = driveManager.restoreBackupFromDrive(
+                    accessToken = accessToken,
+                    mode = state.pendingDriveRestoreMode,
+                    cookiePassphrase = state.pendingDriveCookiePassphrase
+                )) {
+                    is DriveActionOutcome.Success -> {
+                        val out = res.data
+                        _uiState.update {
+                            it.copy(
+                                isDriveBusy = false,
+                                pendingDriveOp = PendingDriveOperation.NONE,
+                                diagnosticMessage = ctx.getString(
+                                    R.string.drive_restore_success,
+                                    out.tasksCount,
+                                    out.collectionsCount,
+                                    out.cookiesRestored
+                                )
+                            )
+                        }
+                    }
+                    is DriveActionOutcome.Error -> _uiState.update {
+                        it.copy(
+                            isDriveBusy = false,
+                            pendingDriveOp = PendingDriveOperation.NONE,
+                            diagnosticMessage = mapDriveError(res.code, res.detail)
+                        )
+                    }
+                    is DriveActionOutcome.NeedsResolution -> _uiState.update {
+                        it.copy(isDriveBusy = false, pendingDriveOp = PendingDriveOperation.NONE)
+                    }
+                }
+            }
+            PendingDriveOperation.DELETE -> {
+                when (val res = driveManager.deleteBackupFromDrive(accessToken)) {
+                    is DriveActionOutcome.Success -> _uiState.update {
+                        it.copy(
+                            isDriveBusy = false,
+                            pendingDriveOp = PendingDriveOperation.NONE,
+                            remoteBackupMeta = null,
+                            diagnosticMessage = ctx.getString(R.string.drive_delete_success)
+                        )
+                    }
+                    is DriveActionOutcome.Error -> _uiState.update {
+                        it.copy(
+                            isDriveBusy = false,
+                            pendingDriveOp = PendingDriveOperation.NONE,
+                            diagnosticMessage = mapDriveError(res.code, res.detail)
+                        )
+                    }
+                    is DriveActionOutcome.NeedsResolution -> _uiState.update {
+                        it.copy(isDriveBusy = false, pendingDriveOp = PendingDriveOperation.NONE)
+                    }
+                }
+            }
+            PendingDriveOperation.FETCH_INFO -> {
+                when (val res = driveManager.fetchRemoteBackupInfo(accessToken)) {
+                    is DriveActionOutcome.Success -> _uiState.update {
+                        it.copy(
+                            isDriveBusy = false,
+                            pendingDriveOp = PendingDriveOperation.NONE,
+                            remoteBackupMeta = res.data
+                        )
+                    }
+                    is DriveActionOutcome.Error -> _uiState.update {
+                        it.copy(isDriveBusy = false, pendingDriveOp = PendingDriveOperation.NONE)
+                    }
+                    is DriveActionOutcome.NeedsResolution -> _uiState.update {
+                        it.copy(isDriveBusy = false, pendingDriveOp = PendingDriveOperation.NONE)
+                    }
+                }
+            }
+            PendingDriveOperation.NONE -> {
+                _uiState.update { it.copy(isDriveBusy = false) }
+            }
+        }
+    }
+
+    private fun mapDriveError(code: DriveErrorCode, detail: String): String {
+        val ctx = getApplication<Application>()
+        return when (code) {
+            DriveErrorCode.GMS_UNAVAILABLE -> ctx.getString(R.string.drive_err_gms)
+            DriveErrorCode.CLIENT_ID_MISSING -> ctx.getString(R.string.drive_err_client_id)
+            DriveErrorCode.CANCELLED -> ctx.getString(R.string.drive_err_cancelled)
+            DriveErrorCode.NO_CREDENTIAL -> ctx.getString(R.string.drive_err_no_cred)
+            DriveErrorCode.NOT_SIGNED_IN -> ctx.getString(R.string.drive_err_not_signed_in)
+            DriveErrorCode.NO_BACKUP_FOUND -> ctx.getString(R.string.drive_err_no_backup)
+            DriveErrorCode.AUTH_REQUIRED -> ctx.getString(R.string.drive_err_auth)
+            DriveErrorCode.NETWORK_OR_API -> ctx.getString(R.string.drive_err_network, detail.take(90))
+        }
+    }
+
+    // ---------- Download Doctor & Diagnostics ----------
+
+    fun runDownloadDoctor() {
+        if (_uiState.value.isRunningDoctor) return
+        _uiState.update { it.copy(isRunningDoctor = true) }
+        viewModelScope.launch {
+            val isAr = preferences.value.language == AppLanguage.ARABIC
+            val report = doctorUseCase.runDiagnosis(isAr)
+            _uiState.update { it.copy(isRunningDoctor = false, doctorReport = report) }
+        }
+    }
+
+    fun generateDiagnosticsReport() {
+        viewModelScope.launch {
+            val text = doctorUseCase.buildZeroSecretDiagnosticsReport()
+            _uiState.update { it.copy(diagnosticsReportText = text) }
+        }
+    }
+
+    fun consumeDiagnosticsReport() {
+        _uiState.update { it.copy(diagnosticsReportText = null) }
+    }
+
+    fun wakeStuckQueue(toastMsg: String) {
+        DownloadService.wakeQueue(getApplication())
+        _uiState.update { it.copy(diagnosticMessage = toastMsg) }
+    }
+
+    // ---------- Engine / Vault / Backup ----------
 
     fun updateEngine() {
         if (_uiState.value.isUpdatingEngine) return

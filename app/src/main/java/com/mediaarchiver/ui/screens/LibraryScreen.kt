@@ -2,9 +2,12 @@
 
 package com.mediaarchiver.ui.screens
 
+import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.fragment.app.FragmentActivity
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SharedTransitionLayout
@@ -61,11 +64,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mediaarchiver.R
 import com.mediaarchiver.data.db.DownloadTaskEntity
 import com.mediaarchiver.data.db.EngineKind
+import com.mediaarchiver.security.BiometricAuthHelper
 import com.mediaarchiver.ui.designsystem.VeloBentoCard
 import com.mediaarchiver.ui.designsystem.VeloButton
 import com.mediaarchiver.ui.designsystem.VeloButtonVariant
@@ -111,6 +116,12 @@ fun LibraryScreen(
     val vaultHealth by viewModel.vaultHealth.collectAsStateWithLifecycle()
     val isScanningHealth by viewModel.isScanningHealth.collectAsStateWithLifecycle()
     val subscriptions by viewModel.subscriptions.collectAsStateWithLifecycle()
+    val trashTasks by viewModel.trashTasks.collectAsStateWithLifecycle()
+    val trashRetentionDays by viewModel.trashRetentionDays.collectAsStateWithLifecycle()
+    val requireBiometricForVault by viewModel.requireBiometricForVault.collectAsStateWithLifecycle()
+    val privateVaultUnlocked by viewModel.privateVaultUnlocked.collectAsStateWithLifecycle()
+    val lastRenameOutcome by viewModel.lastRenameOutcome.collectAsStateWithLifecycle()
+    val duplicateGroups by viewModel.duplicateGroups.collectAsStateWithLifecycle()
 
     val colors = VeloDS.colors
     val reduceMotion = VeloDS.reduceMotion
@@ -120,7 +131,11 @@ fun LibraryScreen(
     val tagById = remember(tags) { tags.associateBy { it.id } }
 
     var deleteTarget by remember { mutableStateOf<DownloadTaskEntity?>(null) }
+    var renameTarget by remember { mutableStateOf<DownloadTaskEntity?>(null) }
     var showMultiDeleteSheet by remember { mutableStateOf(false) }
+    var showBulkRenameSheet by remember { mutableStateOf(false) }
+    var showTrashSheet by remember { mutableStateOf(false) }
+    var lastTrashedIds by remember { mutableStateOf<List<Long>>(emptyList()) }
     var showClearAllDialog by remember { mutableStateOf(false) }
     var showFiltersSheet by remember { mutableStateOf(false) }
     var showManageOrgSheet by remember { mutableStateOf(false) }
@@ -140,7 +155,39 @@ fun LibraryScreen(
     val subCheckingMsg = str(R.string.sub_checking_now)
     val linkRefreshedMsg = str(R.string.link_refreshed_toast)
     val linkRefreshFailedMsg = str(R.string.link_refresh_failed_toast)
+    val renamedToast = str(R.string.rename_success_toast)
+    val renameFailedToast = str(R.string.rename_failed_toast)
+    val bulkRenamedToastFmt = str(R.string.bulk_rename_done_fmt)
+    val trashMovedToast = str(R.string.trash_moved_toast)
+    val trashRestoredToast = str(R.string.trash_restored_toast)
+    val trashEmptiedFmt = str(R.string.trash_emptied_toast)
+    val addedToVaultMsg = str(R.string.private_vault_added_toast)
+    val removedFromVaultMsg = str(R.string.private_vault_removed_toast)
+    val biometricTitle = str(R.string.private_vault_unlock_title)
+    val biometricSubtitle = str(R.string.private_vault_unlock_subtitle)
+    val biometricCancel = str(R.string.action_cancel)
     val selectionMode = selectedIds.isNotEmpty()
+
+    fun selectStatusFilter(target: LibraryFilter) {
+        if (target == LibraryFilter.PRIVATE_VAULT && requireBiometricForVault && !privateVaultUnlocked) {
+            val activity = context.findLibraryFragmentActivity()
+            if (activity != null && BiometricAuthHelper.isAvailable(activity)) {
+                BiometricAuthHelper.authenticate(
+                    activity = activity,
+                    title = biometricTitle,
+                    subtitle = biometricSubtitle,
+                    negativeText = biometricCancel,
+                    onSuccess = {
+                        viewModel.setPrivateVaultUnlocked(true)
+                        viewModel.onFilterChange(LibraryFilter.PRIVATE_VAULT)
+                    },
+                    onError = { err -> onShowMessage(err) }
+                )
+                return
+            }
+        }
+        viewModel.onFilterChange(target)
+    }
 
     if (selectionMode && detailTask == null) {
         BackHandler { viewModel.clearSelection() }
@@ -242,6 +289,12 @@ fun LibraryScreen(
                             viewModel.closeDetail()
                             onOpenSettings()
                         },
+                        onRenameRequest = { renameTarget = currentDetail },
+                        onTogglePrivateVault = {
+                            viewModel.togglePrivateVault(currentDetail) { nowPrivate ->
+                                onShowMessage(if (nowPrivate) addedToVaultMsg else removedFromVaultMsg)
+                            }
+                        },
                         onDeleteRequest = { deleteTarget = currentDetail }
                     )
                 } else {
@@ -297,6 +350,16 @@ fun LibraryScreen(
                                                 imageVector = VeloIcons.SelectAll,
                                                 contentDescription = str(R.string.playlist_select_all),
                                                 tint = colors.textPrimary
+                                            )
+                                        }
+                                        IconButton(
+                                            onClick = { showBulkRenameSheet = true },
+                                            modifier = Modifier.testTag("library_selection_rename")
+                                        ) {
+                                            Icon(
+                                                imageVector = VeloIcons.Rename,
+                                                contentDescription = str(R.string.bulk_rename_title, selectedIds.size),
+                                                tint = colors.accent
                                             )
                                         }
                                         IconButton(
@@ -356,6 +419,34 @@ fun LibraryScreen(
                                     }
 
                                     Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Box {
+                                            IconButton(
+                                                onClick = { showTrashSheet = true },
+                                                modifier = Modifier.testTag("library_trash_button")
+                                            ) {
+                                                Icon(
+                                                    imageVector = VeloIcons.Restore,
+                                                    contentDescription = str(R.string.trash_bin_title),
+                                                    tint = if (trashTasks.isNotEmpty()) colors.warning else colors.textSecondary
+                                                )
+                                            }
+                                            if (trashTasks.isNotEmpty()) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .align(Alignment.TopEnd)
+                                                        .padding(top = 6.dp, end = 6.dp)
+                                                        .clip(CircleShape)
+                                                        .background(colors.danger)
+                                                        .padding(horizontal = 4.dp, vertical = 1.dp)
+                                                ) {
+                                                    Text(
+                                                        text = trashTasks.size.coerceAtMost(99).toString(),
+                                                        style = VeloDS.type.monoTabular,
+                                                        color = colors.onAccent
+                                                    )
+                                                }
+                                            }
+                                        }
                                         IconButton(
                                             onClick = { showSubscriptionsSheet = true },
                                             modifier = Modifier.testTag("library_subscriptions_button")
@@ -518,12 +609,14 @@ fun LibraryScreen(
                                                 LibraryFilter.FAILED to str(R.string.filter_failed),
                                                 LibraryFilter.VIDEO to str(R.string.filter_video),
                                                 LibraryFilter.AUDIO to str(R.string.filter_audio),
-                                                LibraryFilter.CLIPPED to str(R.string.filter_clipped)
+                                                LibraryFilter.CLIPPED to str(R.string.filter_clipped),
+                                                LibraryFilter.PRIVATE_VAULT to str(R.string.filter_private_vault)
                                             ).forEach { (item, label) ->
                                                 VeloChip(
                                                     label = label,
                                                     selected = filterState.statusFilter == item,
-                                                    onClick = { viewModel.onFilterChange(item) },
+                                                    leadingIcon = if (item == LibraryFilter.PRIVATE_VAULT) VeloIcons.Privacy else null,
+                                                    onClick = { selectStatusFilter(item) },
                                                     modifier = Modifier.testTag("library_filter_${item.name.lowercase()}")
                                                 )
                                             }
@@ -630,6 +723,91 @@ fun LibraryScreen(
                                 }
                             }
 
+                            val currentRenameUndo = lastRenameOutcome
+                            if (currentRenameUndo != null) {
+                                VeloBentoCard(
+                                    tone = VeloCardTone.Elevated,
+                                    neonColor = colors.accent,
+                                    contentPadding = PaddingValues(horizontal = VeloSpacing.sm, vertical = 6.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("library_rename_undo_banner")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text(
+                                            text = str(R.string.rename_undo_banner_fmt, currentRenameUndo.newTitle),
+                                            style = VeloDS.type.caption,
+                                            color = colors.textPrimary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f).padding(end = 8.dp)
+                                        )
+                                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            VeloButton(
+                                                text = str(R.string.action_undo),
+                                                variant = VeloButtonVariant.Secondary,
+                                                onClick = { viewModel.undoLastRename() },
+                                                modifier = Modifier.testTag("library_rename_undo_btn")
+                                            )
+                                            IconButton(onClick = viewModel::dismissRenameUndo) {
+                                                Icon(
+                                                    imageVector = VeloIcons.Close,
+                                                    contentDescription = str(R.string.action_close),
+                                                    tint = colors.textMuted
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            } else if (lastTrashedIds.isNotEmpty()) {
+                                VeloBentoCard(
+                                    tone = VeloCardTone.Elevated,
+                                    neonColor = colors.warning,
+                                    contentPadding = PaddingValues(horizontal = VeloSpacing.sm, vertical = 6.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("library_trash_undo_banner")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text(
+                                            text = str(R.string.trash_undo_banner_fmt, lastTrashedIds.size),
+                                            style = VeloDS.type.caption,
+                                            color = colors.textPrimary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f).padding(end = 8.dp)
+                                        )
+                                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            VeloButton(
+                                                text = str(R.string.action_undo),
+                                                variant = VeloButtonVariant.Secondary,
+                                                onClick = {
+                                                    viewModel.restoreFromTrashByIds(lastTrashedIds)
+                                                    lastTrashedIds = emptyList()
+                                                    onShowMessage(trashRestoredToast)
+                                                },
+                                                modifier = Modifier.testTag("library_trash_undo_btn")
+                                            )
+                                            IconButton(onClick = { lastTrashedIds = emptyList() }) {
+                                                Icon(
+                                                    imageVector = VeloIcons.Close,
+                                                    contentDescription = str(R.string.action_close),
+                                                    tint = colors.textMuted
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
                             // Library Content (Empty / List / Adaptive Grid)
                             if (tasks.isEmpty()) {
                                 VeloEmptyState(
@@ -672,6 +850,7 @@ fun LibraryScreen(
                                                     viewModel.redownloadTask(task)
                                                     onShowMessage(redownloadMsg)
                                                 },
+                                                onRenameRequest = { renameTarget = task },
                                                 onDeleteRequest = { deleteTarget = task }
                                             )
                                         }
@@ -726,7 +905,7 @@ fun LibraryScreen(
             collections = collections,
             tags = tags,
             onDismiss = { showFiltersSheet = false },
-            onStatusChange = viewModel::onFilterChange,
+            onStatusChange = ::selectStatusFilter,
             onPlaylistOnlyChange = viewModel::onPlaylistOnlyChange,
             onFavoriteOnlyChange = viewModel::onFavoriteOnlyChange,
             onCollectionChange = viewModel::onCollectionFilterChange,
@@ -767,6 +946,12 @@ fun LibraryScreen(
             visible = showVaultStatsSheet,
             report = vaultHealth,
             isScanning = isScanningHealth,
+            duplicateGroups = duplicateGroups,
+            onCleanDuplicateGroup = { group ->
+                viewModel.cleanDuplicateGroup(group) { count ->
+                    onShowMessage(String.format(cleanedToastFmt, count))
+                }
+            },
             onRefresh = viewModel::refreshVaultHealth,
             onCleanMissing = {
                 viewModel.cleanMissingFiles { count ->
@@ -784,6 +969,55 @@ fun LibraryScreen(
                 }
             },
             onDismiss = { showVaultStatsSheet = false }
+        )
+
+        TrashBinSheet(
+            visible = showTrashSheet,
+            tasks = trashTasks,
+            retentionDays = trashRetentionDays,
+            onRestore = { task ->
+                viewModel.restoreFromTrash(task.id)
+                onShowMessage(trashRestoredToast)
+            },
+            onDeletePermanently = { task ->
+                viewModel.permanentlyDeleteTrashItem(task, deleteMediaFile = true)
+            },
+            onEmptyTrash = {
+                viewModel.emptyTrash { count ->
+                    onShowMessage(String.format(trashEmptiedFmt, count))
+                }
+            },
+            onDismiss = { showTrashSheet = false }
+        )
+
+        val currentRenameTarget = renameTarget
+        RenameTaskDialog(
+            visible = currentRenameTarget != null,
+            initialTitle = currentRenameTarget?.title ?: "",
+            onConfirm = { newBaseName ->
+                currentRenameTarget?.let { target ->
+                    viewModel.renameTask(target, newBaseName) { res ->
+                        onShowMessage(if (res.isSuccess) renamedToast else renameFailedToast)
+                    }
+                }
+            },
+            onDismiss = { renameTarget = null }
+        )
+
+        val selectedBulkTasks = remember(showBulkRenameSheet, selectedIds, tasks) {
+            if (showBulkRenameSheet) tasks.filter { it.id in selectedIds } else emptyList()
+        }
+        BulkRenameSheet(
+            visible = showBulkRenameSheet && selectedBulkTasks.isNotEmpty(),
+            tasks = selectedBulkTasks,
+            onPreview = { rule -> viewModel.previewBulkRename(selectedBulkTasks, rule) },
+            onApply = { rule ->
+                showBulkRenameSheet = false
+                viewModel.applyBulkRename(selectedBulkTasks, rule) { count ->
+                    onShowMessage(String.format(bulkRenamedToastFmt, count))
+                }
+            },
+            onDismiss = { showBulkRenameSheet = false }
         )
 
         SubscriptionsSheet(
@@ -829,7 +1063,11 @@ fun LibraryScreen(
                 deleteTarget = null
             },
             onDeleteHistoryOnly = {
-                currentDeleteTarget?.let { viewModel.deleteItem(it, deleteMediaFile = false) }
+                currentDeleteTarget?.let { target ->
+                    viewModel.moveTaskToTrash(target)
+                    lastTrashedIds = listOf(target.id)
+                    onShowMessage(trashMovedToast)
+                }
                 deleteTarget = null
             },
             onDismiss = { deleteTarget = null }
@@ -844,12 +1082,22 @@ fun LibraryScreen(
                 showMultiDeleteSheet = false
             },
             onDeleteHistoryOnly = {
-                viewModel.deleteSelected(deleteMediaFiles = false)
+                val moved = viewModel.moveSelectedToTrash()
+                if (moved.isNotEmpty()) {
+                    lastTrashedIds = moved
+                    onShowMessage(trashMovedToast)
+                }
                 showMultiDeleteSheet = false
             },
             onDismiss = { showMultiDeleteSheet = false }
         )
     }
+}
+
+private tailrec fun Context.findLibraryFragmentActivity(): FragmentActivity? = when (this) {
+    is FragmentActivity -> this
+    is ContextWrapper -> baseContext.findLibraryFragmentActivity()
+    else -> null
 }
 
 @Composable

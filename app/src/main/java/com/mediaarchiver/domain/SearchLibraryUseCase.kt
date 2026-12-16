@@ -24,12 +24,13 @@ class SearchLibraryUseCase {
 
         val matched = tasks.filter { task ->
             val matchesStatus = when (filters.statusFilter) {
-                LibraryFilter.ALL -> true
-                LibraryFilter.COMPLETED -> task.status == TaskStatus.COMPLETED
-                LibraryFilter.FAILED -> task.status == TaskStatus.FAILED
-                LibraryFilter.VIDEO -> task.mediaType == MediaType.VIDEO && task.status == TaskStatus.COMPLETED
-                LibraryFilter.AUDIO -> task.mediaType == MediaType.AUDIO && task.status == TaskStatus.COMPLETED
-                LibraryFilter.CLIPPED -> task.hasClip
+                LibraryFilter.PRIVATE_VAULT -> task.isPrivateVault
+                LibraryFilter.ALL -> !task.isPrivateVault
+                LibraryFilter.COMPLETED -> !task.isPrivateVault && task.status == TaskStatus.COMPLETED
+                LibraryFilter.FAILED -> !task.isPrivateVault && task.status == TaskStatus.FAILED
+                LibraryFilter.VIDEO -> !task.isPrivateVault && task.mediaType == MediaType.VIDEO && task.status == TaskStatus.COMPLETED
+                LibraryFilter.AUDIO -> !task.isPrivateVault && task.mediaType == MediaType.AUDIO && task.status == TaskStatus.COMPLETED
+                LibraryFilter.CLIPPED -> !task.isPrivateVault && task.hasClip
             }
             val taskPlatform = task.platform.ifBlank { detectPlatform(task.url) }
             val matchesPlatform = filters.selectedPlatform == null ||

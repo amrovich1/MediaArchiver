@@ -117,11 +117,7 @@ object DirectDownloader {
         } else {
             url
         }
-        val file = VeloSecurePrefs.resolveCookiesFileForUrl(
-            ctx,
-            lookupUrl,
-            Downloader.cookiesFile(ctx)
-        ) ?: return ""
+        val file = CookieSyncBridge.syncStoreToDisk(ctx, lookupUrl) ?: return ""
         if (!file.exists() || file.length() == 0L) return ""
 
         val parsedUri = runCatching { Uri.parse(url) }.getOrNull() ?: return ""
@@ -180,7 +176,11 @@ object DirectDownloader {
     ): DirectFileInfo {
         val client = clientOverride ?: if (fastTimeout) fastProbeClient else httpClient
         val cookieHeader = buildCookieHeader(ctx, url, skipCookies, accountDomain)
-        val ua = userAgent.ifBlank { DESKTOP_UA }
+        val ua = if (!skipCookies) {
+            CookieSyncBridge.resolveEffectiveUserAgent(ctx, url, userAgent.ifBlank { DESKTOP_UA })
+        } else {
+            userAgent.ifBlank { DESKTOP_UA }
+        }
 
         fun executeRequest(method: String, rangeHeader: String? = null): Response {
             val builder = Request.Builder()
@@ -226,6 +226,9 @@ object DirectDownloader {
             }
 
             val finalUrl = resp.request.url.toString()
+            if (!skipCookies) {
+                CookieSyncBridge.mergeResponseCookies(ctx, finalUrl, resp.headers("Set-Cookie"))
+            }
             val rawMime = resp.header("Content-Type")
                 ?.substringBefore(';')
                 ?.trim()
@@ -615,7 +618,15 @@ class DirectDownloadSession(
     }
 
     private val effectiveUserAgent: String
-        get() = spec.customUserAgent.ifBlank { DirectDownloader.DESKTOP_UA }
+        get() = if (!spec.skipCookies) {
+            CookieSyncBridge.resolveEffectiveUserAgent(
+                ctx,
+                spec.url,
+                spec.customUserAgent.ifBlank { DirectDownloader.DESKTOP_UA }
+            )
+        } else {
+            spec.customUserAgent.ifBlank { DirectDownloader.DESKTOP_UA }
+        }
 
     private val maxSegmentRetries: Int
         get() = spec.maxRetries.coerceIn(1, 30)
@@ -1115,6 +1126,13 @@ class DirectDownloadSession(
             var response: Response? = null
             try {
                 response = call.execute()
+                if (!spec.skipCookies) {
+                    CookieSyncBridge.mergeResponseCookies(
+                        ctx,
+                        response.request.url.toString(),
+                        response.headers("Set-Cookie")
+                    )
+                }
                 val code = response.code
 
                 // Server ignored Range or failed If-Range validation -> cleanly fall back to 1-part restart

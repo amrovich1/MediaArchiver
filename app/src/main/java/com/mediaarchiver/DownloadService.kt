@@ -21,18 +21,24 @@ import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
+import android.net.Uri
+import android.os.Build
+import com.mediaarchiver.data.db.ArchiveOrganizationDao
 import com.mediaarchiver.data.db.AudioFormat
 import com.mediaarchiver.data.db.DownloadSegmentDao
 import com.mediaarchiver.data.db.DownloadTaskDao
 import com.mediaarchiver.data.db.DownloadTaskEntity
 import com.mediaarchiver.data.db.EngineKind
+import com.mediaarchiver.data.db.HostReliabilityEntity
 import com.mediaarchiver.data.db.TaskStatus
 import com.mediaarchiver.data.db.VeloDatabase
 import com.mediaarchiver.data.db.VideoContainer
 import com.mediaarchiver.data.prefs.DownloadFileCategory
 import com.mediaarchiver.data.prefs.SettingsDataStore
 import com.mediaarchiver.data.prefs.UserPreferences
+import com.mediaarchiver.domain.ErrorCode
 import com.mediaarchiver.domain.ErrorDiagnostics
+import com.mediaarchiver.domain.FileIntegrityVerifier
 import com.mediaarchiver.engine.ActiveDownloadSession
 import com.mediaarchiver.engine.DirectDownloadSession
 import com.mediaarchiver.engine.DirectDownloader
@@ -89,6 +95,7 @@ class DownloadService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private lateinit var dao: DownloadTaskDao
     private lateinit var segmentDao: DownloadSegmentDao
+    private lateinit var orgDao: ArchiveOrganizationDao
     private lateinit var settingsStore: SettingsDataStore
 
     private val sessions = ConcurrentHashMap<Long, ActiveDownloadSession>()
@@ -119,6 +126,7 @@ class DownloadService : Service() {
         val db = VeloDatabase.getInstance(applicationContext)
         dao = db.downloadTaskDao()
         segmentDao = db.downloadSegmentDao()
+        orgDao = db.archiveOrganizationDao()
         settingsStore = SettingsDataStore(applicationContext)
         createChannels()
         registerConnectivityMonitors()
@@ -173,13 +181,39 @@ class DownloadService : Service() {
 
     private fun computeYtdlpMaxPool(userMax: Int): Int {
         val am = getSystemService(ActivityManager::class.java)
+        val info = ActivityManager.MemoryInfo()
         val availMb = if (am != null) {
-            val info = ActivityManager.MemoryInfo()
             am.getMemoryInfo(info)
             (info.availMem / (1024L * 1024L)).toInt()
         } else 1024
-        val memCap = (availMb / 250).coerceAtLeast(1)
-        return minOf(userMax.coerceIn(1, 20), memCap, 6)
+        val memCap = when {
+            info.lowMemory || availMb < 650 -> 1
+            availMb < 1100 -> 2
+            else -> (availMb / 300).coerceAtLeast(1)
+        }
+        val pm = getSystemService(PowerManager::class.java)
+        val thermalCap = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && pm != null) {
+            when {
+                pm.currentThermalStatus >= PowerManager.THERMAL_STATUS_SEVERE -> 1
+                pm.currentThermalStatus >= PowerManager.THERMAL_STATUS_MODERATE -> 2
+                else -> 6
+            }
+        } else 6
+        val perfCap = if (currentPrefs.performanceMode) 1 else 6
+        return minOf(userMax.coerceIn(1, 20), memCap, thermalCap, perfCap, 6)
+    }
+
+    private fun computeDirectMaxPool(userMax: Int): Int {
+        val pm = getSystemService(PowerManager::class.java)
+        val thermalCap = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && pm != null) {
+            when {
+                pm.currentThermalStatus >= PowerManager.THERMAL_STATUS_SEVERE -> 1
+                pm.currentThermalStatus >= PowerManager.THERMAL_STATUS_MODERATE -> 2
+                else -> 20
+            }
+        } else 20
+        val perfCap = if (currentPrefs.performanceMode) 2 else 20
+        return minOf(userMax.coerceIn(1, 20), thermalCap, perfCap)
     }
 
     private suspend fun dispatchNextTasks() {
@@ -219,13 +253,26 @@ class DownloadService : Service() {
                 QueueRuntimeState.waitingForWifi.value = false
             }
 
+            val overMobileQuota = !isOnWifi() &&
+                currentPrefs.mobileDataQuotaMb > 0L &&
+                currentPrefs.mobileDataUsedBytes >= currentPrefs.mobileDataQuotaMb * 1024L * 1024L
+            if (overMobileQuota) {
+                val runningIds = sessions.keys.toList()
+                for (id in runningIds) {
+                    sessions[id]?.pause(waitingForNetwork = true)
+                    dao.updateStatus(id, TaskStatus.PAUSED, getString(R.string.queue_mobile_quota_reached))
+                }
+                updateActiveStateAndNotification()
+                return
+            }
+
             val now = System.currentTimeMillis()
             val chargingNow = isCharging()
 
             val userMax = currentPrefs.maxConcurrentDownloads.coerceIn(1, 20)
             val ytPoolCap = computeYtdlpMaxPool(userMax)
-            val directPoolCap = userMax
-            val torrentPoolCap = currentPrefs.torrentMaxActive.coerceIn(1, 3)
+            val directPoolCap = computeDirectMaxPool(userMax)
+            val torrentPoolCap = if (currentPrefs.performanceMode) 1 else currentPrefs.torrentMaxActive.coerceIn(1, 3)
 
             var ytRunning = sessions.entries.count { (id, sess) ->
                 !sess.isPaused() && sessionEngines[id] == EngineKind.YTDLP
@@ -398,7 +445,8 @@ class DownloadService : Service() {
             torrentSelectedIndices = parsedTorrentIndices,
             torrentSequential = task.torrentSequential,
             torrentSeedAfterFinish = currentPrefs.torrentSeedAfterFinish,
-            torrentWifiOnly = currentPrefs.torrentWifiOnly
+            torrentWifiOnly = currentPrefs.torrentWifiOnly,
+            infoJsonPath = task.infoJsonPath
         )
 
         val initialStatus = "جاري تحليل الرابط…"
@@ -566,6 +614,24 @@ class DownloadService : Service() {
 
         try {
             val saved = session.run()
+            if (!isOnWifi() && saved.fileSizeBytes > 0L) {
+                runCatching { settingsStore.addMobileDataUsage(saved.fileSizeBytes) }
+            }
+            val isAv = task.engineKind == EngineKind.YTDLP ||
+                spec.mimeType.startsWith("video/", ignoreCase = true) ||
+                spec.mimeType.startsWith("audio/", ignoreCase = true)
+            val integrity = FileIntegrityVerifier.verifyAndHash(
+                context = applicationContext,
+                contentUri = saved.contentUri,
+                expectedExtOrMime = spec.mimeType.ifBlank { saved.displayPath },
+                isAudioOrVideo = isAv
+            )
+            if (!integrity.isValid) {
+                if (saved.contentUri.isNotBlank()) {
+                    runCatching { contentResolver.delete(Uri.parse(saved.contentUri), null, null) }
+                }
+                throw DownloadFailedException(integrity.reason.ifBlank { "Downloaded file failed integrity check" })
+            }
             dao.markCompleted(
                 id = task.id,
                 outputUri = saved.contentUri,
@@ -574,9 +640,13 @@ class DownloadService : Service() {
                 completedAt = System.currentTimeMillis(),
                 message = saved.displayPath
             )
+            if (integrity.sha256Hex.isNotBlank()) {
+                dao.updateFileHash(task.id, integrity.sha256Hex)
+            }
             if (saved.checksumStatus.isNotBlank()) {
                 dao.updateChecksumStatus(task.id, saved.checksumStatus)
             }
+            recordHostSuccess(task.url)
             if (spec.openAfterDownload &&
                 saved.contentUri.isNotBlank() &&
                 !VeloUrlSecurity.isExecutableOrPackage(saved.displayPath, spec.mimeType)
@@ -615,9 +685,46 @@ class DownloadService : Service() {
                 dao.updateStatus(task.id, TaskStatus.QUEUED, getString(R.string.queue_network_waiting))
             } else {
                 val reason = shortReason(t)
-                val advice = ErrorDiagnostics.classify(reason)
+                val diagnosis = ErrorDiagnostics.diagnoseDetailed(reason)
                 val latest = dao.getById(task.id) ?: task
-                if (advice.isTransientForAutoRetry && latest.retryCount < 3) {
+                val consecutiveHostFailures = recordHostFailure(task.url)
+
+                // Auto-refresh expired CDN/direct URL once while keeping .part bytes
+                if (diagnosis.errorCode == ErrorCode.EXPIRED_URL && latest.retryCount < 1) {
+                    val pageUrl = latest.pageSourceUrl.ifBlank { latest.refererUrl }.ifBlank { latest.url }
+                    val refreshed = DirectDownloader.refreshExpiredLink(applicationContext, pageUrl, latest.title)
+                    if (refreshed != null) {
+                        scheduledAutoRetry = true
+                        dao.incrementRetryCount(task.id)
+                        dao.updateRefreshedUrl(task.id, refreshed.first, refreshed.second)
+                        delay(1_200L)
+                    }
+                }
+
+                // Auto-update yt-dlp once on repeated host failures (6h cooldown)
+                if (!scheduledAutoRetry &&
+                    spec.engineKind == EngineKind.YTDLP &&
+                    consecutiveHostFailures >= 3 &&
+                    latest.retryCount < 2 &&
+                    shouldTryAutoEngineUpdate(task.url)
+                ) {
+                    val updated = runCatching {
+                        Downloader.updateEngine(applicationContext)
+                        true
+                    }.getOrDefault(false)
+                    if (updated) {
+                        scheduledAutoRetry = true
+                        dao.incrementRetryCount(task.id)
+                        dao.updateStatus(
+                            task.id,
+                            TaskStatus.QUEUED,
+                            getString(R.string.queue_retrying_fmt, latest.retryCount + 1, 3)
+                        )
+                        delay(1_500L)
+                    }
+                }
+
+                if (!scheduledAutoRetry && diagnosis.isTransient && latest.retryCount < 3) {
                     val attemptNum = latest.retryCount + 1
                     scheduledAutoRetry = true
                     dao.incrementRetryCount(task.id)
@@ -627,10 +734,11 @@ class DownloadService : Service() {
                         getString(R.string.queue_retrying_fmt, attemptNum, 3)
                     )
                     delay(minOf(15_000L, 2_500L * attemptNum))
-                } else {
+                } else if (!scheduledAutoRetry) {
                     errorText = reason
-                    dao.markFailed(
+                    dao.markFailedWithCode(
                         id = task.id,
+                        errorCode = diagnosis.errorCode.name,
                         error = errorText,
                         message = errorText,
                         failedAt = System.currentTimeMillis()
@@ -788,6 +896,59 @@ class DownloadService : Service() {
         val text = t.message ?: t.javaClass.simpleName
         if (t is DownloadFailedException) return text.take(800)
         return (text.lines().lastOrNull { it.isNotBlank() } ?: "Unknown error").take(300)
+    }
+
+    private fun extractHostForReliability(url: String): String {
+        return runCatching {
+            Uri.parse(url).host?.lowercase(Locale.US)?.removePrefix("www.")?.removePrefix("m.").orEmpty()
+        }.getOrDefault("")
+    }
+
+    private suspend fun recordHostSuccess(url: String) {
+        val host = extractHostForReliability(url)
+        if (host.isBlank()) return
+        runCatching {
+            val prev = orgDao.getHostReliability(host) ?: HostReliabilityEntity(host = host)
+            orgDao.upsertHostReliability(
+                prev.copy(
+                    successCount = prev.successCount + 1,
+                    consecutiveFailures = 0,
+                    lastSuccessAtMs = System.currentTimeMillis()
+                )
+            )
+        }
+    }
+
+    private suspend fun recordHostFailure(url: String): Int {
+        val host = extractHostForReliability(url)
+        if (host.isBlank()) return 1
+        return runCatching {
+            val prev = orgDao.getHostReliability(host) ?: HostReliabilityEntity(host = host)
+            val nextConsec = prev.consecutiveFailures + 1
+            orgDao.upsertHostReliability(
+                prev.copy(
+                    failureCount = prev.failureCount + 1,
+                    consecutiveFailures = nextConsec,
+                    lastFailureAtMs = System.currentTimeMillis()
+                )
+            )
+            nextConsec
+        }.getOrDefault(1)
+    }
+
+    private suspend fun shouldTryAutoEngineUpdate(url: String): Boolean {
+        val host = extractHostForReliability(url)
+        if (host.isBlank()) return false
+        return runCatching {
+            val prev = orgDao.getHostReliability(host) ?: HostReliabilityEntity(host = host)
+            val now = System.currentTimeMillis()
+            if (now - prev.lastAutoUpdateAttemptMs < 6L * 3600_000L) {
+                false
+            } else {
+                orgDao.upsertHostReliability(prev.copy(lastAutoUpdateAttemptMs = now))
+                true
+            }
+        }.getOrDefault(false)
     }
 
     // ---------- Connectivity & Power ----------

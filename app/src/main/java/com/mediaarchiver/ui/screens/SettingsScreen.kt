@@ -1,10 +1,15 @@
 package com.mediaarchiver.ui.screens
 
+import android.app.Activity
 import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -66,8 +71,42 @@ fun SettingsScreen(
     val reduceMotion = VeloDS.reduceMotion
 
     val requestedSection by viewModel.requestedSection.collectAsStateWithLifecycle()
+    val siteRules by viewModel.siteRules.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
+    val activity = context.findActivityOrNull()
+
     var showVaultStatsSheet by remember { mutableStateOf(false) }
+    var showDriveBackupSheet by remember { mutableStateOf(false) }
+    var showDoctorSheet by remember { mutableStateOf(false) }
     var activeSectionName by rememberSaveable { mutableStateOf<String?>(null) }
+
+    val driveConsentLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartIntentSenderForResult()
+    ) { result ->
+        if (activity != null) {
+            viewModel.onDriveConsentResult(activity, result.resultCode == Activity.RESULT_OK, result.data)
+        }
+    }
+
+    LaunchedEffect(uiState.pendingDriveConsent) {
+        val pending = uiState.pendingDriveConsent
+        if (pending != null) {
+            viewModel.consumePendingConsentIntent()
+            runCatching {
+                driveConsentLauncher.launch(IntentSenderRequest.Builder(pending).build())
+            }
+        }
+    }
+
+    LaunchedEffect(uiState.diagnosticsReportText) {
+        val reportText = uiState.diagnosticsReportText
+        if (!reportText.isNullOrBlank()) {
+            clipboard.setText(AnnotatedString(reportText))
+            onShowMessage(localizedContext.getString(R.string.doctor_diag_copied))
+            viewModel.consumeDiagnosticsReport()
+        }
+    }
 
     LaunchedEffect(requestedSection) {
         val req = requestedSection
@@ -256,6 +295,12 @@ fun SettingsScreen(
                         color = colors.textPrimary
                     )
 
+                    GoogleAccountCompactChip(
+                        prefs = prefs,
+                        uiState = uiState,
+                        onClick = { showDriveBackupSheet = true }
+                    )
+
                     VeloSearchField(
                         query = uiState.searchQuery,
                         onQueryChange = viewModel::onSearchQueryChange,
@@ -439,6 +484,7 @@ fun SettingsScreen(
                         )
                         SettingsSection.PROFILES -> FileProfilesSubPage(
                             prefs = prefs,
+                            siteRules = siteRules,
                             viewModel = viewModel,
                             onShowMessage = onShowMessage
                         )
@@ -460,6 +506,7 @@ fun SettingsScreen(
                                 viewModel.refreshVaultHealth()
                                 showVaultStatsSheet = true
                             },
+                            onOpenDriveBackup = { showDriveBackupSheet = true },
                             onExportBackup = { exportBackupLauncher.launch("velo-backup.json") },
                             onImportBackup = { importBackupLauncher.launch(arrayOf("application/json", "*/*")) },
                             onShowMessage = onShowMessage
@@ -469,13 +516,15 @@ fun SettingsScreen(
                             viewModel = viewModel
                         )
                         SettingsSection.PRIVACY -> PrivacySettingsSubPage(
+                            prefs = prefs,
                             uiState = uiState,
                             viewModel = viewModel,
                             onImportCookies = { cookiePicker.launch(arrayOf("*/*")) }
                         )
                         SettingsSection.ABOUT -> AboutSettingsSubPage(
                             uiState = uiState,
-                            viewModel = viewModel
+                            viewModel = viewModel,
+                            onOpenDoctor = { showDoctorSheet = true }
                         )
                     }
 
@@ -505,6 +554,22 @@ fun SettingsScreen(
                 }
             },
             onDismiss = { showVaultStatsSheet = false }
+        )
+
+        GoogleDriveBackupSheet(
+            visible = showDriveBackupSheet,
+            prefs = prefs,
+            uiState = uiState,
+            viewModel = viewModel,
+            onDismiss = { showDriveBackupSheet = false }
+        )
+
+        DownloadDoctorSheet(
+            visible = showDoctorSheet,
+            uiState = uiState,
+            viewModel = viewModel,
+            onNavigateToAccounts = { activeSectionName = SettingsSection.ACCOUNTS.name },
+            onDismiss = { showDoctorSheet = false }
         )
     }
 }

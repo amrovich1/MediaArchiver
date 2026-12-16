@@ -1,7 +1,9 @@
 package com.mediaarchiver.data.prefs
 
+import com.mediaarchiver.data.db.AudioFormat
 import com.mediaarchiver.data.db.EngineKind
 import com.mediaarchiver.data.db.MediaType
+import com.mediaarchiver.data.db.VideoContainer
 import kotlinx.serialization.Serializable
 import java.util.Locale
 
@@ -75,6 +77,89 @@ enum class UserAgentPreset {
     MOBILE,
     CUSTOM
 }
+
+@Serializable
+enum class GoogleDriveBackupSchedule {
+    DAILY,
+    WEEKLY,
+    ON_CHANGE
+}
+
+@Serializable
+enum class GoogleDriveRestoreMode {
+    MERGE,
+    REPLACE
+}
+
+@Serializable
+data class DownloadPresetProfile(
+    val id: String,
+    val titleAr: String,
+    val titleEn: String,
+    val mediaType: MediaType = MediaType.VIDEO,
+    val maxHeight: Int = 720,
+    val videoContainer: VideoContainer = VideoContainer.MP4,
+    val audioFormat: AudioFormat = AudioFormat.M4A,
+    val audioBitrateKbps: Int = 192,
+    val directSegments: Int = 8,
+    val concurrentFragments: Int = 4,
+    val speedLimitKbps: Int = 0
+)
+
+fun defaultDownloadPresetProfiles(): List<DownloadPresetProfile> = listOf(
+    DownloadPresetProfile(
+        id = "fast",
+        titleAr = "سريع",
+        titleEn = "Fast",
+        mediaType = MediaType.VIDEO,
+        maxHeight = 720,
+        videoContainer = VideoContainer.MP4,
+        audioFormat = AudioFormat.M4A,
+        audioBitrateKbps = 192,
+        directSegments = 12,
+        concurrentFragments = 6,
+        speedLimitKbps = 0
+    ),
+    DownloadPresetProfile(
+        id = "best_quality",
+        titleAr = "أعلى جودة",
+        titleEn = "Highest Quality",
+        mediaType = MediaType.VIDEO,
+        maxHeight = 2160,
+        videoContainer = VideoContainer.MP4,
+        audioFormat = AudioFormat.FLAC,
+        audioBitrateKbps = 320,
+        directSegments = 8,
+        concurrentFragments = 4,
+        speedLimitKbps = 0
+    ),
+    DownloadPresetProfile(
+        id = "data_saver",
+        titleAr = "توفير البيانات",
+        titleEn = "Data Saver",
+        mediaType = MediaType.VIDEO,
+        maxHeight = 480,
+        videoContainer = VideoContainer.MP4,
+        audioFormat = AudioFormat.M4A,
+        audioBitrateKbps = 128,
+        directSegments = 4,
+        concurrentFragments = 2,
+        speedLimitKbps = 0
+    ),
+    DownloadPresetProfile(
+        id = "audio_only",
+        titleAr = "صوت فقط",
+        titleEn = "Audio Only",
+        mediaType = MediaType.AUDIO,
+        maxHeight = 720,
+        videoContainer = VideoContainer.MP4,
+        audioFormat = AudioFormat.M4A,
+        audioBitrateKbps = 192,
+        directSegments = 4,
+        concurrentFragments = 2,
+        speedLimitKbps = 0
+    )
+)
 
 @Serializable
 data class FileTypeProfile(

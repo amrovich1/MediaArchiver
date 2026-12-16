@@ -42,9 +42,11 @@ class VeloTypeConverters {
         WatchHistoryEntity::class,
         SmartSearchEntity::class,
         SubscriptionEntity::class,
-        DownloadSegmentEntity::class
+        DownloadSegmentEntity::class,
+        HostReliabilityEntity::class,
+        SiteRuleEntity::class
     ],
-    version = 7,
+    version = 8,
     exportSchema = true
 )
 @TypeConverters(VeloTypeConverters::class)
@@ -225,6 +227,41 @@ abstract class VeloDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE download_tasks ADD COLUMN deletedAtMs INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE download_tasks ADD COLUMN fileHashSha256 TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE download_tasks ADD COLUMN infoJsonPath TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE download_tasks ADD COLUMN errorCode TEXT NOT NULL DEFAULT ''")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `host_reliability` (" +
+                        "`host` TEXT NOT NULL, " +
+                        "`winningStrategy` TEXT NOT NULL, " +
+                        "`successCount` INTEGER NOT NULL, " +
+                        "`failureCount` INTEGER NOT NULL, " +
+                        "`consecutiveFailures` INTEGER NOT NULL, " +
+                        "`lastAvgInspectMs` INTEGER NOT NULL, " +
+                        "`lastSuccessAtMs` INTEGER NOT NULL, " +
+                        "`lastFailureAtMs` INTEGER NOT NULL, " +
+                        "`lastAutoUpdateAttemptMs` INTEGER NOT NULL, " +
+                        "PRIMARY KEY(`host`))"
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `site_rules` (" +
+                        "`hostPattern` TEXT NOT NULL, " +
+                        "`preferredMaxHeight` INTEGER NOT NULL, " +
+                        "`preferredAudioOnly` INTEGER NOT NULL, " +
+                        "`preferredContainer` TEXT NOT NULL, " +
+                        "`customSubfolder` TEXT NOT NULL, " +
+                        "`preferredStrategy` TEXT NOT NULL, " +
+                        "`speedLimitKbps` INTEGER NOT NULL, " +
+                        "`useAccountCookies` INTEGER NOT NULL, " +
+                        "`updatedAtMs` INTEGER NOT NULL, " +
+                        "PRIMARY KEY(`hostPattern`))"
+                )
+            }
+        }
+
         fun getInstance(context: Context): VeloDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: run {
@@ -242,7 +279,8 @@ abstract class VeloDatabase : RoomDatabase() {
                                 MIGRATION_3_4,
                                 MIGRATION_4_5,
                                 MIGRATION_5_6,
-                                MIGRATION_6_7
+                                MIGRATION_6_7,
+                                MIGRATION_7_8
                             )
                             .fallbackToDestructiveMigration()
                             .build()

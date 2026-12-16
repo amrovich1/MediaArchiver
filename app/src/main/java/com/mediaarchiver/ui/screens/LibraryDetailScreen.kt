@@ -98,6 +98,8 @@ internal fun SharedTransitionScope.LibraryDetailScreen(
     onRefreshLink: () -> Unit = {},
     onCopyText: (String) -> Unit = {},
     onOpenPrivacySettings: () -> Unit,
+    onRenameRequest: () -> Unit = {},
+    onTogglePrivateVault: () -> Unit = {},
     onDeleteRequest: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -162,6 +164,28 @@ internal fun SharedTransitionScope.LibraryDetailScreen(
                             contentDescription = str(R.string.filter_favorites),
                             tint = if (task.isFavorite) colors.accent else colors.textSecondary
                         )
+                    }
+                    IconButton(
+                        onClick = onTogglePrivateVault,
+                        modifier = Modifier.testTag("detail_private_vault_button")
+                    ) {
+                        Icon(
+                            imageVector = VeloIcons.Privacy,
+                            contentDescription = str(R.string.private_vault_toggle),
+                            tint = if (task.isPrivateVault) colors.accent else colors.textSecondary
+                        )
+                    }
+                    if (!isFailed && !task.outputUri.isNullOrBlank()) {
+                        IconButton(
+                            onClick = onRenameRequest,
+                            modifier = Modifier.testTag("detail_rename_button")
+                        ) {
+                            Icon(
+                                imageVector = VeloIcons.Rename,
+                                contentDescription = str(R.string.rename_file_title),
+                                tint = colors.textSecondary
+                            )
+                        }
                     }
                     if (!isFailed) {
                         IconButton(

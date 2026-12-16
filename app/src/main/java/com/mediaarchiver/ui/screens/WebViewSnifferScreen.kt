@@ -208,21 +208,15 @@ fun VeloBrowserScreen(
         cookieCountsByDomain = counts
     }
 
-    fun saveSessionCookies(explicitTrigger: Boolean) {
+    fun saveSessionCookies(explicitTrigger: Boolean, silentAuto: Boolean = false) {
         scope.launch {
             val res = withContext(Dispatchers.IO) {
-                val cm = CookieManager.getInstance()
-                cm.flush()
                 val targetKey = targetAccountDomain?.takeIf { it.isNotBlank() } ?: currentUrl
-                val related = VeloSecurePrefs.relatedUrlsForDomain(targetKey, currentUrl)
-                val map = LinkedHashMap<String, String>()
-                related.forEach { url ->
-                    cm.getCookie(url)?.takeIf { it.isNotBlank() }?.let { map[url] = it }
-                }
-                VeloSecurePrefs.saveWebViewCookiesByUrlMap(
+                com.mediaarchiver.engine.CookieSyncBridge.syncWebViewToStore(
                     ctx = activityContext,
-                    rawDomainOrUrl = targetKey,
-                    cookiesByUrl = map,
+                    targetDomainOrUrl = targetKey,
+                    currentPageUrl = currentUrl,
+                    userAgent = activeUserAgent,
                     requireSessionCookie = true
                 )
             }
@@ -230,14 +224,27 @@ fun VeloBrowserScreen(
                 sessionSavedThisVisit = true
                 cookieBannerDismissed = true
                 onAccountSaved(res.targetDomain, res.cookieCount)
-                onShowMessage(
-                    localizedContext.getString(R.string.browser_login_saved, res.targetDomain, res.cookieCount),
-                    false
-                )
-            } else if (explicitTrigger) {
+                if (!silentAuto) {
+                    onShowMessage(
+                        localizedContext.getString(R.string.browser_login_saved, res.targetDomain, res.cookieCount),
+                        false
+                    )
+                }
+            } else if (explicitTrigger && !silentAuto) {
                 onShowMessage(
                     localizedContext.getString(R.string.browser_login_not_found),
                     true
+                )
+            }
+        }
+    }
+
+    LaunchedEffect(effectiveAccountTarget) {
+        if (effectiveAccountTarget.isNotBlank()) {
+            withContext(Dispatchers.IO) {
+                com.mediaarchiver.engine.CookieSyncBridge.syncStoreToWebView(
+                    activityContext,
+                    effectiveAccountTarget
                 )
             }
         }
@@ -289,7 +296,7 @@ fun VeloBrowserScreen(
         }
     }
 
-    // Lifecycle sync (onPause / onResume / pauseTimers / resumeTimers)
+    // Lifecycle sync (onPause / onResume / flush + auto-persist cookies on pause & dispose)
     DisposableEffect(lifecycleOwner, primaryWebView, popupWebView) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
@@ -297,6 +304,10 @@ fun VeloBrowserScreen(
                     primaryWebView?.onPause()
                     primaryWebView?.pauseTimers()
                     popupWebView?.onPause()
+                    runCatching { CookieManager.getInstance().flush() }
+                    if (detectedSession?.hasSessionCookie == true || sessionSavedThisVisit) {
+                        saveSessionCookies(explicitTrigger = false, silentAuto = true)
+                    }
                 }
                 Lifecycle.Event.ON_RESUME -> {
                     primaryWebView?.onResume()
@@ -309,6 +320,19 @@ fun VeloBrowserScreen(
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
+            runCatching { CookieManager.getInstance().flush() }
+            if (detectedSession?.hasSessionCookie == true || sessionSavedThisVisit) {
+                val targetKey = targetAccountDomain?.takeIf { it.isNotBlank() } ?: currentUrl
+                runCatching {
+                    com.mediaarchiver.engine.CookieSyncBridge.syncWebViewToStore(
+                        ctx = activityContext,
+                        targetDomainOrUrl = targetKey,
+                        currentPageUrl = currentUrl,
+                        userAgent = activeUserAgent,
+                        requireSessionCookie = true
+                    )
+                }
+            }
         }
     }
 
@@ -1120,9 +1144,9 @@ fun VeloBrowserScreen(
                 showCapturedSheet = false
                 onDownloadSniffed(listOf(enrichItemForEnqueue(entry)))
             },
-            onDownloadAll = {
+            onDownloadSelected = { selectedEntries ->
                 showCapturedSheet = false
-                val enriched = capturedMedia.map { enrichItemForEnqueue(it) }
+                val enriched = selectedEntries.map { enrichItemForEnqueue(it) }
                 if (enriched.isNotEmpty()) {
                     onDownloadSniffed(enriched)
                 }

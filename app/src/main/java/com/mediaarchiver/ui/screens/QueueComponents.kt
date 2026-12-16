@@ -46,6 +46,9 @@ import com.mediaarchiver.TaskTelemetry
 import com.mediaarchiver.data.db.DownloadTaskEntity
 import com.mediaarchiver.data.db.EngineKind
 import com.mediaarchiver.data.db.TaskStatus
+import com.mediaarchiver.domain.ErrorCategory
+import com.mediaarchiver.domain.ErrorDiagnostics
+import com.mediaarchiver.domain.RecoveryAction
 import com.mediaarchiver.engine.detectPlatform
 import com.mediaarchiver.engine.formatBytes
 import com.mediaarchiver.engine.formatTime
@@ -170,6 +173,10 @@ internal fun QueueTaskBentoCard(
     onDragReorderStep: (Int) -> Unit,
     onOpenOptions: () -> Unit,
     onRefreshLink: () -> Unit = {},
+    onRetryNow: () -> Unit = {},
+    onRetryLowerQuality: () -> Unit = {},
+    onOpenBrowser: (url: String, domain: String?, isLoginFocus: Boolean) -> Unit = { _, _, _ -> },
+    onOpenStorageSettings: () -> Unit = {},
     onCancel: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -549,12 +556,78 @@ internal fun QueueTaskBentoCard(
                 }
 
                 if (task.status == TaskStatus.FAILED) {
+                    val diag = remember(task.errorMessage, task.errorCode) {
+                        ErrorDiagnostics.diagnoseDetailed(task.errorMessage, task.errorCode)
+                    }
+                    val diagHint = when (diag.category) {
+                        ErrorCategory.AUTH_COOKIES -> str(R.string.diag_advice_auth_cookies)
+                        ErrorCategory.RATE_LIMIT_BOT -> str(R.string.diag_advice_rate_limit)
+                        ErrorCategory.NETWORK_TIMEOUT -> str(R.string.diag_advice_network)
+                        ErrorCategory.STORAGE_FULL -> str(R.string.diag_advice_storage)
+                        ErrorCategory.UNAVAILABLE_PRIVATE -> str(R.string.diag_advice_unavailable)
+                        ErrorCategory.FORMAT_UNSUPPORTED -> str(R.string.diag_advice_format)
+                        ErrorCategory.GENERIC -> str(R.string.diag_advice_generic)
+                    }
+                    val recoveryLabel = when (diag.recoveryAction) {
+                        RecoveryAction.RELOGIN_BROWSER -> str(R.string.recovery_relogin_browser)
+                        RecoveryAction.REFRESH_LINK -> str(R.string.recovery_refresh_link)
+                        RecoveryAction.RETRY_LOWER_QUALITY -> str(R.string.recovery_lower_quality)
+                        RecoveryAction.OPEN_BROWSER_SNIFFER -> str(R.string.recovery_open_sniffer)
+                        RecoveryAction.FREE_STORAGE -> str(R.string.recovery_free_storage)
+                        RecoveryAction.RETRY_NOW,
+                        RecoveryAction.TRY_DIRECT_ENGINE,
+                        RecoveryAction.UPDATE_YTDLP -> str(R.string.recovery_retry_now)
+                    }
+                    VeloBentoCard(
+                        tone = VeloCardTone.Low,
+                        neonColor = colors.danger,
+                        contentPadding = PaddingValues(VeloSpacing.xs),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("queue_error_diag_${task.id}")
+                    ) {
+                        Text(
+                            text = diagHint,
+                            style = VeloDS.type.caption.copy(fontWeight = FontWeight.SemiBold),
+                            color = colors.danger
+                        )
+                        if (task.errorMessage.isNotBlank()) {
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = task.errorMessage,
+                                style = VeloDS.type.monoTabular,
+                                color = colors.textSecondary,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(6.dp))
                     VeloButton(
-                        text = str(R.string.action_refresh_link),
-                        leadingIcon = VeloIcons.Refresh,
-                        variant = VeloButtonVariant.Secondary,
-                        onClick = onRefreshLink,
-                        modifier = Modifier.testTag("refresh_link_${task.id}")
+                        text = recoveryLabel,
+                        leadingIcon = VeloIcons.Fix,
+                        variant = VeloButtonVariant.Primary,
+                        onClick = {
+                            when (diag.recoveryAction) {
+                                RecoveryAction.RELOGIN_BROWSER -> onOpenBrowser(
+                                    task.pageSourceUrl.ifBlank { task.url },
+                                    task.useAccountDomain.ifBlank { null },
+                                    true
+                                )
+                                RecoveryAction.REFRESH_LINK -> onRefreshLink()
+                                RecoveryAction.RETRY_LOWER_QUALITY -> onRetryLowerQuality()
+                                RecoveryAction.OPEN_BROWSER_SNIFFER -> onOpenBrowser(
+                                    task.pageSourceUrl.ifBlank { task.url },
+                                    null,
+                                    false
+                                )
+                                RecoveryAction.FREE_STORAGE -> onOpenStorageSettings()
+                                RecoveryAction.RETRY_NOW,
+                                RecoveryAction.TRY_DIRECT_ENGINE,
+                                RecoveryAction.UPDATE_YTDLP -> onRetryNow()
+                            }
+                        },
+                        modifier = Modifier.testTag("queue_recovery_cta_${task.id}")
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                 }

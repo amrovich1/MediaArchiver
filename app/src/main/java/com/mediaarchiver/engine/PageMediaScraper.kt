@@ -102,9 +102,14 @@ object PageMediaScraper {
         skipCookies: Boolean = false
     ): ScrapedPageResult? = coroutineScope {
         val cookieHeader = DirectDownloader.buildCookieHeader(ctx, pageUrl, skipCookies = skipCookies)
+        val effectiveUa = if (!skipCookies) {
+            CookieSyncBridge.resolveEffectiveUserAgent(ctx, pageUrl, userAgent.ifBlank { DirectDownloader.DESKTOP_UA })
+        } else {
+            userAgent.ifBlank { DirectDownloader.DESKTOP_UA }
+        }
         val reqBuilder = Request.Builder()
             .url(pageUrl)
-            .header("User-Agent", userAgent.ifBlank { DirectDownloader.DESKTOP_UA })
+            .header("User-Agent", effectiveUa)
             .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
             .header("Accept-Language", "ar,en-US;q=0.9,en;q=0.8")
         customHeaders.forEach { (k, v) ->
@@ -115,6 +120,10 @@ object PageMediaScraper {
         }
 
         val (finalPageUrl, html) = DirectDownloader.httpClient.newCall(reqBuilder.build()).execute().use { resp ->
+            val resolvedFinalUrl = resp.request.url.toString()
+            if (!skipCookies) {
+                CookieSyncBridge.mergeResponseCookies(ctx, resolvedFinalUrl, resp.headers("Set-Cookie"))
+            }
             if (!resp.isSuccessful) return@coroutineScope null
             val contentType = resp.header("Content-Type").orEmpty()
             if (contentType.isNotBlank() &&
@@ -133,7 +142,7 @@ object PageMediaScraper {
                 }
                 String(bytes, 0, total, Charsets.UTF_8)
             }.orEmpty()
-            resp.request.url.toString() to bodyStr
+            resolvedFinalUrl to bodyStr
         }
 
         if (html.isBlank()) return@coroutineScope null

@@ -21,6 +21,7 @@ jobs:
       KS_PASS: ${{ secrets.KS_PASS }}
       KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
       KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+      GOOGLE_WEB_CLIENT_ID: ${{ secrets.GOOGLE_WEB_CLIENT_ID }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -49,6 +50,11 @@ jobs:
           if [ -n "$KEYSTORE_B64" ] && [ -n "$KS_PASS" ]; then
             echo "$KEYSTORE_B64" | base64 -d > app/contentslayer.jks
             echo "Using custom release keystore from secrets."
+            if [ -n "$KEY_ALIAS" ]; then
+              keytool -list -v -keystore app/contentslayer.jks -alias "$KEY_ALIAS" -storepass "$KS_PASS" | grep -E "SHA1:|SHA256:" || true
+            else
+              keytool -list -v -keystore app/contentslayer.jks -storepass "$KS_PASS" | grep -E "Alias name:|SHA1:|SHA256:" || true
+            fi
           else
             echo "No custom keystore secrets provided. Falling back to default built-in signing config."
           fi

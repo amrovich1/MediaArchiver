@@ -7,17 +7,23 @@ import android.content.res.Configuration
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.windowsizeclass.ExperimentalMaterial3WindowSizeClassApi
 import androidx.compose.material3.windowsizeclass.calculateWindowSizeClass
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.core.content.ContextCompat
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import com.mediaarchiver.di.VeloAppContainer
 import com.mediaarchiver.engine.DirectDownloader
 import com.mediaarchiver.engine.cleanUrl
 import com.mediaarchiver.engine.extractAllUrls
@@ -32,12 +38,21 @@ class MainActivity : FragmentActivity() {
     private val requestedTab = mutableStateOf<String?>(null)
     private val clipboardCaptureTrigger = mutableIntStateOf(0)
     private val isInPipMode = mutableStateOf(false)
+    private val isPrefsReady = mutableStateOf(false)
 
     private val notificationPermission =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
     @OptIn(ExperimentalMaterial3WindowSizeClassApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
+        val splashScreen = installSplashScreen()
+        val settingsStore = VeloAppContainer.from(applicationContext).settingsStore
+        if (!settingsStore.isPreloaded()) {
+            settingsStore.preloadBlocking(timeoutMs = 350L)
+        }
+        isPrefsReady.value = true
+        splashScreen.setKeepOnScreenCondition { !isPrefsReady.value }
+
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         requestNotificationPermissionIfNeeded()
@@ -49,9 +64,22 @@ class MainActivity : FragmentActivity() {
         addOnNewIntentListener { newIntent -> handleIncomingIntent(newIntent) }
 
         setContent {
+            val prefs by settingsStore.preferences.collectAsStateWithLifecycle(
+                initialValue = settingsStore.getCachedOrDefault()
+            )
+            LaunchedEffect(prefs.hideInRecents) {
+                if (prefs.hideInRecents) {
+                    window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                } else {
+                    window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                }
+            }
+
             val windowSizeClass = calculateWindowSizeClass(this)
             VeloApp(
                 sharedUrl = sharedUrl,
+                requestedTab = requestedTab,
+                clipboardCaptureTrigger = clipboardCaptureTrigger,
                 widthSizeClass = windowSizeClass.widthSizeClass,
                 isInPipMode = isInPipMode.value
             )
@@ -66,13 +94,13 @@ class MainActivity : FragmentActivity() {
                 android.app.AlertDialog.Builder(this)
                     .setTitle("App Crash Report")
                     .setMessage(content)
-                    .setPositiveButton("نسخ") { _, _ ->
+                    .setPositiveButton("Copy") { _, _ ->
                         val clipboard = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
                         clipboard.setPrimaryClip(android.content.ClipData.newPlainText("CrashLog", content))
-                        Toast.makeText(this, "تم نسخ تقرير الخطأ", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(this, "Crash log copied", Toast.LENGTH_SHORT).show()
                         crashFile.delete()
                     }
-                    .setNegativeButton("حذف") { _, _ ->
+                    .setNegativeButton("Delete") { _, _ ->
                         crashFile.delete()
                     }
                     .setCancelable(false)
@@ -130,6 +158,12 @@ class MainActivity : FragmentActivity() {
         val tab = i.getStringExtra(EXTRA_SHORTCUT_TAB)
         if (!tab.isNullOrBlank()) {
             requestedTab.value = tab
+        }
+
+        val forwardedShare = i.getStringExtra(EXTRA_SHARED_TEXT)
+        if (!forwardedShare.isNullOrBlank()) {
+            sharedUrl.value = forwardedShare
+            return
         }
 
         if (i.action == ACTION_CAPTURE_CLIPBOARD) {
@@ -237,5 +271,6 @@ class MainActivity : FragmentActivity() {
     companion object {
         const val ACTION_CAPTURE_CLIPBOARD = "com.mediaarchiver.action.CAPTURE_CLIPBOARD"
         const val EXTRA_SHORTCUT_TAB = "velo_shortcut_tab"
+        const val EXTRA_SHARED_TEXT = "velo_forwarded_shared_text"
     }
 }

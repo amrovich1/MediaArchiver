@@ -18,6 +18,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -43,17 +44,38 @@ import androidx.navigation.toRoute
 import com.mediaarchiver.QueueRuntimeState
 import com.mediaarchiver.R
 import com.mediaarchiver.data.repository.DownloadRepository
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import com.mediaarchiver.data.db.DownloadTaskEntity
+import com.mediaarchiver.data.repository.ArchiveRepository
 import com.mediaarchiver.engine.UpdateCheckResult
 import com.mediaarchiver.security.VeloUrlSecurity
 import com.mediaarchiver.ui.components.FullPlayerOverlay
 import com.mediaarchiver.ui.components.MiniPlayerBar
 import com.mediaarchiver.ui.components.VeloLogo
 import com.mediaarchiver.ui.designsystem.VeloAdaptiveRail
+import com.mediaarchiver.ui.designsystem.VeloBentoCard
+import com.mediaarchiver.ui.designsystem.VeloBottomSheet
+import com.mediaarchiver.ui.designsystem.VeloCardTone
 import com.mediaarchiver.ui.designsystem.VeloDS
 import com.mediaarchiver.ui.designsystem.VeloDockItem
 import com.mediaarchiver.ui.designsystem.VeloFloatingDock
 import com.mediaarchiver.ui.designsystem.VeloIcons
 import com.mediaarchiver.ui.designsystem.VeloMotion
+import com.mediaarchiver.ui.designsystem.VeloSearchField
+import com.mediaarchiver.ui.designsystem.VeloSpacing
 import com.mediaarchiver.ui.designsystem.VeloToastHost
 import com.mediaarchiver.ui.designsystem.rememberVeloDockScrollConnection
 import com.mediaarchiver.ui.designsystem.rememberVeloToastState
@@ -137,6 +159,8 @@ private val VeloTabs = listOf(
 @Composable
 fun VeloApp(
     sharedUrl: MutableState<String?>,
+    requestedTab: MutableState<String?> = remember { mutableStateOf(null) },
+    clipboardCaptureTrigger: MutableIntState = remember { mutableIntStateOf(0) },
     widthSizeClass: WindowWidthSizeClass,
     isInPipMode: Boolean = false,
     captureViewModel: CaptureViewModel = viewModel(),
@@ -171,6 +195,9 @@ fun VeloApp(
         val toastState = rememberVeloToastState()
         var dockCollapsed by remember { mutableStateOf(false) }
         var accountsRefreshTick by remember { mutableIntStateOf(0) }
+        var showGlobalSearch by remember { mutableStateOf(false) }
+        val allLibraryTasks by repository.libraryTasks.collectAsStateWithLifecycle(initialValue = emptyList())
+        val allQueueTasks by queueViewModel.queueTasks.collectAsStateWithLifecycle()
 
         val dockScrollConnection = rememberVeloDockScrollConnection { shouldCollapse ->
             if (dockCollapsed != shouldCollapse) {
@@ -214,6 +241,25 @@ fun VeloApp(
             if (incomingUrl != null && navReady) {
                 captureViewModel.onSharedUrlReceived(incomingUrl)
                 sharedUrl.value = null
+                navigateTo(VeloRoute.Capture)
+            }
+        }
+
+        val pendingTab = requestedTab.value
+        LaunchedEffect(pendingTab, navReady) {
+            if (!pendingTab.isNullOrBlank() && navReady) {
+                requestedTab.value = null
+                navigateById(pendingTab)
+            }
+        }
+
+        val clipTrigger = clipboardCaptureTrigger.intValue
+        LaunchedEffect(clipTrigger, navReady) {
+            if (clipTrigger > 0 && navReady) {
+                val cm = appContext.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+                val rawClip = cm?.primaryClip?.getItemAt(0)?.coerceToText(appContext)?.toString()
+                captureViewModel.checkClipboardCandidate(rawClip)
+                captureViewModel.acceptClipboardCandidate()
                 navigateTo(VeloRoute.Capture)
             }
         }
@@ -355,11 +401,27 @@ fun VeloApp(
                                                         isLoginFocus = false
                                                     )
                                                 )
-                                            }
+                                            },
+                                            onOpenGlobalSearch = { showGlobalSearch = true }
                                         )
                                     }
                                     composable<VeloRoute.Queue> {
-                                        QueueScreen(viewModel = queueViewModel)
+                                        QueueScreen(
+                                            viewModel = queueViewModel,
+                                            onOpenBrowser = { targetUrl, targetDomain, loginFocus ->
+                                                navController.navigate(
+                                                    VeloRoute.Browser(
+                                                        initialUrl = targetUrl,
+                                                        targetDomain = targetDomain,
+                                                        isLoginFocus = loginFocus
+                                                    )
+                                                )
+                                            },
+                                            onOpenStorageSettings = {
+                                                settingsViewModel.openSection(SettingsSection.STORAGE)
+                                                navigateTo(VeloRoute.Settings)
+                                            }
+                                        )
                                     }
                                     composable<VeloRoute.Library> {
                                         LibraryScreen(
@@ -465,6 +527,209 @@ fun VeloApp(
                     onCollapse = { playerViewModel.setExpanded(false) },
                     onClose = playerViewModel::close
                 )
+
+                VeloGlobalSearchSheet(
+                    visible = showGlobalSearch,
+                    libraryTasks = allLibraryTasks,
+                    queueTasks = allQueueTasks,
+                    onSelectLibraryTask = { task ->
+                        showGlobalSearch = false
+                        libraryViewModel.openDetail(task.id)
+                        navigateTo(VeloRoute.Library)
+                    },
+                    onSelectQueueTask = {
+                        showGlobalSearch = false
+                        navigateTo(VeloRoute.Queue)
+                    },
+                    onSelectSettingsSection = { section ->
+                        showGlobalSearch = false
+                        settingsViewModel.openSection(section)
+                        navigateTo(VeloRoute.Settings)
+                    },
+                    onDismiss = { showGlobalSearch = false }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun VeloGlobalSearchSheet(
+    visible: Boolean,
+    libraryTasks: List<DownloadTaskEntity>,
+    queueTasks: List<DownloadTaskEntity>,
+    onSelectLibraryTask: (DownloadTaskEntity) -> Unit,
+    onSelectQueueTask: (DownloadTaskEntity) -> Unit,
+    onSelectSettingsSection: (SettingsSection) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val colors = VeloDS.colors
+    var query by remember(visible) { mutableStateOf("") }
+    val trimmed = query.trim().lowercase()
+
+    val sectionLabels = mapOf(
+        SettingsSection.APPEARANCE to str(R.string.settings_appearance_section),
+        SettingsSection.DOWNLOADS to str(R.string.settings_download_section),
+        SettingsSection.PROFILES to str(R.string.settings_profiles_section),
+        SettingsSection.ACCOUNTS to str(R.string.settings_accounts_section),
+        SettingsSection.ENGINE to str(R.string.settings_engine_section),
+        SettingsSection.STORAGE to str(R.string.settings_storage_section),
+        SettingsSection.NETWORK to str(R.string.settings_network_section),
+        SettingsSection.PRIVACY to str(R.string.settings_privacy_section),
+        SettingsSection.ABOUT to str(R.string.settings_about_section)
+    )
+
+    val matchedQueue = remember(visible, trimmed, queueTasks) {
+        if (!visible) emptyList()
+        else if (trimmed.isEmpty()) queueTasks.take(3)
+        else queueTasks.filter {
+            it.title.lowercase().contains(trimmed) || it.url.lowercase().contains(trimmed)
+        }.take(6)
+    }
+
+    val matchedLibrary = remember(visible, trimmed, libraryTasks) {
+        if (!visible) emptyList()
+        else {
+            // Never expose Private Vault items inside unauthenticated global search
+            val publicItems = libraryTasks.filter { !it.isPrivateVault }
+            if (trimmed.isEmpty()) publicItems.take(5)
+            else publicItems.filter {
+                it.title.lowercase().contains(trimmed) ||
+                    it.channelName.lowercase().contains(trimmed) ||
+                    it.platform.lowercase().contains(trimmed) ||
+                    it.notes.lowercase().contains(trimmed) ||
+                    it.url.lowercase().contains(trimmed)
+            }.take(10)
+        }
+    }
+
+    val matchedSections = remember(visible, trimmed, sectionLabels) {
+        if (!visible || trimmed.isEmpty()) emptyList()
+        else sectionLabels.entries.filter { (sec, label) ->
+            label.lowercase().contains(trimmed) || sec.name.lowercase().contains(trimmed)
+        }
+    }
+
+    VeloBottomSheet(visible = visible, onDismiss = onDismiss) {
+        Text(
+            text = str(R.string.global_search_title),
+            style = VeloDS.type.headline,
+            color = colors.textPrimary
+        )
+        VeloSearchField(
+            query = query,
+            onQueryChange = { query = it },
+            placeholder = str(R.string.global_search_hint),
+            clearContentDescription = str(R.string.action_clear),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("global_search_input")
+        )
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 380.dp),
+            verticalArrangement = Arrangement.spacedBy(VeloSpacing.xs)
+        ) {
+            if (matchedQueue.isNotEmpty()) {
+                item(key = "gs_queue_hdr") {
+                    Text(
+                        text = str(R.string.nav_queue),
+                        style = VeloDS.type.caption.copy(fontWeight = FontWeight.Bold),
+                        color = colors.accent
+                    )
+                }
+                items(matchedQueue, key = { "q_${it.id}" }) { task ->
+                    GlobalSearchResultRow(
+                        title = task.title,
+                        subtitle = task.status.name,
+                        icon = VeloIcons.Queue,
+                        onClick = { onSelectQueueTask(task) }
+                    )
+                }
+            }
+
+            if (matchedLibrary.isNotEmpty()) {
+                item(key = "gs_lib_hdr") {
+                    Text(
+                        text = str(R.string.nav_library),
+                        style = VeloDS.type.caption.copy(fontWeight = FontWeight.Bold),
+                        color = colors.accent
+                    )
+                }
+                items(matchedLibrary, key = { "l_${it.id}" }) { task ->
+                    GlobalSearchResultRow(
+                        title = task.title,
+                        subtitle = task.platform.ifBlank { task.targetFormat.uppercase() },
+                        icon = if (task.isAudioOnly) VeloIcons.Audio else VeloIcons.Video,
+                        onClick = { onSelectLibraryTask(task) }
+                    )
+                }
+            }
+
+            if (matchedSections.isNotEmpty()) {
+                item(key = "gs_set_hdr") {
+                    Text(
+                        text = str(R.string.nav_settings),
+                        style = VeloDS.type.caption.copy(fontWeight = FontWeight.Bold),
+                        color = colors.accent
+                    )
+                }
+                items(matchedSections, key = { "s_${it.key.name}" }) { entry ->
+                    GlobalSearchResultRow(
+                        title = entry.value,
+                        subtitle = str(R.string.nav_settings),
+                        icon = VeloIcons.Settings,
+                        onClick = { onSelectSettingsSection(entry.key) }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GlobalSearchResultRow(
+    title: String,
+    subtitle: String,
+    icon: ImageVector,
+    onClick: () -> Unit
+) {
+    val colors = VeloDS.colors
+    VeloBentoCard(
+        tone = VeloCardTone.Low,
+        contentPadding = PaddingValues(horizontal = VeloSpacing.sm, vertical = VeloSpacing.xs),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(VeloSpacing.sm)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = colors.accent
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = VeloDS.type.body.copy(fontWeight = FontWeight.SemiBold),
+                    color = colors.textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (subtitle.isNotBlank()) {
+                    Text(
+                        text = subtitle,
+                        style = VeloDS.type.caption,
+                        color = colors.textSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
         }
     }
