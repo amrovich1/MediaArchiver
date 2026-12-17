@@ -168,8 +168,13 @@ object Downloader {
     fun updateEngine(ctx: Context): String {
         return try {
             ensureInit(ctx)
-            val status = YoutubeDL.getInstance().updateYoutubeDL(ctx, YoutubeDL.UpdateChannel._STABLE)
+            val status = YoutubeDL.getInstance().updateYoutubeDL(ctx, YoutubeDL.UpdateChannel._NIGHTLY)
             val version = runCatching { YoutubeDL.getInstance().versionName(ctx) }.getOrNull().orEmpty()
+            if (version.isNotBlank()) {
+                runCatching {
+                    runBlocking { SettingsDataStore(ctx).setEngineVersion(version) }
+                }
+            }
             "$status • v$version"
         } catch (t: Throwable) {
             throw DownloadFailedException(t.message ?: "Engine update failed")
@@ -1088,6 +1093,179 @@ private class ProgressTracker(
     }
 }
 
+// ============================ Format Fallback Ladder ============================
+
+enum class FormatFallbackStage {
+    PRIMARY_SELECTOR,
+    UNIVERSAL_BEST,
+    NO_FORMAT_FILTER,
+    DUMP_JSON_DIRECT_PICK,
+    GHOST_SNIFFER
+}
+
+data class DumpFormatCandidate(
+    val formatId: String,
+    val ext: String,
+    val protocol: String,
+    val width: Int,
+    val height: Int,
+    val url: String,
+    val hasVideo: Boolean,
+    val hasAudio: Boolean,
+    val tbr: Double,
+    val httpHeaders: Map<String, String> = emptyMap()
+)
+
+object FormatFallbackLadder {
+
+    private val FORMAT_ERROR_HINTS = listOf(
+        "requested format is not available",
+        "format is not available",
+        "no video formats found",
+        "requested format",
+        "only images are available"
+    )
+
+    fun isFormatUnavailableError(reason: String): Boolean {
+        val lower = reason.lowercase(Locale.US)
+        return FORMAT_ERROR_HINTS.any { lower.contains(it) }
+    }
+
+    fun ytdlpStages(): List<FormatFallbackStage> = listOf(
+        FormatFallbackStage.PRIMARY_SELECTOR,
+        FormatFallbackStage.UNIVERSAL_BEST,
+        FormatFallbackStage.NO_FORMAT_FILTER,
+        FormatFallbackStage.DUMP_JSON_DIRECT_PICK
+    )
+
+    fun nextStage(current: FormatFallbackStage): FormatFallbackStage? = when (current) {
+        FormatFallbackStage.PRIMARY_SELECTOR -> FormatFallbackStage.UNIVERSAL_BEST
+        FormatFallbackStage.UNIVERSAL_BEST -> FormatFallbackStage.NO_FORMAT_FILTER
+        FormatFallbackStage.NO_FORMAT_FILTER -> FormatFallbackStage.DUMP_JSON_DIRECT_PICK
+        FormatFallbackStage.DUMP_JSON_DIRECT_PICK -> FormatFallbackStage.GHOST_SNIFFER
+        FormatFallbackStage.GHOST_SNIFFER -> null
+    }
+
+    fun isStreamProtocol(protocol: String, url: String, ext: String): Boolean {
+        val p = protocol.lowercase(Locale.US)
+        val u = url.substringBefore('?').lowercase(Locale.US)
+        val e = ext.lowercase(Locale.US)
+        return p.contains("m3u8") ||
+            p.contains("dash") ||
+            p.contains("mpd") ||
+            u.endsWith(".m3u8") ||
+            u.endsWith(".mpd") ||
+            e == "m3u8" ||
+            e == "mpd"
+    }
+
+    fun parseDumpJsonFormats(rawJson: String): List<DumpFormatCandidate> {
+        val start = rawJson.indexOf('{')
+        val end = rawJson.lastIndexOf('}')
+        if (start < 0 || end <= start) return emptyList()
+        val root = runCatching { JSONObject(rawJson.substring(start, end + 1)) }.getOrNull() ?: return emptyList()
+
+        val result = ArrayList<DumpFormatCandidate>()
+        fun parseHeaderObj(obj: JSONObject?): Map<String, String> {
+            if (obj == null) return emptyMap()
+            val map = LinkedHashMap<String, String>()
+            val keys = obj.keys()
+            while (keys.hasNext()) {
+                val k = keys.next()
+                val v = obj.optString(k, "")
+                if (k.isNotBlank() && v.isNotBlank()) map[k] = v
+            }
+            return map
+        }
+
+        val rootHeaders = parseHeaderObj(root.optJSONObject("http_headers"))
+        val formats = root.optJSONArray("formats")
+        if (formats != null) {
+            for (i in 0 until formats.length()) {
+                val f = formats.optJSONObject(i) ?: continue
+                val fUrl = f.optString("url", "").trim()
+                val fmtId = f.optString("format_id", "").ifBlank { "fmt_$i" }
+                val ext = f.optString("ext", "")
+                val proto = f.optString("protocol", "")
+                val w = f.optInt("width", 0)
+                val h = f.optInt("height", 0)
+                val vcodec = f.optString("vcodec", "none")
+                val acodec = f.optString("acodec", "none")
+                val tbr = f.optDouble("tbr", 0.0).takeIf { !it.isNaN() } ?: 0.0
+                val hdrs = rootHeaders + parseHeaderObj(f.optJSONObject("http_headers"))
+                result.add(
+                    DumpFormatCandidate(
+                        formatId = fmtId,
+                        ext = ext,
+                        protocol = proto,
+                        width = w,
+                        height = h,
+                        url = fUrl,
+                        hasVideo = vcodec != "none" && vcodec.isNotBlank(),
+                        hasAudio = acodec != "none" && acodec.isNotBlank(),
+                        tbr = tbr,
+                        httpHeaders = hdrs
+                    )
+                )
+            }
+        }
+
+        if (result.isEmpty()) {
+            val topUrl = root.optString("url", "").trim()
+            if (topUrl.startsWith("http", ignoreCase = true)) {
+                result.add(
+                    DumpFormatCandidate(
+                        formatId = root.optString("format_id", "direct"),
+                        ext = root.optString("ext", "mp4"),
+                        protocol = root.optString("protocol", "https"),
+                        width = root.optInt("width", 0),
+                        height = root.optInt("height", 0),
+                        url = topUrl,
+                        hasVideo = true,
+                        hasAudio = true,
+                        tbr = root.optDouble("tbr", 0.0).takeIf { !it.isNaN() } ?: 0.0,
+                        httpHeaders = rootHeaders
+                    )
+                )
+            }
+        }
+        return result
+    }
+
+    fun pickBestDirectFormat(candidates: List<DumpFormatCandidate>, audioOnly: Boolean): DumpFormatCandidate? {
+        val valid = candidates.filter {
+            val u = it.url.trim().lowercase(Locale.US)
+            u.startsWith("http://") || u.startsWith("https://")
+        }
+        if (valid.isEmpty()) return null
+        return if (audioOnly) {
+            valid.sortedWith(
+                compareByDescending<DumpFormatCandidate> { it.hasAudio && !it.hasVideo }
+                    .thenByDescending { it.ext.equals("m4a", true) || it.ext.equals("mp3", true) }
+                    .thenByDescending { !isStreamProtocol(it.protocol, it.url, it.ext) }
+                    .thenByDescending { it.tbr }
+            ).firstOrNull()
+        } else {
+            valid.sortedWith(
+                compareByDescending<DumpFormatCandidate> { it.hasVideo && it.hasAudio }
+                    .thenByDescending { it.hasVideo }
+                    .thenByDescending { it.height }
+                    .thenByDescending { it.width }
+                    .thenByDescending { !isStreamProtocol(it.protocol, it.url, it.ext) }
+                    .thenByDescending { it.ext.equals("mp4", true) }
+                    .thenByDescending { it.tbr }
+            ).firstOrNull()
+        }
+    }
+
+    fun formatTraceLines(candidates: List<DumpFormatCandidate>): List<String> {
+        if (candidates.isEmpty()) return emptyList()
+        return candidates.take(25).map { c ->
+            "format_id=${c.formatId} ext=${c.ext.ifBlank { "?" }} protocol=${c.protocol.ifBlank { "?" }} width=${c.width} height=${c.height}"
+        }
+    }
+}
+
 // ============================ Task Download Session ============================
 
 class DownloadSession(
@@ -1105,6 +1283,8 @@ class DownloadSession(
     private val lock = ReentrantLock()
     private val unpaused = lock.newCondition()
     private val processId = Downloader.processIdForTask(spec.taskId)
+    private val activeFfmpegProc = java.util.concurrent.atomic.AtomicReference<Process?>(null)
+    private val activeFallbackDirectSession = java.util.concurrent.atomic.AtomicReference<ActiveDownloadSession?>(null)
 
     @Volatile
     private var paused = false
@@ -1153,6 +1333,7 @@ class DownloadSession(
             paused = false
             unpaused.signalAll()
         }
+        activeFallbackDirectSession.get()?.resume()
     }
 
     override fun cancel(): Boolean {
@@ -1172,6 +1353,11 @@ class DownloadSession(
             YoutubeDL.getInstance().destroyProcessById(processId)
         } catch (_: Throwable) {
         }
+        runCatching { activeFfmpegProc.get()?.destroyForcibly() }
+        runCatching {
+            if (cancelled) activeFallbackDirectSession.get()?.cancel()
+            else activeFallbackDirectSession.get()?.pause(waitingForNetwork)
+        }
     }
 
     private fun waitIfPaused() {
@@ -1189,13 +1375,14 @@ class DownloadSession(
         }
     }
 
-    private fun buildRequest(
+    internal fun buildRequest(
         targetUrl: String,
         dir: File,
         attempt: Attempt,
         youtube: Boolean,
         instagram: Boolean,
-        infoJsonFile: File? = null
+        infoJsonFile: File? = null,
+        fallbackStage: FormatFallbackStage = FormatFallbackStage.PRIMARY_SELECTOR
     ): YoutubeDLRequest {
         val request = if (infoJsonFile != null && infoJsonFile.exists()) {
             YoutubeDLRequest(emptyList<String>()).apply {
@@ -1212,8 +1399,6 @@ class DownloadSession(
         request.addOption("--fragment-retries", "10")
         request.addOption("--file-access-retries", "5")
         request.addOption("--concurrent-fragments", spec.concurrentFragments.coerceIn(1, 8).toString())
-        // Pinterest's pinimg CDN returns empty bodies to chunked range requests;
-        // 1DM-style direct download uses plain segmented ranges instead.
         val isPinterest = targetUrl.contains("pinterest.", true) || targetUrl.contains("pin.it", true)
         if (!isPinterest) {
             request.addOption("--http-chunk-size", "10M")
@@ -1250,47 +1435,60 @@ class DownloadSession(
             accountDomainOverride = spec.useAccountDomain
         )
 
-        if (spec.audioOnly) {
-            val fmt = spec.audioFormat.ext
-            if (fmt == "m4a") {
-                request.addOption("-f", "ba[ext=m4a]/ba/b")
-            } else {
-                request.addOption("-f", "ba/b")
+        when (fallbackStage) {
+            FormatFallbackStage.UNIVERSAL_BEST -> {
+                if (spec.audioOnly) {
+                    request.addOption("-f", "ba/b")
+                    request.addOption("-x")
+                } else {
+                    request.addOption("-f", "b/bv*+ba")
+                }
             }
-            request.addOption("-x")
-            request.addOption("--audio-format", fmt)
-            if (fmt != AudioFormat.FLAC.ext) {
-                request.addOption("--audio-quality", "${spec.audioBitrateKbps}K")
+            FormatFallbackStage.NO_FORMAT_FILTER -> {
+                if (spec.audioOnly) {
+                    request.addOption("-x")
+                }
             }
-        } else {
-            val h = spec.maxHeight
-            val filter = if (h > 0) "[height<=?$h]" else ""
-            if (isPinterest) {
-                // Pinterest formats are already muxed MP4/HLS; asking for
-                // bv*+ba can pick a fragment stream that downloads empty.
-                // Vertical pins report height=1280 for a 720p-wide video, so
-                // a height filter matches nothing ("Requested format is not
-                // available"). Filter by width for Pinterest instead.
-                val wFilter = if (h > 0) "[width<=?$h]" else ""
-                request.addOption("-f", "b[ext=mp4]$wFilter/b$wFilter/b[ext=mp4]/b")
-            } else {
-                request.addOption("-f", "bv*$filter+ba/b$filter/b")
-            }
-            if (spec.videoContainer == VideoContainer.MP4) {
-                request.addOption("-S", "res,ext:mp4:m4a")
-                request.addOption("--merge-output-format", "mp4")
-            } else {
-                request.addOption("-S", "res")
-                request.addOption("--merge-output-format", spec.videoContainer.ext)
-                request.addOption("--remux-video", spec.videoContainer.ext)
-            }
+            FormatFallbackStage.PRIMARY_SELECTOR -> {
+                if (spec.audioOnly) {
+                    val fmt = spec.audioFormat.ext
+                    if (fmt == "m4a") {
+                        request.addOption("-f", "ba[ext=m4a]/ba/b")
+                    } else {
+                        request.addOption("-f", "ba/b")
+                    }
+                    request.addOption("-x")
+                    request.addOption("--audio-format", fmt)
+                    if (fmt != AudioFormat.FLAC.ext) {
+                        request.addOption("--audio-quality", "${spec.audioBitrateKbps}K")
+                    }
+                } else {
+                    val h = spec.maxHeight
+                    val filter = if (h > 0) "[height<=?$h]" else ""
+                    if (isPinterest) {
+                        val wFilter = if (h > 0) "[width<=?$h]" else ""
+                        request.addOption("-f", "b[ext=mp4]$wFilter/b$wFilter/b[ext=mp4]/b")
+                    } else {
+                        request.addOption("-f", "bv*$filter+ba/b$filter/b")
+                    }
+                    if (spec.videoContainer == VideoContainer.MP4) {
+                        request.addOption("-S", "res,ext:mp4:m4a")
+                        request.addOption("--merge-output-format", "mp4")
+                    } else {
+                        request.addOption("-S", "res")
+                        request.addOption("--merge-output-format", spec.videoContainer.ext)
+                        request.addOption("--remux-video", spec.videoContainer.ext)
+                    }
 
-            if (!spec.subtitleLang.isNullOrBlank()) {
-                request.addOption("--write-subs")
-                request.addOption("--write-auto-subs")
-                request.addOption("--sub-langs", spec.subtitleLang)
-                request.addOption("--embed-subs")
+                    if (!spec.subtitleLang.isNullOrBlank()) {
+                        request.addOption("--write-subs")
+                        request.addOption("--write-auto-subs")
+                        request.addOption("--sub-langs", spec.subtitleLang)
+                        request.addOption("--embed-subs")
+                    }
+                }
             }
+            else -> Unit
         }
 
         if (spec.hasPrimaryClip) {
@@ -1351,6 +1549,190 @@ class DownloadSession(
         return subfolder to rendered
     }
 
+    private fun saveProducedFile(file: File, fallbackTitle: String): SavedMediaResult {
+        finishing = true
+        emitStatusIfNew("جاري المعالجة…")
+        val (subfolder, customName) = resolveSubfolderAndDisplayName(file, fallbackTitle)
+        return Downloader.saveToDevice(ctx, file, spec.audioOnly, subfolder, customName)
+    }
+
+    private fun downloadViaDirectOrFfmpeg(
+        dir: File,
+        streamUrl: String,
+        isStreamManifest: Boolean,
+        referer: String,
+        userAgent: String,
+        cookieHeader: String,
+        extraHeaders: Map<String, String>,
+        suggestedTitle: String,
+        traceEntries: MutableList<String>
+    ): SavedMediaResult? {
+        val cleanTitle = com.mediaarchiver.security.VeloUrlSecurity.sanitizeFileName(
+            suggestedTitle.ifBlank { spec.title }.ifBlank { "velo_media_${spec.taskId}" }
+        ).ifBlank { "velo_media_${spec.taskId}" }
+        val ext = if (spec.audioOnly) spec.audioFormat.ext else spec.videoContainer.ext
+        val destFile = File(dir, "$cleanTitle.$ext")
+
+        val mergedHeaders = LinkedHashMap<String, String>()
+        mergedHeaders.putAll(spec.customHeaders)
+        mergedHeaders.putAll(extraHeaders)
+        if (cookieHeader.isNotBlank()) mergedHeaders["Cookie"] = cookieHeader
+        if (referer.isNotBlank()) mergedHeaders["Referer"] = referer
+        if (userAgent.isNotBlank()) mergedHeaders["User-Agent"] = userAgent
+
+        if (isStreamManifest || streamUrl.contains(".m3u8", true) || streamUrl.contains(".mpd", true)) {
+            emitStatusIfNew("جاري التحميل (FFmpeg)…")
+            val ffRes = FFmpegStreamDownloader.downloadCopy(
+                ctx = ctx,
+                streamUrl = streamUrl,
+                destFile = destFile,
+                userAgent = userAgent.ifBlank { spec.customUserAgent.ifBlank { Downloader.BROWSER_UA_STRING } },
+                refererUrl = referer.ifBlank { spec.refererUrl },
+                cookieHeader = cookieHeader,
+                customHeaders = mergedHeaders,
+                audioOnly = spec.audioOnly,
+                clipStartSec = spec.clipStart,
+                clipEndSec = spec.clipEnd,
+                processHolder = activeFfmpegProc,
+                isCancelled = { cancelled || paused || waitingForNetwork },
+                onStatus = { emitStatusIfNew(it) },
+                onProgress = { listener.onProgress(it) }
+            )
+            if (cancelled) throw DownloadCancelledException()
+            if (waitingForNetwork) throw DownloadWaitingNetworkException()
+            if (ffRes.isSuccess) {
+                traceEntries.add("FFmpeg-Copy OK -> ${destFile.name} (${destFile.length()} B)")
+                return saveProducedFile(ffRes.getOrThrow(), cleanTitle)
+            }
+            traceEntries.add("FFmpeg-Copy FAIL -> ${ffRes.exceptionOrNull()?.message ?: "unknown"}")
+            return null
+        }
+
+        // Direct HTTP(S) stream: prefer multi-connection DirectDownloadSession when DB is accessible, fallback to stream copy
+        val probeSpec = spec.copy(
+            url = streamUrl,
+            refererUrl = referer.ifBlank { spec.refererUrl },
+            customUserAgent = userAgent.ifBlank { spec.customUserAgent },
+            customHeaders = mergedHeaders,
+            title = cleanTitle,
+            mimeType = if (spec.audioOnly) "audio/${spec.audioFormat.ext}" else "video/mp4"
+        )
+        val db = runCatching { com.mediaarchiver.data.db.VeloDatabase.getInstance(ctx) }.getOrNull()
+        if (db != null) {
+            val directAttempt = runCatching {
+                val directSess = DirectDownloadSession(
+                    ctx = ctx,
+                    spec = probeSpec,
+                    segmentDao = db.downloadSegmentDao(),
+                    taskDao = db.downloadTaskDao(),
+                    isNetworkAvailable = isNetworkAvailable,
+                    listener = listener
+                )
+                activeFallbackDirectSession.set(directSess)
+                try {
+                    directSess.run()
+                } finally {
+                    activeFallbackDirectSession.compareAndSet(directSess, null)
+                }
+            }
+            if (cancelled) throw DownloadCancelledException()
+            if (waitingForNetwork) throw DownloadWaitingNetworkException()
+            if (directAttempt.isSuccess) {
+                traceEntries.add("DirectDownloadSession OK -> ${cleanTitle}")
+                return directAttempt.getOrThrow()
+            }
+            traceEntries.add("DirectDownloadSession FAIL -> ${directAttempt.exceptionOrNull()?.message ?: "unknown"}")
+        }
+
+        emitStatusIfNew("جاري التحميل المباشر…")
+        val ok = Downloader.downloadDirectToFile(
+            directUrl = streamUrl,
+            destFile = destFile,
+            referer = referer.ifBlank { spec.refererUrl }.takeIf { it.isNotBlank() },
+            speedLimitKbps = spec.speedLimitKbps
+        ) { dl, tot ->
+            val frac = if (tot > 0) (dl.toFloat() / tot.toFloat()).coerceIn(0f, 1f) else 0f
+            listener.onProgress(ProgressUpdate(frac, dl, tot, "", ""))
+        }
+        if (cancelled) throw DownloadCancelledException()
+        if (ok) {
+            traceEntries.add("DirectStream OK -> ${destFile.name}")
+            return saveProducedFile(destFile, cleanTitle)
+        }
+        traceEntries.add("DirectStream FAIL")
+        return null
+    }
+
+    private fun runDumpJsonDirectPick(
+        targetUrl: String,
+        dir: File,
+        attempt: Attempt,
+        youtube: Boolean,
+        instagram: Boolean,
+        traceEntries: MutableList<String>
+    ): SavedMediaResult? {
+        emitStatusIfNew("جاري استخراج الصيغ مباشرة…")
+        val mergedHeaders = LinkedHashMap<String, String>()
+        if (spec.refererUrl.isNotBlank()) mergedHeaders["Referer"] = spec.refererUrl
+        if (spec.basicAuthHeader.isNotBlank()) mergedHeaders["Authorization"] = spec.basicAuthHeader
+        mergedHeaders.putAll(spec.customHeaders)
+
+        val request = YoutubeDLRequest(targetUrl).apply {
+            addOption("--dump-single-json")
+            addOption("--no-playlist")
+            addOption("--skip-download")
+            addOption("--no-warnings")
+            Downloader.addAttemptOptions(
+                request = this,
+                ctx = ctx,
+                attempt = attempt,
+                youtube = youtube,
+                instagram = instagram,
+                targetUrl = targetUrl,
+                customHeaders = mergedHeaders,
+                userAgentOverride = spec.customUserAgent.takeIf { it.isNotBlank() },
+                accountDomainOverride = spec.useAccountDomain
+            )
+        }
+
+        val rawOut = runCatching {
+            YoutubeDL.getInstance().execute(request, "$processId-dump").out
+        }.onFailure { err ->
+            traceEntries.add("Stage 4 (--dump-single-json) [${attempt.label()}] FAIL: ${Downloader.extractReason(err)}")
+        }.getOrNull() ?: return null
+
+        val formats = FormatFallbackLadder.parseDumpJsonFormats(rawOut)
+        val formattedList = FormatFallbackLadder.formatTraceLines(formats)
+        if (formattedList.isNotEmpty()) {
+            traceEntries.add("Stage 4 formats (${formats.size}):\n  " + formattedList.joinToString("\n  "))
+        } else {
+            traceEntries.add("Stage 4 (--dump-single-json): 0 formats parsed")
+        }
+
+        val picked = FormatFallbackLadder.pickBestDirectFormat(formats, spec.audioOnly) ?: return null
+        val isManifest = FormatFallbackLadder.isStreamProtocol(picked.protocol, picked.url, picked.ext)
+        val reqUa = picked.httpHeaders.entries.firstOrNull { it.key.equals("User-Agent", true) }?.value
+            ?: spec.customUserAgent.ifBlank { Downloader.BROWSER_UA_STRING }
+        val reqRef = picked.httpHeaders.entries.firstOrNull { it.key.equals("Referer", true) }?.value
+            ?: spec.refererUrl
+        val reqCookie = picked.httpHeaders.entries.firstOrNull { it.key.equals("Cookie", true) }?.value.orEmpty()
+
+        traceEntries.add(
+            "Stage 4 picked format_id=${picked.formatId} ext=${picked.ext} protocol=${picked.protocol} ${picked.width}x${picked.height}"
+        )
+        return downloadViaDirectOrFfmpeg(
+            dir = dir,
+            streamUrl = picked.url,
+            isStreamManifest = isManifest,
+            referer = reqRef,
+            userAgent = reqUa,
+            cookieHeader = reqCookie,
+            extraHeaders = picked.httpHeaders,
+            suggestedTitle = spec.title,
+            traceEntries = traceEntries
+        )
+    }
+
     override fun run(): SavedMediaResult {
         Downloader.ensureInit(ctx)
 
@@ -1365,118 +1747,278 @@ class DownloadSession(
         val dir = Downloader.taskDir(ctx, spec.taskId)
         dir.mkdirs()
 
+        val traceEntries = ArrayList<String>()
         val resolvedUrl = Downloader.resolveInstagramUrl(spec.url)
         val youtube = Downloader.isYoutube(resolvedUrl)
         val instagram = Downloader.isInstagram(resolvedUrl)
         val useCookiesForSession = !spec.skipCookies && Downloader.hasCookiesForUrl(ctx, resolvedUrl)
 
-        val preferred = if (spec.hasPreferred && !(spec.skipCookies && spec.preferredCookies)) {
-            Attempt(spec.preferredClient, spec.preferredCookies)
-        } else if (youtube) {
-            runCatching {
-                val (isSet, pair) = runBlocking { SettingsDataStore(ctx).getLastSuccessfulClientPair() }
-                if (isSet) Attempt(pair.first, pair.second && useCookiesForSession) else null
-            }.getOrNull()
-        } else null
-
-        val attempts = Downloader.buildAttempts(resolvedUrl, useCookiesForSession, preferred)
-        val errors = ArrayList<String>()
         var savedOk = false
-        val validInfoJsonFile = spec.infoJsonPath
-            .takeIf { it.isNotBlank() && !spec.skipCookies }
-            ?.let { File(it) }
-            ?.takeIf {
-                it.exists() && it.length() > 128L &&
-                    (System.currentTimeMillis() - it.lastModified()) < 2 * 60 * 60 * 1000L
-            }
-        var tryInfoJsonFirst = validInfoJsonFile != null
-
         try {
+            // Direct manifest (.m3u8 / .mpd) fast path: copy directly via FFmpeg without invoking yt-dlp page extraction
+            val isDirectManifest = resolvedUrl.substringBefore('?').endsWith(".m3u8", true) ||
+                resolvedUrl.substringBefore('?').endsWith(".mpd", true) ||
+                spec.mimeType.contains("mpegurl", true) ||
+                spec.mimeType.contains("dash+xml", true)
+            if (isDirectManifest) {
+                traceEntries.add("Direct manifest fast-path detected")
+                val cookieHdr = if (!spec.skipCookies) {
+                    DirectDownloader.buildCookieHeader(ctx, resolvedUrl, skipCookies = false, accountDomain = spec.useAccountDomain)
+                } else ""
+                val directResult = downloadViaDirectOrFfmpeg(
+                    dir = dir,
+                    streamUrl = resolvedUrl,
+                    isStreamManifest = true,
+                    referer = spec.refererUrl,
+                    userAgent = spec.customUserAgent,
+                    cookieHeader = cookieHdr,
+                    extraHeaders = spec.customHeaders,
+                    suggestedTitle = spec.title,
+                    traceEntries = traceEntries
+                )
+                if (directResult != null) {
+                    savedOk = true
+                    return directResult
+                }
+            }
+
+            // If a raw Pinterest page URL reached DownloadSession directly, resolve it via PinterestResolver first
+            if (PinterestParser.isPinterestHost(resolvedUrl) && !PinterestParser.isDirectPinimgMedia(resolvedUrl) && !isDirectManifest) {
+                val pinOutcome = runCatching {
+                    runBlocking {
+                        PinterestResolver().resolve(
+                            url = resolvedUrl,
+                            ctx = ResolverContext(
+                                appContext = ctx,
+                                httpClient = DirectDownloader.fastProbeClient,
+                                userAgent = spec.customUserAgent.ifBlank { DirectDownloader.DESKTOP_UA },
+                                customHeaders = spec.customHeaders,
+                                skipCookies = spec.skipCookies,
+                                trace = { msg -> traceEntries.add("Pinterest: $msg") }
+                            )
+                        )
+                    }
+                }.getOrNull()
+                if (pinOutcome is InspectOutcome.YtDlpMedia && !pinOutcome.info.directMediaUrl.isNullOrBlank()) {
+                    val chosen = pinOutcome.info.qualities.firstOrNull { !it.isHls && it.streamUrl.isNotBlank() }
+                        ?: pinOutcome.info.qualities.firstOrNull { it.streamUrl.isNotBlank() }
+                    val streamUrl = chosen?.streamUrl ?: pinOutcome.info.directMediaUrl!!
+                    val isHls = chosen?.isHls ?: streamUrl.contains(".m3u8", true)
+                    val dlRes = downloadViaDirectOrFfmpeg(
+                        dir = dir,
+                        streamUrl = streamUrl,
+                        isStreamManifest = isHls,
+                        referer = "https://www.pinterest.com/",
+                        userAgent = chosen?.headers?.get("User-Agent") ?: spec.customUserAgent,
+                        cookieHeader = chosen?.headers?.get("Cookie").orEmpty(),
+                        extraHeaders = chosen?.headers ?: pinOutcome.info.streamHeaders,
+                        suggestedTitle = pinOutcome.info.title,
+                        traceEntries = traceEntries
+                    )
+                    if (dlRes != null) {
+                        savedOk = true
+                        return dlRes
+                    }
+                } else if (pinOutcome is InspectOutcome.DirectFile) {
+                    val imgRes = downloadViaDirectOrFfmpeg(
+                        dir = dir,
+                        streamUrl = pinOutcome.file.finalUrl.ifBlank { pinOutcome.file.url },
+                        isStreamManifest = false,
+                        referer = pinOutcome.file.refererUrl,
+                        userAgent = spec.customUserAgent,
+                        cookieHeader = "",
+                        extraHeaders = pinOutcome.file.customHeaders,
+                        suggestedTitle = pinOutcome.file.fileName.substringBeforeLast('.'),
+                        traceEntries = traceEntries
+                    )
+                    if (imgRes != null) {
+                        savedOk = true
+                        return imgRes
+                    }
+                }
+            }
+
+            val preferred = if (spec.hasPreferred && !(spec.skipCookies && spec.preferredCookies)) {
+                Attempt(spec.preferredClient, spec.preferredCookies)
+            } else if (youtube) {
+                runCatching {
+                    val (isSet, pair) = runBlocking { SettingsDataStore(ctx).getLastSuccessfulClientPair() }
+                    if (isSet) Attempt(pair.first, pair.second && useCookiesForSession) else null
+                }.getOrNull()
+            } else null
+
+            val attempts = Downloader.buildAttempts(resolvedUrl, useCookiesForSession, preferred)
+            val errors = ArrayList<String>()
+            val validInfoJsonFile = spec.infoJsonPath
+                .takeIf { it.isNotBlank() && !spec.skipCookies }
+                ?.let { File(it) }
+                ?.takeIf {
+                    it.exists() && it.length() > 128L &&
+                        (System.currentTimeMillis() - it.lastModified()) < 2 * 60 * 60 * 1000L
+                }
+            var tryInfoJsonFirst = validInfoJsonFile != null
+
             var index = 0
             while (index < attempts.size) {
-                waitIfPaused()
-                if (cancelled) throw DownloadCancelledException()
-                if (waitingForNetwork || !isNetworkAvailable()) throw DownloadWaitingNetworkException()
-
                 val attempt = attempts[index]
-                val usingCachedInfoJson = tryInfoJsonFirst && index == 0
-                emitStatusIfNew(if (usingCachedInfoJson) "جاري التحميل…" else "جاري تحليل الرابط…")
-                tracker.onNewProcess()
+                var stage = FormatFallbackStage.PRIMARY_SELECTOR
 
-                var threw: Throwable? = null
-                try {
-                    val request = buildRequest(
-                        targetUrl = resolvedUrl,
-                        dir = dir,
-                        attempt = attempt,
-                        youtube = youtube,
-                        instagram = instagram,
-                        infoJsonFile = if (usingCachedInfoJson) validInfoJsonFile else null
-                    )
-                    YoutubeDL.getInstance().execute(request, processId) { percent, _, line ->
-                        Downloader.translateYtdlpStatusLine(line)?.let { mapped ->
-                            emitStatusIfNew(mapped)
+                while (true) {
+                    waitIfPaused()
+                    if (cancelled) throw DownloadCancelledException()
+                    if (waitingForNetwork || !isNetworkAvailable()) throw DownloadWaitingNetworkException()
+
+                    if (stage == FormatFallbackStage.DUMP_JSON_DIRECT_PICK) {
+                        val dumpPickedResult = runDumpJsonDirectPick(
+                            targetUrl = resolvedUrl,
+                            dir = dir,
+                            attempt = attempt,
+                            youtube = youtube,
+                            instagram = instagram,
+                            traceEntries = traceEntries
+                        )
+                        if (cancelled) throw DownloadCancelledException()
+                        if (waitingForNetwork) throw DownloadWaitingNetworkException()
+                        if (dumpPickedResult != null) {
+                            savedOk = true
+                            return dumpPickedResult
                         }
-                        val update = tracker.update(percent, line)
-                        listener.onProgress(update)
-                        if (percent >= 99.5f &&
-                            lastEmittedStatus != "جاري دمج الصوت والفيديو…" &&
-                            lastEmittedStatus != "جاري المعالجة…"
-                        ) {
-                            emitStatusIfNew("جاري المعالجة…")
-                        }
+                        break
                     }
-                } catch (t: Throwable) {
-                    threw = t
-                }
 
-                if (cancelled) throw DownloadCancelledException()
-                if (waitingForNetwork || (!isNetworkAvailable() && paused)) {
-                    throw DownloadWaitingNetworkException()
-                }
+                    val usingCachedInfoJson = tryInfoJsonFirst && index == 0 && stage == FormatFallbackStage.PRIMARY_SELECTOR
+                    emitStatusIfNew(
+                        when {
+                            usingCachedInfoJson -> "جاري التحميل…"
+                            stage != FormatFallbackStage.PRIMARY_SELECTOR -> "جاري الإصلاح التلقائي للصيغة…"
+                            else -> "جاري تحليل الرابط…"
+                        }
+                    )
+                    tracker.onNewProcess()
 
-                val result = findResult(dir)
-                if (result != null) {
-                    finishing = true
-                    if (youtube) {
-                        runCatching {
-                            runBlocking {
-                                SettingsDataStore(ctx).setLastSuccessfulClient(attempt.client, attempt.useCookies)
+                    var threw: Throwable? = null
+                    try {
+                        val request = buildRequest(
+                            targetUrl = resolvedUrl,
+                            dir = dir,
+                            attempt = attempt,
+                            youtube = youtube,
+                            instagram = instagram,
+                            infoJsonFile = if (usingCachedInfoJson) validInfoJsonFile else null,
+                            fallbackStage = stage
+                        )
+                        YoutubeDL.getInstance().execute(request, processId) { percent, _, line ->
+                            Downloader.translateYtdlpStatusLine(line)?.let { mapped ->
+                                emitStatusIfNew(mapped)
+                            }
+                            val update = tracker.update(percent, line)
+                            listener.onProgress(update)
+                            if (percent >= 99.5f &&
+                                lastEmittedStatus != "جاري دمج الصوت والفيديو…" &&
+                                lastEmittedStatus != "جاري المعالجة…"
+                            ) {
+                                emitStatusIfNew("جاري المعالجة…")
                             }
                         }
+                    } catch (t: Throwable) {
+                        threw = t
                     }
-                    emitStatusIfNew("جاري المعالجة…")
-                    val (subfolder, customName) = resolveSubfolderAndDisplayName(result, spec.title)
-                    val saved = Downloader.saveToDevice(ctx, result, spec.audioOnly, subfolder, customName)
-                    savedOk = true
-                    return saved
+
+                    if (cancelled) throw DownloadCancelledException()
+                    if (waitingForNetwork || (!isNetworkAvailable() && paused)) {
+                        throw DownloadWaitingNetworkException()
+                    }
+
+                    val result = findResult(dir)
+                    if (result != null) {
+                        if (youtube) {
+                            runCatching {
+                                runBlocking {
+                                    SettingsDataStore(ctx).setLastSuccessfulClient(attempt.client, attempt.useCookies)
+                                }
+                            }
+                        }
+                        savedOk = true
+                        return saveProducedFile(result, spec.title)
+                    }
+
+                    if (waitingForNetwork) throw DownloadWaitingNetworkException()
+                    if (paused) continue
+
+                    if (!isNetworkAvailable()) {
+                        throw DownloadWaitingNetworkException()
+                    }
+
+                    val reason = if (threw != null) {
+                        Downloader.extractReason(threw)
+                    } else {
+                        "No media file produced"
+                    }
+                    traceEntries.add("Attempt[${attempt.label()}] Stage[$stage] FAIL: $reason")
+
+                    if (usingCachedInfoJson) {
+                        tryInfoJsonFirst = false
+                        runCatching { validInfoJsonFile?.delete() }
+                        errors.add("${attempt.label()} (cached-info): $reason")
+                        continue
+                    }
+
+                    // Format fallback ladder inside the SAME attempt before switching client or failing
+                    if (FormatFallbackLadder.isFormatUnavailableError(reason) || stage == FormatFallbackStage.PRIMARY_SELECTOR) {
+                        val next = FormatFallbackLadder.nextStage(stage)
+                        if (next != null && next != FormatFallbackStage.GHOST_SNIFFER) {
+                            stage = next
+                            continue
+                        }
+                    }
+
+                    errors.add("${attempt.label()}: $reason")
+                    if (Downloader.isTerminal(reason)) {
+                        index = attempts.size
+                    }
+                    break
                 }
-
-                if (waitingForNetwork) throw DownloadWaitingNetworkException()
-                if (paused) continue
-
-                if (!isNetworkAvailable()) {
-                    throw DownloadWaitingNetworkException()
-                }
-
-                val reason = if (threw != null) {
-                    Downloader.extractReason(threw)
-                } else {
-                    "No media file produced"
-                }
-
-                // If fast-start --load-info-json failed (e.g. expired CDN URL), fall back immediately to live URL extraction for the same attempt
-                if (usingCachedInfoJson) {
-                    tryInfoJsonFirst = false
-                    runCatching { validInfoJsonFile?.delete() }
-                    errors.add("${attempt.label()} (cached-info): $reason")
-                    continue
-                }
-
-                errors.add("${attempt.label()}: $reason")
-
-                if (Downloader.isTerminal(reason)) break
                 index++
+            }
+
+            // Stage 5: Automatic Headless Ghost Sniffer (12s) before legacy embeds / failure
+            val sniffSourceUrl = spec.pageSourceUrl.ifBlank { resolvedUrl }
+            if (!cancelled && sniffSourceUrl.startsWith("http", ignoreCase = true)) {
+                emitStatusIfNew("جاري الفحص الذكي عبر المتصفح الشبحي…")
+                val ghostResult = runCatching {
+                    runBlocking {
+                        HeadlessGhostSniffer.sniff(
+                            ctx = ctx,
+                            targetUrl = sniffSourceUrl,
+                            timeoutMs = 12_000L,
+                            skipCookies = spec.skipCookies
+                        )
+                    }
+                }.getOrNull()
+                if (ghostResult != null) {
+                    traceEntries.add(ghostResult.traceNote)
+                    for (sniffed in ghostResult.items.take(3)) {
+                        if (cancelled) throw DownloadCancelledException()
+                        val isStream = FormatFallbackLadder.isStreamProtocol("", sniffed.url, "")
+                        val dlRes = downloadViaDirectOrFfmpeg(
+                            dir = dir,
+                            streamUrl = sniffed.url,
+                            isStreamManifest = isStream,
+                            referer = sniffed.referer.ifBlank { sniffSourceUrl },
+                            userAgent = sniffed.userAgent,
+                            cookieHeader = sniffed.cookieHeader,
+                            extraHeaders = emptyMap(),
+                            suggestedTitle = ghostResult.pageTitle.ifBlank { spec.title },
+                            traceEntries = traceEntries
+                        )
+                        if (dlRes != null) {
+                            savedOk = true
+                            return dlRes
+                        }
+                    }
+                } else {
+                    traceEntries.add("Stage 5 GhostSniffer failed/empty")
+                }
             }
 
             // Telegram public post fallback download
@@ -1497,12 +2039,8 @@ class DownloadSession(
                     }
                     if (cancelled) throw DownloadCancelledException()
                     if (ok) {
-                        finishing = true
-                        emitStatusIfNew("جاري المعالجة…")
-                        val (subfolder, customName) = resolveSubfolderAndDisplayName(dest, tgInfo.title)
-                        val saved = Downloader.saveToDevice(ctx, dest, false, subfolder, customName)
                         savedOk = true
-                        return saved
+                        return saveProducedFile(dest, tgInfo.title)
                     }
                 }
             }
@@ -1526,21 +2064,22 @@ class DownloadSession(
                     }
                     if (cancelled) throw DownloadCancelledException()
                     if (ok) {
-                        finishing = true
-                        emitStatusIfNew("جاري المعالجة…")
-                        val (subfolder, customName) = resolveSubfolderAndDisplayName(dest, igInfo.title)
-                        val saved = Downloader.saveToDevice(ctx, dest, false, subfolder, customName)
                         savedOk = true
-                        return saved
+                        return saveProducedFile(dest, igInfo.title)
                     }
                 }
             }
 
-            val baseErr = Downloader.summarize(errors, attempts.size)
+            val baseErr = Downloader.summarize(errors, attempts.size.coerceAtLeast(1))
             val friendly = if (com.mediaarchiver.domain.ErrorDiagnostics.isGenuineAuthError(baseErr)) {
                 "$baseErr\nتنبيه: يتطلب هذا المحتوى جلسة حساب مسجّلة من الإعدادات ← الحسابات."
             } else baseErr
-            throw DownloadFailedException(friendly)
+            val sanitizedTrace = com.mediaarchiver.security.VeloUrlSecurity.redactCookiesAndSecrets(
+                com.mediaarchiver.security.VeloUrlSecurity.redactSensitiveUrl(
+                    traceEntries.joinToString("\n") { "• $it" }
+                )
+            )
+            throw DownloadFailedException(friendly, traceReport = sanitizedTrace)
         } finally {
             // Forbidden to delete taskDir / .part / .ytdl on pause, network drop, or failure!
             // Only delete after verified MediaStore save or explicit user cancellation.

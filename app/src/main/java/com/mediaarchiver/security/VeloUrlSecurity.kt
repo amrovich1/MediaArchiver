@@ -97,8 +97,9 @@ object VeloUrlSecurity {
      */
     fun redactCookiesAndSecrets(text: String): String {
         return text
-            .replace(Regex("""(?im)^(cookie|set-cookie|authorization)\s*:\s*.*$"""), "$1: [REDACTED]")
-            .replace(Regex("""(?i)(cookie|authorization|bearer|basic)\s+[A-Za-z0-9+/=._-]{8,}"""), "$1 [REDACTED]")
+            .replace(Regex("""(?im)^(cookie|set-cookie|authorization|x-csrftoken)\s*:\s*.*$"""), "$1: [REDACTED]")
+            .replace(Regex("""(?i)(cookie|authorization|bearer|basic|x-csrftoken)\s+[A-Za-z0-9+/=._-]{8,}"""), "$1 [REDACTED]")
+            .replace(Regex("""(?i)(csrftoken|_pinterest_sess|_auth|_b|sessionid|sid)\s*=\s*[^;\s&"']+"""), "$1=[REDACTED]")
     }
 
     fun isInsecureHttpUrl(url: String): Boolean {

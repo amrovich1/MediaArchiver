@@ -473,9 +473,87 @@ object LinkRouter {
             return@coroutineScope attachTrace(InspectOutcome.PageMedia(scraped))
         }
         record("E:PageScraper", "FAIL", "No extractable media tags on page", tE)
+
+        // Stage F: Automatic Headless Ghost Sniffer (12s, mobile UA, JS autoplay + request interception)
+        val tF = System.currentTimeMillis()
+        val ghostResult = runCatching {
+            HeadlessGhostSniffer.sniff(
+                ctx = ctx,
+                targetUrl = resolvedUrl,
+                timeoutMs = 12_000L,
+                skipCookies = effectiveSkipCookies
+            )
+        }.getOrNull()
+
+        if (ghostResult != null && ghostResult.items.isNotEmpty()) {
+            record("F:GhostSniffer", "OK", ghostResult.traceNote, tF)
+            persistSuccess("ghost_sniffer")
+            val primary = ghostResult.items.first()
+            val primaryHeaders = LinkedHashMap<String, String>().apply {
+                if (primary.referer.isNotBlank()) put("Referer", primary.referer)
+                if (primary.userAgent.isNotBlank()) put("User-Agent", primary.userAgent)
+                if (primary.cookieHeader.isNotBlank()) put("Cookie", primary.cookieHeader)
+            }
+            val options = ghostResult.items.mapIndexed { idx, item ->
+                val isHls = item.url.substringBefore('?').endsWith(".m3u8", true) ||
+                    item.mimeType.contains("mpegurl", true)
+                val isDash = item.url.substringBefore('?').endsWith(".mpd", true) ||
+                    item.mimeType.contains("dash+xml", true)
+                val guessedHeight = when {
+                    item.url.contains("1080", true) -> 1080
+                    item.url.contains("720", true) -> 720
+                    item.url.contains("480", true) -> 480
+                    item.url.contains("360", true) -> 360
+                    else -> if (isHls || isDash) 720 else 480
+                }
+                val itemHeaders = LinkedHashMap<String, String>().apply {
+                    if (item.referer.isNotBlank()) put("Referer", item.referer)
+                    if (item.userAgent.isNotBlank()) put("User-Agent", item.userAgent)
+                    if (item.cookieHeader.isNotBlank()) put("Cookie", item.cookieHeader)
+                }
+                QualityOption(
+                    height = guessedHeight,
+                    bytes = item.sizeBytes,
+                    streamUrl = item.url,
+                    isHls = isHls || isDash,
+                    isMp4 = !isHls && !isDash,
+                    label = when {
+                        isHls -> "${guessedHeight}p HLS"
+                        isDash -> "${guessedHeight}p DASH"
+                        else -> "${guessedHeight}p MP4"
+                    },
+                    formatId = "ghost_$idx",
+                    refererUrl = item.referer,
+                    headers = itemHeaders
+                )
+            }
+            return@coroutineScope attachTrace(
+                InspectOutcome.YtDlpMedia(
+                    MediaInfo(
+                        url = resolvedUrl,
+                        title = ghostResult.pageTitle.ifBlank { detectPlatform(resolvedUrl) },
+                        uploader = detectPlatform(resolvedUrl),
+                        platform = detectPlatform(resolvedUrl),
+                        thumbnailUrl = "",
+                        durationSec = 0,
+                        qualities = options,
+                        audioBytes = 0L,
+                        subtitles = emptyList(),
+                        isPlaylist = false,
+                        playlistEntries = emptyList(),
+                        bestClient = null,
+                        bestUsedCookies = !effectiveSkipCookies,
+                        directMediaUrl = primary.url,
+                        refererUrl = primary.referer,
+                        streamHeaders = primaryHeaders
+                    )
+                )
+            )
+        }
+        record("F:GhostSniffer", "FAIL", ghostResult?.traceNote ?: "No media intercepted", tF)
         persistFailure()
 
-        // Stage F: All automatic stages exhausted -> Genuine auth vs WebView Sniffer recommendation
+        // Stage G: All automatic stages exhausted -> Genuine auth vs WebView Sniffer recommendation
         val report = formatTrace()
         if (ErrorDiagnostics.isGenuineAuthError(ytdlpErrorReason) ||
             PageMediaScraper.isStoryOrAuthError(resolvedUrl, ytdlpErrorReason)

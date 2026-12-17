@@ -508,26 +508,129 @@ object DirectDownloader {
         )
     }
 
+    data class RefreshedLinkResult(
+        val url: String,
+        val engineKind: com.mediaarchiver.data.db.EngineKind,
+        val refererUrl: String = "",
+        val headersJson: String = "",
+        val mimeType: String = "",
+        val targetFormat: String = "mp4",
+        val traceReport: String = ""
+    )
+
+    private fun serializeHeadersMap(headers: Map<String, String>): String {
+        if (headers.isEmpty()) return ""
+        val obj = org.json.JSONObject()
+        headers.forEach { (k, v) ->
+            if (k.isNotBlank() && v.isNotBlank()) obj.put(k.trim(), v.trim())
+        }
+        return if (obj.length() > 0) obj.toString() else ""
+    }
+
+    suspend fun refreshExpiredLinkDetailed(
+        ctx: Context,
+        pageUrl: String,
+        originalTitle: String,
+        preferredHeight: Int = 0
+    ): RefreshedLinkResult? {
+        if (pageUrl.isBlank()) return null
+        val outcome = runCatching {
+            LinkRouter.inspect(ctx, pageUrl, bypassCache = true)
+        }.getOrNull() ?: return null
+        val normalizedTarget = originalTitle.substringBeforeLast('.').lowercase(Locale.US)
+        return when (outcome) {
+            is InspectOutcome.DirectFile -> {
+                val resolvedUrl = outcome.file.finalUrl.ifBlank { outcome.file.url }
+                val ext = outcome.file.fileName.substringAfterLast('.', "").lowercase(Locale.US).ifBlank { "bin" }
+                RefreshedLinkResult(
+                    url = resolvedUrl,
+                    engineKind = if (resolvedUrl.startsWith("ftp://", ignoreCase = true)) {
+                        com.mediaarchiver.data.db.EngineKind.FTP
+                    } else {
+                        com.mediaarchiver.data.db.EngineKind.DIRECT
+                    },
+                    refererUrl = outcome.file.refererUrl.ifBlank { pageUrl },
+                    headersJson = serializeHeadersMap(outcome.file.customHeaders),
+                    mimeType = outcome.file.mimeType,
+                    targetFormat = ext,
+                    traceReport = outcome.traceReport
+                )
+            }
+            is InspectOutcome.PageMedia -> {
+                val match = outcome.page.items.firstOrNull {
+                    it.fileName.substringBeforeLast('.').lowercase(Locale.US) == normalizedTarget
+                } ?: outcome.page.items.maxByOrNull { it.sizeBytes } ?: return null
+                val ext = match.fileName.substringAfterLast('.', "").lowercase(Locale.US).ifBlank { "jpg" }
+                RefreshedLinkResult(
+                    url = match.url,
+                    engineKind = com.mediaarchiver.data.db.EngineKind.DIRECT,
+                    refererUrl = match.refererUrl.ifBlank { pageUrl },
+                    headersJson = "",
+                    mimeType = match.mimeType,
+                    targetFormat = ext,
+                    traceReport = outcome.traceReport
+                )
+            }
+            is InspectOutcome.YtDlpMedia -> {
+                val info = outcome.info
+                val pickedQuality = if (preferredHeight > 0) {
+                    info.qualities.firstOrNull { it.height == preferredHeight && it.isMp4 && !it.isHls && it.streamUrl.isNotBlank() }
+                        ?: info.qualities.firstOrNull { it.height == preferredHeight && it.streamUrl.isNotBlank() }
+                        ?: info.qualities.filter { it.isMp4 && !it.isHls && it.streamUrl.isNotBlank() }.maxByOrNull { it.height }
+                        ?: info.qualities.firstOrNull { it.streamUrl.isNotBlank() }
+                } else {
+                    info.qualities.filter { it.isMp4 && !it.isHls && it.streamUrl.isNotBlank() }.maxByOrNull { it.height }
+                        ?: info.qualities.firstOrNull { it.streamUrl.isNotBlank() }
+                }
+                val directStream = pickedQuality?.streamUrl?.takeIf { it.isNotBlank() }
+                    ?: info.directMediaUrl?.takeIf { it.isNotBlank() }
+                val mergedHeaders = LinkedHashMap<String, String>().apply {
+                    putAll(info.streamHeaders)
+                    pickedQuality?.headers?.let { putAll(it) }
+                }
+                val ref = pickedQuality?.refererUrl?.ifBlank { info.refererUrl }?.ifBlank { pageUrl }
+                    ?: info.refererUrl.ifBlank { pageUrl }
+                if (directStream != null) {
+                    val lowerNoQuery = directStream.substringBefore('?').lowercase(Locale.US)
+                    val isAdaptive = pickedQuality?.isHls == true ||
+                        lowerNoQuery.endsWith(".m3u8") ||
+                        lowerNoQuery.endsWith(".mpd")
+                    RefreshedLinkResult(
+                        url = directStream,
+                        engineKind = if (isAdaptive) {
+                            com.mediaarchiver.data.db.EngineKind.YTDLP
+                        } else {
+                            com.mediaarchiver.data.db.EngineKind.DIRECT
+                        },
+                        refererUrl = ref,
+                        headersJson = serializeHeadersMap(mergedHeaders),
+                        mimeType = if (isAdaptive) "application/x-mpegURL" else "video/mp4",
+                        targetFormat = "mp4",
+                        traceReport = outcome.traceReport
+                    )
+                } else {
+                    RefreshedLinkResult(
+                        url = info.url.ifBlank { pageUrl },
+                        engineKind = com.mediaarchiver.data.db.EngineKind.YTDLP,
+                        refererUrl = ref,
+                        headersJson = serializeHeadersMap(mergedHeaders),
+                        mimeType = "",
+                        targetFormat = "mp4",
+                        traceReport = outcome.traceReport
+                    )
+                }
+            }
+            is InspectOutcome.TorrentMedia -> null
+        }
+    }
+
     suspend fun refreshExpiredLink(
         ctx: Context,
         pageUrl: String,
         originalTitle: String
     ): Pair<String, String>? {
-        if (pageUrl.isBlank()) return null
-        val outcome = runCatching { LinkRouter.inspect(ctx, pageUrl) }.getOrNull() ?: return null
-        val normalizedTarget = originalTitle.substringBeforeLast('.').lowercase(Locale.US)
-        val refreshedUrl = when (outcome) {
-            is InspectOutcome.DirectFile -> outcome.file.finalUrl.ifBlank { outcome.file.url }
-            is InspectOutcome.PageMedia -> {
-                val match = outcome.page.items.firstOrNull {
-                    it.fileName.substringBeforeLast('.').lowercase(Locale.US) == normalizedTarget
-                } ?: outcome.page.items.maxByOrNull { it.sizeBytes }
-                match?.url
-            }
-            is InspectOutcome.YtDlpMedia -> outcome.info.directMediaUrl ?: outcome.info.url
-            is InspectOutcome.TorrentMedia -> null
-        }
-        return refreshedUrl?.let { it to outcome.traceReport }
+        val detailed = refreshExpiredLinkDetailed(ctx, pageUrl, originalTitle) ?: return null
+        return detailed.url to detailed.traceReport
     }
 
     fun saveSharedImagesToDownloads(ctx: Context, uris: List<Uri>): Int {

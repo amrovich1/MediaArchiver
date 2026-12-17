@@ -629,28 +629,7 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
 
     fun redownloadTask(task: DownloadTaskEntity) {
         viewModelScope.launch {
-            if (task.status == TaskStatus.FAILED) {
-                repository.retryTask(task.id)
-            } else {
-                val fresh = task.copy(
-                    id = 0L,
-                    status = TaskStatus.QUEUED,
-                    progress = 0f,
-                    downloadedBytes = 0L,
-                    totalBytes = 0L,
-                    speedText = "",
-                    etaText = "",
-                    statusMessage = "",
-                    errorMessage = "",
-                    outputUri = null,
-                    displayPath = "",
-                    fileSizeBytes = 0L,
-                    priorityOrder = -System.currentTimeMillis(),
-                    createdAt = System.currentTimeMillis(),
-                    completedAt = 0L
-                )
-                repository.enqueue(fresh, prioritize = true)
-            }
+            repository.reextractAndRetryTask(task)
         }
     }
 

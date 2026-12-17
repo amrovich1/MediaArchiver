@@ -566,12 +566,22 @@ fun CaptureScreen(
                             ) {
                                 displayQualities.forEach { q ->
                                     val sizeHint = if (q.bytes > 0) " • ${formatBytes(q.bytes)}" else ""
+                                    val isSelected = if (state.selectedQualityUrl.isNotBlank() && q.streamUrl.isNotBlank()) {
+                                        state.selectedQualityUrl == q.streamUrl
+                                    } else {
+                                        state.selectedHeight == q.height
+                                    }
+                                    val chipTag = if (displayQualities.count { it.height == q.height } > 1 && q.formatId.isNotBlank()) {
+                                        "quality_${q.height}_${q.formatId}"
+                                    } else {
+                                        "quality_${q.height}"
+                                    }
                                     VeloChip(
                                         label = qualityLabel(q) + sizeHint,
-                                        selected = state.selectedHeight == q.height,
-                                        onClick = { viewModel.setSelectedHeight(q.height) },
+                                        selected = isSelected,
+                                        onClick = { viewModel.selectQuality(q) },
                                         numeric = true,
-                                        modifier = Modifier.testTag("quality_${q.height}")
+                                        modifier = Modifier.testTag(chipTag)
                                     )
                                 }
                             }

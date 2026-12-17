@@ -72,7 +72,8 @@ data class EnqueueRequest(
     val useAccountDomain: String = "",
     val pageSourceUrl: String = "",
     val httpInsecureWarned: Boolean = false,
-    val apkWarned: Boolean = false
+    val apkWarned: Boolean = false,
+    val selectedQualityUrl: String = ""
 )
 
 sealed interface EnqueueOutcome {
@@ -632,9 +633,67 @@ class EnqueueDownloadUseCase(
         }
 
         val clipOk = clip != null && clip.errorType == null
+        val matchedQuality = if (!req.audioOnly && info != null) {
+            (if (req.selectedQualityUrl.isNotBlank()) {
+                info.qualities.firstOrNull { it.streamUrl == req.selectedQualityUrl }
+            } else null)
+                ?: info.qualities.firstOrNull { it.height == maxH && it.isMp4 && !it.isHls && it.streamUrl.isNotBlank() }
+                ?: info.qualities.firstOrNull { it.height == maxH && it.streamUrl.isNotBlank() }
+                ?: info.qualities.firstOrNull { it.height == maxH }
+                ?: info.qualities.firstOrNull { it.streamUrl.isNotBlank() }
+        } else null
+        val candidateStream = matchedQuality?.streamUrl?.takeIf { it.isNotBlank() }
+            ?: info?.directMediaUrl?.takeIf { it.isNotBlank() }
+        val lowerStreamNoQuery = candidateStream?.substringBefore('?')?.lowercase(Locale.US).orEmpty()
+        val isManifestStream = matchedQuality?.isHls == true ||
+            lowerStreamNoQuery.endsWith(".m3u8") ||
+            lowerStreamNoQuery.endsWith(".mpd")
+        val useResolvedStream = candidateStream != null && !req.audioOnly
+        val finalUrl = when {
+            useResolvedStream -> candidateStream!!
+            req.audioOnly && !info?.directMediaUrl.isNullOrBlank() -> info!!.directMediaUrl!!
+            else -> targetUrl
+        }
+        val finalEngine = when {
+            useResolvedStream && !isManifestStream && !clipOk &&
+                req.videoContainer == VideoContainer.MP4 && req.selectedSubtitleLang == null -> EngineKind.DIRECT
+            else -> EngineKind.YTDLP
+        }
+        val mergedHeadersMap = LinkedHashMap<String, String>()
+        info?.streamHeaders?.forEach { (k, v) -> if (k.isNotBlank() && v.isNotBlank()) mergedHeadersMap[k] = v }
+        matchedQuality?.headers?.forEach { (k, v) -> if (k.isNotBlank() && v.isNotBlank()) mergedHeadersMap[k] = v }
+        if (req.customHeadersJson.isNotBlank()) {
+            runCatching {
+                val obj = org.json.JSONObject(req.customHeadersJson)
+                val keys = obj.keys()
+                while (keys.hasNext()) {
+                    val k = keys.next()
+                    val v = obj.optString(k, "")
+                    if (k.isNotBlank() && v.isNotBlank()) mergedHeadersMap[k] = v
+                }
+            }
+        }
+        val finalHeadersJson = if (mergedHeadersMap.isEmpty()) "" else {
+            org.json.JSONObject().apply { mergedHeadersMap.forEach { (k, v) -> put(k, v) } }.toString()
+        }
+        val resolvedReferer = matchedQuality?.refererUrl?.ifBlank { info?.refererUrl.orEmpty() }
+            ?.ifBlank { req.pageSourceUrl }
+            ?.ifBlank { info?.url.orEmpty() }
+            ?.ifBlank { targetUrl }
+            ?: info?.refererUrl?.ifBlank { req.pageSourceUrl }
+                ?.ifBlank { info?.url.orEmpty() }
+                ?.ifBlank { targetUrl }
+            ?: req.pageSourceUrl.ifBlank { targetUrl }
+        val resolvedPageSource = req.pageSourceUrl.ifBlank { info?.url?.ifBlank { targetUrl } ?: targetUrl }
+        val resolvedMime = when {
+            isManifestStream -> "application/x-mpegURL"
+            finalEngine == EngineKind.DIRECT -> "video/mp4"
+            else -> ""
+        }
+
         return listOf(
             DownloadTaskEntity(
-                url = targetUrl,
+                url = finalUrl,
                 title = info?.title ?: targetUrl,
                 channelName = info?.uploader ?: "",
                 platform = detectedPlatform,
@@ -661,18 +720,21 @@ class EnqueueDownloadUseCase(
                 requireCharging = req.requireCharging,
                 isPrivateVault = req.isPrivateVault,
                 skipCookies = req.incognitoMode,
+                engineKind = finalEngine,
+                mimeType = resolvedMime,
+                refererUrl = resolvedReferer,
                 profileCategory = req.profileCategory.name,
                 resolutionTrace = req.resolutionTrace,
-                customHeadersJson = req.customHeadersJson,
+                customHeadersJson = finalHeadersJson,
                 basicAuthHeader = req.basicAuthHeader,
                 mirrorsJson = req.mirrorsJson,
                 expectedChecksum = req.expectedChecksum,
                 checksumAlgorithm = req.checksumAlgorithm,
                 useAccountDomain = req.useAccountDomain,
-                pageSourceUrl = req.pageSourceUrl,
+                pageSourceUrl = resolvedPageSource,
                 httpInsecureWarned = req.httpInsecureWarned,
                 apkWarned = req.apkWarned,
-                infoJsonPath = info?.infoJsonPath.orEmpty()
+                infoJsonPath = if (finalEngine == EngineKind.DIRECT || useResolvedStream) "" else info?.infoJsonPath.orEmpty()
             )
         )
     }

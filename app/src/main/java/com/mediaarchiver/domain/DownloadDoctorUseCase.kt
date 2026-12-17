@@ -159,8 +159,11 @@ class DownloadDoctorUseCase(
 
         // 5. yt-dlp engine health
         val engineVer = runCatching { Downloader.getEngineVersion(context) }.getOrNull().orEmpty()
+        if (engineVer.isNotBlank() && prefs?.engineVersion != engineVer) {
+            runCatching { settingsStore.setEngineVersion(engineVer) }
+        }
         val failingHosts = runCatching { orgDao.getAllHostReliability() }.getOrDefault(emptyList())
-            .count { it.consecutiveFailures >= 3 }
+            .count { it.consecutiveFailures >= 2 }
         checks += when {
             engineVer.isBlank() -> DoctorCheckItem(
                 id = "engine",
@@ -171,15 +174,15 @@ class DownloadDoctorUseCase(
             )
             failingHosts > 0 -> DoctorCheckItem(
                 id = "engine",
-                title = if (isArabic) "تحديث المحرك موصى به" else "Engine Update Recommended",
+                title = if (isArabic) "تحديث المحرك موصى به (v$engineVer)" else "Engine Update Recommended (v$engineVer)",
                 detail = if (isArabic) "$failingHosts مواقع سجّلت أخطاء متكررة • v$engineVer" else "$failingHosts hosts with repeated errors • v$engineVer",
                 severity = DoctorSeverity.WARNING,
                 fixType = DoctorFixType.UPDATE_ENGINE
             )
             else -> DoctorCheckItem(
                 id = "engine",
-                title = if (isArabic) "محرك التحميل سليم" else "Download Engine Ready",
-                detail = "yt-dlp $engineVer",
+                title = if (isArabic) "محرك التحميل سليم (v$engineVer)" else "Download Engine Ready (v$engineVer)",
+                detail = "yt-dlp v$engineVer",
                 severity = DoctorSeverity.OK
             )
         }

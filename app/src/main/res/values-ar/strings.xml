@@ -376,7 +376,7 @@
     <string name="diag_advice_network">انقطع الاتصال مؤقتاً أو انتهت مهلة الشبكة. إعادة المحاولة تحل المشكلة غالباً.</string>
     <string name="diag_advice_storage">المساحة المتاحة لا تكفي لهذا الملف. فرّغ بعض المساحة أو اختر جودة أصغر.</string>
     <string name="diag_advice_unavailable">قد يكون المحتوى خاصاً أو محذوفاً أو محظوراً في منطقتك.</string>
-    <string name="diag_advice_format">تعذرت معالجة الصيغة المختارة. جرّب التحميل بجودة أقل.</string>
+    <string name="diag_advice_format">جاري الإصلاح التلقائي للصيغة واستخدام البدائل المتوافقة…</string>
     <string name="diag_advice_generic">توقف التحميل بسبب خطأ غير متوقع. يمكنك إعادة المحاولة أو فحص الاتصال.</string>
     <string name="diag_fix_open_privacy">فتح إعدادات الخصوصية</string>
     <string name="diag_fix_lower_quality">أعد المحاولة بجودة 480p</string>

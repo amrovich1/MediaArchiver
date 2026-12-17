@@ -9,7 +9,10 @@ import com.mediaarchiver.data.prefs.FileExistsPolicy
 import com.mediaarchiver.security.VeloUrlSecurity
 import java.util.Locale
 
-class DownloadFailedException(message: String) : Exception(message)
+class DownloadFailedException(
+    message: String,
+    val traceReport: String = ""
+) : Exception(message)
 
 class DownloadCancelledException : Exception("cancelled")
 
@@ -27,7 +30,14 @@ data class QualityOption(
     val height: Int,
     val fps: Int = 0,
     val bytes: Long = 0L,
-    val isHdr: Boolean = false
+    val isHdr: Boolean = false,
+    val streamUrl: String = "",
+    val isHls: Boolean = false,
+    val isMp4: Boolean = true,
+    val label: String = "",
+    val formatId: String = "",
+    val refererUrl: String = "",
+    val headers: Map<String, String> = emptyMap()
 )
 
 data class SubtitleOption(
@@ -67,7 +77,9 @@ data class MediaInfo(
     val directMediaUrl: String? = null,
     val chapters: List<ChapterOption> = emptyList(),
     val mediaId: String = "",
-    val infoJsonPath: String = ""
+    val infoJsonPath: String = "",
+    val refererUrl: String = "",
+    val streamHeaders: Map<String, String> = emptyMap()
 )
 
 data class DirectFileInfo(
@@ -428,6 +440,7 @@ fun clockString(totalSec: Int): String {
 }
 
 fun qualityLabel(option: QualityOption): String {
+    if (option.label.isNotBlank()) return option.label
     val base = qualityLabel(option.height)
     val fpsSuffix = if (option.fps >= 50) "${option.fps}" else ""
     val hdrSuffix = if (option.isHdr) " HDR" else ""

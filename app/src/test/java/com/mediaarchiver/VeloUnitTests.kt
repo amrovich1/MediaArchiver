@@ -10,6 +10,8 @@ import com.mediaarchiver.domain.ErrorDiagnostics
 import com.mediaarchiver.domain.FilenameTemplateFormatter
 import com.mediaarchiver.domain.RecoveryAction
 import com.mediaarchiver.domain.SmartRenameEngine
+import com.mediaarchiver.engine.FormatFallbackLadder
+import com.mediaarchiver.engine.FormatFallbackStage
 import com.mediaarchiver.engine.LinkCategory
 import com.mediaarchiver.engine.LinkRouter
 import com.mediaarchiver.engine.PinterestParser
@@ -302,13 +304,13 @@ class VeloUnitTests {
     }
 
     @Test
-    fun `pinterest parser extracts pin id, mp4 video, and image fallback from html`() {
+    fun `pinterest parser extracts pin id, mp4+hls variants preferring highest mp4, and orig image`() {
         assertEquals("987654321", PinterestParser.extractPinId("https://www.pinterest.com/pin/987654321/"))
         val html = """
             <html><head>
             <meta property="og:title" content="Neon Tokyo Wallpaper" />
             <script id="__PWS_DATA__" type="application/json">
-              {"props":{"initialReduxState":{"pins":{"987654321":{"title":"Neon Tokyo Pin","videos":{"video_list":{"V_720P":{"url":"https://v1.pinimg.com/videos/mc/720p/aa/bb/cc.mp4","height":720},"V_HLSV4":{"url":"https://v1.pinimg.com/videos/mc/hls/aa/bb/cc.m3u8"}}},"images":{"orig":{"url":"https://i.pinimg.com/originals/11/22/33.jpg"}}}}}}}
+              {"props":{"initialReduxState":{"pins":{"987654321":{"title":"Neon Tokyo Pin","videos":{"video_list":{"V_480P":{"url":"https://v1.pinimg.com/videos/mc/480p/aa/bb/cc.mp4","height":480,"width":270},"V_720P":{"url":"https://v1.pinimg.com/videos/mc/720p/aa/bb/cc.mp4","height":720,"width":405},"V_HLSV4":{"url":"https://v1.pinimg.com/videos/mc/hls/aa/bb/cc.m3u8","height":720},"V_HLSV3_MOBILE":{"url":"https://v1.pinimg.com/videos/mc/hls/aa/bb/cc_mobile.m3u8"}}},"images":{"orig":{"url":"https://i.pinimg.com/originals/11/22/33.jpg"}}}}}}}
             </script>
             </head><body></body></html>
         """.trimIndent()
@@ -317,7 +319,115 @@ class VeloUnitTests {
         assertEquals("987654321", parsed!!.pinId)
         assertEquals("https://v1.pinimg.com/videos/mc/720p/aa/bb/cc.mp4", parsed.videoUrl)
         assertFalse(parsed.isHls)
+        assertEquals(4, parsed.videoVariants.size)
+        assertTrue(parsed.videoVariants.first().isMp4)
+        assertEquals(720, parsed.videoVariants.first().height)
         assertTrue(parsed.imageUrls.contains("https://i.pinimg.com/originals/11/22/33.jpg"))
+    }
+
+    @Test
+    fun `pinterest parser handles hls-only, story pin, carousel, single image, empty response, and iht expMp4`() {
+        // 1) HLS only
+        val hlsOnlyHtml = """
+            <script id="__PWS_DATA__" type="application/json">
+              {"props":{"initialReduxState":{"pins":{"111222333":{"title":"HLS Only Pin","videos":{"video_list":{"V_HLSV4":{"url":"https://v1.pinimg.com/videos/mc/hls/11/22/33.m3u8","height":720},"V_HLSV3_MOBILE":{"url":"https://v1.pinimg.com/videos/mc/hls/11/22/33_m.m3u8"}}}}}}}}
+            </script>
+        """.trimIndent()
+        val hlsPin = PinterestParser.parsePinterestHtml(hlsOnlyHtml, "https://www.pinterest.com/pin/111222333/")
+        assertNotNull(hlsPin)
+        assertTrue(hlsPin!!.isHls)
+        assertEquals("https://v1.pinimg.com/videos/mc/hls/11/22/33.m3u8", hlsPin.videoUrl)
+        assertEquals(2, hlsPin.videoVariants.size)
+
+        // 2) Story pin
+        val storyHtml = """
+            <script id="__PWS_DATA__" type="application/json">
+              {"props":{"initialReduxState":{"pins":{"222333444":{"title":"Idea Story","story_pin_data":{"pages":[{"blocks":[{"type":"story_pin_video_block","video":{"video_list":{"V_EXP7":{"url":"https://v1.pinimg.com/videos/iht/720p/st/or/y.mp4","height":720}}}}]}]}}}}}}
+            </script>
+        """.trimIndent()
+        val storyPin = PinterestParser.parsePinterestHtml(storyHtml, "https://www.pinterest.com/pin/222333444/")
+        assertNotNull(storyPin)
+        assertEquals("https://v1.pinimg.com/videos/iht/720p/st/or/y.mp4", storyPin!!.videoUrl)
+        assertFalse(storyPin.isHls)
+
+        // 3) Single image strictly reads images.orig.url without rewriting small URLs
+        val singleImgHtml = """
+            <script id="__PWS_DATA__" type="application/json">
+              {"props":{"initialReduxState":{"pins":{"333444555":{"title":"Artwork","images":{"236x":{"url":"https://i.pinimg.com/236x/aa/bb/cc.jpg"},"orig":{"url":"https://i.pinimg.com/originals/aa/bb/cc_real_orig.png"}}}}}}}
+            </script>
+        """.trimIndent()
+        val imgPin = PinterestParser.parsePinterestHtml(singleImgHtml, "https://www.pinterest.com/pin/333444555/")
+        assertNotNull(imgPin)
+        assertNull(imgPin!!.videoUrl)
+        assertEquals(listOf("https://i.pinimg.com/originals/aa/bb/cc_real_orig.png"), imgPin.imageUrls)
+
+        // Ensures small 236x-only without orig is NOT fabricated into /originals/
+        val noOrigImgHtml = """
+            <script id="__PWS_DATA__" type="application/json">
+              {"props":{"initialReduxState":{"pins":{"333444556":{"title":"ThumbOnly","images":{"236x":{"url":"https://i.pinimg.com/236x/dd/ee/ff.jpg"}}}}}}}
+            </script>
+        """.trimIndent()
+        assertNull(PinterestParser.parsePinterestHtml(noOrigImgHtml, "https://www.pinterest.com/pin/333444556/"))
+
+        // 4) Carousel data
+        val carouselHtml = """
+            <script id="__PWS_DATA__" type="application/json">
+              {"props":{"initialReduxState":{"pins":{"444555666":{"title":"Carousel Set","carousel_data":{"carousel_slots":[{"images":{"orig":{"url":"https://i.pinimg.com/originals/c1.jpg"}}},{"images":{"orig":{"url":"https://i.pinimg.com/originals/c2.jpg"}}}]}}}}}}
+            </script>
+        """.trimIndent()
+        val carouselPin = PinterestParser.parsePinterestHtml(carouselHtml, "https://www.pinterest.com/pin/444555666/")
+        assertNotNull(carouselPin)
+        assertEquals(
+            listOf("https://i.pinimg.com/originals/c1.jpg", "https://i.pinimg.com/originals/c2.jpg"),
+            carouselPin!!.imageUrls
+        )
+
+        // 5) Empty / blank response
+        assertNull(PinterestParser.parsePinterestHtml("", "https://www.pinterest.com/pin/999/"))
+        assertNull(PinterestParser.parsePinterestHtml("<html><body>No media</body></html>", "https://www.pinterest.com/pin/999/"))
+
+        // 6) iht/expMp4 links in escaped JSON/HTML
+        val expMp4Html = """
+            <html><body>
+              <script>window.__DATA__ = {"v":"https:\/\/v1.pinimg.com\/videos\/iht\/expMp4\/ab\/cd\/ef_720w.mp4?tag=1"};</script>
+            </body></html>
+        """.trimIndent()
+        val expPin = PinterestParser.parsePinterestHtml(expMp4Html, "https://www.pinterest.com/pin/555666777/")
+        assertNotNull(expPin)
+        assertEquals("https://v1.pinimg.com/videos/iht/expMp4/ab/cd/ef_720w.mp4?tag=1", expPin!!.videoUrl)
+        assertFalse(expPin.isHls)
+        assertTrue(expPin.videoVariants.first().isMp4)
+    }
+
+    @Test
+    fun `format fallback ladder walks stages, parses dump json, and picks best direct url`() {
+        assertTrue(FormatFallbackLadder.isFormatUnavailableError("[Pinterest] 123: Requested format is not available"))
+        assertEquals(FormatFallbackStage.UNIVERSAL_BEST, FormatFallbackLadder.nextStage(FormatFallbackStage.PRIMARY_SELECTOR))
+        assertEquals(FormatFallbackStage.NO_FORMAT_FILTER, FormatFallbackLadder.nextStage(FormatFallbackStage.UNIVERSAL_BEST))
+        assertEquals(FormatFallbackStage.DUMP_JSON_DIRECT_PICK, FormatFallbackLadder.nextStage(FormatFallbackStage.NO_FORMAT_FILTER))
+        assertEquals(FormatFallbackStage.GHOST_SNIFFER, FormatFallbackLadder.nextStage(FormatFallbackStage.DUMP_JSON_DIRECT_PICK))
+        assertNull(FormatFallbackLadder.nextStage(FormatFallbackStage.GHOST_SNIFFER))
+
+        val dumpJson = """
+            {
+              "id": "pin123",
+              "http_headers": {"User-Agent": "CustomUA"},
+              "formats": [
+                {"format_id": "hls-720", "ext": "mp4", "protocol": "m3u8_native", "width": 720, "height": 1280, "vcodec": "avc1", "acodec": "mp4a", "tbr": 1500.0, "url": "https://cdn.example.com/stream.m3u8"},
+                {"format_id": "mp4-480", "ext": "mp4", "protocol": "https", "width": 480, "height": 854, "vcodec": "avc1", "acodec": "mp4a", "tbr": 900.0, "url": "https://cdn.example.com/low.mp4"},
+                {"format_id": "mp4-1080", "ext": "mp4", "protocol": "https", "width": 1080, "height": 1920, "vcodec": "avc1", "acodec": "mp4a", "tbr": 2400.0, "url": "https://cdn.example.com/hd.mp4"}
+              ]
+            }
+        """.trimIndent()
+        val candidates = FormatFallbackLadder.parseDumpJsonFormats(dumpJson)
+        assertEquals(3, candidates.size)
+        val picked = FormatFallbackLadder.pickBestDirectFormat(candidates, audioOnly = false)
+        assertNotNull(picked)
+        assertEquals("mp4-1080", picked!!.formatId)
+        assertEquals("https://cdn.example.com/hd.mp4", picked.url)
+        val traceLines = FormatFallbackLadder.formatTraceLines(candidates)
+        assertEquals(3, traceLines.size)
+        assertTrue(traceLines.any { it.contains("format_id=hls-720") && it.contains("protocol=m3u8_native") })
     }
 
     @Test
@@ -348,7 +458,7 @@ class VeloUnitTests {
 
         val formatDiag = ErrorDiagnostics.diagnoseDetailed("Requested format is not available")
         assertEquals(ErrorCode.FORMAT_UNAVAILABLE, formatDiag.errorCode)
-        assertEquals(RecoveryAction.RETRY_LOWER_QUALITY, formatDiag.recoveryAction)
+        assertEquals(RecoveryAction.RETRY_NOW, formatDiag.recoveryAction)
     }
 
     @Test

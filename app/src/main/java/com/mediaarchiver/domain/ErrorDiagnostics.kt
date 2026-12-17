@@ -148,7 +148,7 @@ object ErrorDiagnostics {
             )
             ErrorCode.FORMAT_UNAVAILABLE -> DetailedDiagnosis(
                 errorCode = detectedCode,
-                recoveryAction = RecoveryAction.RETRY_LOWER_QUALITY,
+                recoveryAction = RecoveryAction.RETRY_NOW,
                 category = ErrorCategory.FORMAT_UNSUPPORTED,
                 isTransient = false
             )

@@ -211,13 +211,87 @@ class DownloadRepository(
     suspend fun refreshExpiredTaskLink(taskId: Long): Boolean {
         val current = dao.getById(taskId) ?: return false
         val pageUrl = current.pageSourceUrl.ifBlank { current.refererUrl }.ifBlank { current.url }
-        val refreshed = com.mediaarchiver.engine.DirectDownloader.refreshExpiredLink(
+        val refreshed = com.mediaarchiver.engine.DirectDownloader.refreshExpiredLinkDetailed(
             ctx = context,
             pageUrl = pageUrl,
-            originalTitle = current.title
+            originalTitle = current.title,
+            preferredHeight = current.maxHeight
         ) ?: return false
-        dao.updateRefreshedUrl(taskId, refreshed.first, refreshed.second)
+        dao.resetRetryCount(taskId)
+        dao.updateRefreshedTask(
+            id = taskId,
+            newUrl = refreshed.url,
+            engineKind = refreshed.engineKind,
+            refererUrl = refreshed.refererUrl.ifBlank { pageUrl },
+            customHeadersJson = refreshed.headersJson.ifBlank { current.customHeadersJson },
+            mimeType = refreshed.mimeType.ifBlank { current.mimeType },
+            targetFormat = refreshed.targetFormat.ifBlank { current.targetFormat },
+            pageSourceUrl = pageUrl,
+            trace = refreshed.traceReport
+        )
         DownloadService.wakeQueue(context)
         return true
+    }
+
+    suspend fun reextractAndRetryTask(task: DownloadTaskEntity) = withContext(Dispatchers.IO) {
+        val sourceUrl = task.pageSourceUrl.ifBlank { task.refererUrl }.ifBlank { task.url }
+        com.mediaarchiver.engine.LinkRouter.invalidateCacheForUrl(sourceUrl)
+        val refreshed = com.mediaarchiver.engine.DirectDownloader.refreshExpiredLinkDetailed(
+            ctx = context,
+            pageUrl = sourceUrl,
+            originalTitle = task.title,
+            preferredHeight = task.maxHeight
+        )
+        if (task.status == TaskStatus.FAILED) {
+            runCatching { com.mediaarchiver.engine.Downloader.taskDir(context, task.id).deleteRecursively() }
+            dao.resetRetryCount(task.id)
+            if (refreshed != null) {
+                dao.updateRefreshedTask(
+                    id = task.id,
+                    newUrl = refreshed.url,
+                    engineKind = refreshed.engineKind,
+                    refererUrl = refreshed.refererUrl.ifBlank { sourceUrl },
+                    customHeadersJson = refreshed.headersJson.ifBlank { task.customHeadersJson },
+                    mimeType = refreshed.mimeType.ifBlank { task.mimeType },
+                    targetFormat = refreshed.targetFormat.ifBlank { task.targetFormat },
+                    pageSourceUrl = sourceUrl,
+                    trace = refreshed.traceReport
+                )
+            } else {
+                dao.resetForFullReextract(task.id, sourceUrl)
+            }
+            DownloadService.wakeQueue(context)
+        } else {
+            val now = System.currentTimeMillis()
+            val fresh = task.copy(
+                id = 0L,
+                url = refreshed?.url ?: sourceUrl,
+                pageSourceUrl = sourceUrl,
+                engineKind = refreshed?.engineKind ?: com.mediaarchiver.data.db.EngineKind.YTDLP,
+                refererUrl = refreshed?.refererUrl?.ifBlank { sourceUrl } ?: task.refererUrl,
+                customHeadersJson = refreshed?.headersJson?.ifBlank { task.customHeadersJson } ?: task.customHeadersJson,
+                mimeType = refreshed?.mimeType?.ifBlank { task.mimeType } ?: task.mimeType,
+                targetFormat = refreshed?.targetFormat?.ifBlank { task.targetFormat } ?: task.targetFormat,
+                resolutionTrace = refreshed?.traceReport.orEmpty(),
+                infoJsonPath = "",
+                status = TaskStatus.QUEUED,
+                progress = 0f,
+                downloadedBytes = 0L,
+                totalBytes = 0L,
+                speedText = "",
+                etaText = "",
+                statusMessage = "",
+                errorMessage = "",
+                errorCode = "",
+                retryCount = 0,
+                outputUri = null,
+                displayPath = "",
+                fileSizeBytes = 0L,
+                priorityOrder = -now,
+                createdAt = now,
+                completedAt = 0L
+            )
+            enqueue(fresh, prioritize = true)
+        }
     }
 }

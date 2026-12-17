@@ -685,26 +685,44 @@ class DownloadService : Service() {
                 dao.updateStatus(task.id, TaskStatus.QUEUED, getString(R.string.queue_network_waiting))
             } else {
                 val reason = shortReason(t)
+                if (t is DownloadFailedException && t.traceReport.isNotBlank()) {
+                    dao.updateTrace(task.id, t.traceReport)
+                }
                 val diagnosis = ErrorDiagnostics.diagnoseDetailed(reason)
                 val latest = dao.getById(task.id) ?: task
                 val consecutiveHostFailures = recordHostFailure(task.url)
 
-                // Auto-refresh expired CDN/direct URL once while keeping .part bytes
+                // Auto-refresh expired CDN/direct URL once while keeping task fresh
                 if (diagnosis.errorCode == ErrorCode.EXPIRED_URL && latest.retryCount < 1) {
                     val pageUrl = latest.pageSourceUrl.ifBlank { latest.refererUrl }.ifBlank { latest.url }
-                    val refreshed = DirectDownloader.refreshExpiredLink(applicationContext, pageUrl, latest.title)
+                    val refreshed = DirectDownloader.refreshExpiredLinkDetailed(
+                        ctx = applicationContext,
+                        pageUrl = pageUrl,
+                        originalTitle = latest.title,
+                        preferredHeight = latest.maxHeight
+                    )
                     if (refreshed != null) {
                         scheduledAutoRetry = true
                         dao.incrementRetryCount(task.id)
-                        dao.updateRefreshedUrl(task.id, refreshed.first, refreshed.second)
+                        dao.updateRefreshedTask(
+                            id = task.id,
+                            newUrl = refreshed.url,
+                            engineKind = refreshed.engineKind,
+                            refererUrl = refreshed.refererUrl.ifBlank { pageUrl },
+                            customHeadersJson = refreshed.headersJson.ifBlank { latest.customHeadersJson },
+                            mimeType = refreshed.mimeType.ifBlank { latest.mimeType },
+                            targetFormat = refreshed.targetFormat.ifBlank { latest.targetFormat },
+                            pageSourceUrl = pageUrl,
+                            trace = refreshed.traceReport.ifBlank { latest.resolutionTrace }
+                        )
                         delay(1_200L)
                     }
                 }
 
-                // Auto-update yt-dlp once on repeated host failures (6h cooldown)
+                // Auto-update yt-dlp (Nightly channel) after 2 repeated host failures (6h cooldown)
                 if (!scheduledAutoRetry &&
                     spec.engineKind == EngineKind.YTDLP &&
-                    consecutiveHostFailures >= 3 &&
+                    consecutiveHostFailures >= 2 &&
                     latest.retryCount < 2 &&
                     shouldTryAutoEngineUpdate(task.url)
                 ) {
@@ -810,13 +828,25 @@ class DownloadService : Service() {
         val task = dao.getById(taskId) ?: return
         val pageUrl = task.pageSourceUrl.ifBlank { task.refererUrl }.ifBlank { task.url }
         dao.updateStatus(taskId, TaskStatus.QUEUED, "جاري تحديث الرابط…")
-        val refreshed = DirectDownloader.refreshExpiredLink(
+        val refreshed = DirectDownloader.refreshExpiredLinkDetailed(
             ctx = applicationContext,
             pageUrl = pageUrl,
-            originalTitle = task.title
+            originalTitle = task.title,
+            preferredHeight = task.maxHeight
         )
         if (refreshed != null) {
-            dao.updateRefreshedUrl(taskId, refreshed.first, refreshed.second)
+            dao.resetRetryCount(taskId)
+            dao.updateRefreshedTask(
+                id = taskId,
+                newUrl = refreshed.url,
+                engineKind = refreshed.engineKind,
+                refererUrl = refreshed.refererUrl.ifBlank { pageUrl },
+                customHeadersJson = refreshed.headersJson.ifBlank { task.customHeadersJson },
+                mimeType = refreshed.mimeType.ifBlank { task.mimeType },
+                targetFormat = refreshed.targetFormat.ifBlank { task.targetFormat },
+                pageSourceUrl = pageUrl,
+                trace = refreshed.traceReport
+            )
             dispatchNextTasks()
         } else {
             dao.markFailed(taskId, "تعذر تحديث الرابط تلقائياً من الصفحة الأصلية", "تعذر تحديث الرابط", System.currentTimeMillis())

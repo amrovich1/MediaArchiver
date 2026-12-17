@@ -376,7 +376,7 @@
     <string name="diag_advice_network">The network connection timed out or dropped temporarily. Retrying usually resolves it.</string>
     <string name="diag_advice_storage">Available storage is too low for this file size. Free space or try a smaller quality.</string>
     <string name="diag_advice_unavailable">This media may be private, deleted, or restricted in your region.</string>
-    <string name="diag_advice_format">The selected format or codec could not be processed. Try a lower resolution.</string>
+    <string name="diag_advice_format">Auto-repairing compatible stream format…</string>
     <string name="diag_advice_generic">An unexpected error stopped this download. You can retry now or check your connection.</string>
     <string name="diag_fix_open_privacy">Open Privacy &amp; Cookies</string>
     <string name="diag_fix_lower_quality">Retry with 480p</string>

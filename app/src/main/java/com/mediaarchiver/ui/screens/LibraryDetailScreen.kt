@@ -467,6 +467,13 @@ internal fun SharedTransitionScope.LibraryDetailScreen(
                             modifier = Modifier.testTag("detail_diagnostic_fix_button")
                         )
                     }
+                    if (task.resolutionTrace.isNotBlank()) {
+                        Spacer(modifier = Modifier.height(VeloSpacing.sm))
+                        ResolutionTraceCard(
+                            traceReport = task.resolutionTrace,
+                            onCopyTrace = { onCopyText(task.resolutionTrace) }
+                        )
+                    }
                 }
             }
 
@@ -602,7 +609,7 @@ internal fun SharedTransitionScope.LibraryDetailScreen(
                 }
             }
 
-            if (task.resolutionTrace.isNotBlank()) {
+            if (!isFailed && task.resolutionTrace.isNotBlank()) {
                 ResolutionTraceCard(
                     traceReport = task.resolutionTrace,
                     onCopyTrace = { onCopyText(task.resolutionTrace) }

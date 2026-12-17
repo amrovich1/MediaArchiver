@@ -22,9 +22,11 @@ import com.mediaarchiver.engine.ChapterOption
 import com.mediaarchiver.engine.DirectDownloader
 import com.mediaarchiver.engine.DirectFileInfo
 import com.mediaarchiver.engine.DownloadCancelledException
+import com.mediaarchiver.engine.DownloadFailedException
 import com.mediaarchiver.engine.EarlyInspectMeta
 import com.mediaarchiver.engine.InspectOutcome
 import com.mediaarchiver.engine.MediaInfo
+import com.mediaarchiver.engine.QualityOption
 import com.mediaarchiver.engine.ScrapedPageResult
 import com.mediaarchiver.engine.SniffedMediaItem
 import com.mediaarchiver.engine.SnifferRecommendedException
@@ -92,6 +94,7 @@ data class CaptureUiState(
     val audioOnly: Boolean = false,
     val audioFormat: AudioFormat = AudioFormat.M4A,
     val selectedHeight: Int = 720,
+    val selectedQualityUrl: String = "",
     val selectedSubtitleLang: String? = null,
     val selectedPlaylistIds: Set<String> = emptySet(),
     val playlistPerVideoMode: Boolean = false,
@@ -338,6 +341,7 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
                 playlistPerVideoMode = false,
                 playlistItemQualities = emptyMap(),
                 currentTraceReport = "",
+                selectedQualityUrl = "",
                 manualCategoryOverride = null,
                 detectedCategory = DownloadFileCategory.OTHER,
                 httpWarnAcknowledged = false,
@@ -565,10 +569,24 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun setSelectedHeight(height: Int) {
-        _uiState.update { it.copy(selectedHeight = height) }
+        _uiState.update { it.copy(selectedHeight = height, selectedQualityUrl = "") }
         if (preferences.value.rememberCaptureChoices) {
             viewModelScope.launch {
                 settingsStore.setDefaultMaxHeight(height)
+            }
+        }
+    }
+
+    fun selectQuality(option: QualityOption) {
+        _uiState.update {
+            it.copy(
+                selectedHeight = option.height,
+                selectedQualityUrl = option.streamUrl
+            )
+        }
+        if (preferences.value.rememberCaptureChoices) {
+            viewModelScope.launch {
+                settingsStore.setDefaultMaxHeight(option.height)
             }
         }
     }
@@ -999,7 +1017,8 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
                     useAccountDomain = state.selectedAccountDomain,
                     pageSourceUrl = state.refererInput.trim(),
                     httpInsecureWarned = state.httpWarnAcknowledged,
-                    apkWarned = state.apkWarnAcknowledged
+                    apkWarned = state.apkWarnAcknowledged,
+                    selectedQualityUrl = state.selectedQualityUrl
                 )
             )
             handleEnqueueOutcome(outcome, prioritize)
@@ -1109,10 +1128,17 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
                     lastInspectedUrl = link
                     val prefs = preferences.value
                     val preferredCap = prefs.defaultMaxHeight
-                    val defaultHeight = found.qualities.firstOrNull { it.height == preferredCap }?.height
-                        ?: found.qualities.firstOrNull { it.height <= preferredCap }?.height
-                        ?: found.qualities.lastOrNull()?.height
-                        ?: preferredCap
+                    val hasDirectVariants = found.qualities.any { it.streamUrl.isNotBlank() }
+                    val pickedOption = if (hasDirectVariants) {
+                        found.qualities.filter { it.isMp4 && !it.isHls }.maxByOrNull { it.height }
+                            ?: found.qualities.maxByOrNull { it.height }
+                    } else {
+                        found.qualities.firstOrNull { it.height == preferredCap }
+                            ?: found.qualities.filter { it.height <= preferredCap }.maxByOrNull { it.height }
+                            ?: found.qualities.lastOrNull()
+                    }
+                    val defaultHeight = pickedOption?.height ?: preferredCap
+                    val defaultQualityUrl = pickedOption?.streamUrl.orEmpty()
                     val matchedSub = if (prefs.rememberCaptureChoices) {
                         prefs.preferredSubtitleLang?.takeIf { lang ->
                             found.subtitles.any { it.langCode.equals(lang, ignoreCase = true) }
@@ -1127,6 +1153,7 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
                             currentTraceReport = outcome.traceReport,
                             detectedCategory = DownloadFileCategory.VIDEO,
                             selectedHeight = defaultHeight,
+                            selectedQualityUrl = defaultQualityUrl,
                             selectedSubtitleLang = matchedSub,
                             smartAdvice = advice,
                             playlistPerVideoMode = false,
@@ -1223,10 +1250,11 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
                         }
                         else -> {
                             val reason = err?.message?.trim()?.take(240) ?: ""
+                            val trace = (err as? DownloadFailedException)?.traceReport.orEmpty()
                             _uiState.update {
                                 it.copy(
-                                    inspect = InspectUi.Failed(reason),
-                                    currentTraceReport = ""
+                                    inspect = InspectUi.Failed(reason, trace),
+                                    currentTraceReport = trace
                                 )
                             }
                         }
