@@ -6,13 +6,10 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.googlefonts.Font as GoogleFontFile
-import androidx.compose.ui.text.googlefonts.GoogleFont
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mediaarchiver.R
@@ -287,23 +284,10 @@ val VeloArabicFamily = FontFamily(
     Font(R.font.ibm_plex_sans_arabic, FontWeight.Bold)
 )
 
-// Identity pack: Readex Pro for headings + English, IBM Plex Sans Arabic for Arabic body.
-@OptIn(ExperimentalTextApi::class)
-private val veloGoogleFontProvider = GoogleFont.Provider(
-    providerAuthority = "com.google.android.gms.fonts",
-    providerPackage = "com.google.android.gms",
-    certificates = androidx.compose.ui.text.googlefonts.R.array.com_google_android_gms_fonts_certs_prod
-)
-
-@OptIn(ExperimentalTextApi::class)
-val VeloReadexFamily = FontFamily(
-    GoogleFontFile(googleFont = GoogleFont("Readex Pro"), fontProvider = veloGoogleFontProvider, weight = FontWeight.Normal),
-    GoogleFontFile(googleFont = GoogleFont("Readex Pro"), fontProvider = veloGoogleFontProvider, weight = FontWeight.Medium),
-    GoogleFontFile(googleFont = GoogleFont("Readex Pro"), fontProvider = veloGoogleFontProvider, weight = FontWeight.SemiBold),
-    GoogleFontFile(googleFont = GoogleFont("Readex Pro"), fontProvider = veloGoogleFontProvider, weight = FontWeight.Bold)
-)
-
-val VeloEnglishFamily = VeloReadexFamily
+// Identity pack fonts: IBM Plex Sans Arabic (bundled, Arabic + Latin) for headings,
+ // English and Arabic body until a bundled Readex Pro file can be shipped.
+val VeloReadexFamily = VeloArabicFamily
+val VeloEnglishFamily = VeloArabicFamily
 
 val VeloMonoFamily = FontFamily(
     Font(R.font.jetbrains_mono, FontWeight.Normal),
