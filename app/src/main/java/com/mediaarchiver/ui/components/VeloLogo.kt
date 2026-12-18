@@ -81,9 +81,6 @@ fun VeloLogo(
         p
     }
 
-    val tileStart = if (isGold) Color(0xFFF6C453) else Color(0xFF00D9C0)
-    val tileMid = if (isGold) Color(0xFFD99A16) else Color(0xFF009E8F)
-    val tileEnd = if (isGold) Color(0xFF8A5A00) else Color(0xFF0277BD)
     val shinePeak = if (isGold) Color(0xFFFFF4BD) else Color(0xFFCBFFF9)
 
     val primaryMark = if (isGold) Color(0xFF3B1D02) else Color(0xFFFFFFFF)
@@ -94,19 +91,24 @@ fun VeloLogo(
         Box(
             modifier = modifier
                 .size(size)
-                .clip(RoundedCornerShape(size * 0.27f))
+                .clip(RoundedCornerShape(size * (17f / 64f)))
                 .semantics { contentDescription = "Velo Logo" },
             contentAlignment = Alignment.Center
         ) {
             Canvas(modifier = Modifier.matchParentSize()) {
                 val w = this.size.width
                 val h = this.size.height
-                val r = w * 0.27f
+                val r = w * (17f / 64f)
 
                 // Rounded tile background gradient
                 drawRoundRect(
                     brush = Brush.linearGradient(
-                        colors = listOf(tileStart, tileMid, tileEnd),
+                        colorStops = if (isGold) arrayOf(
+                            0f to Color(0xFF8A5A00), 0.45f to Color(0xFFD99A16),
+                            0.78f to Color(0xFFF6C453), 1f to Color(0xFFB97E10)
+                        ) else arrayOf(
+                            0f to Color(0xFF00D9C0), 0.55f to Color(0xFF009E8F), 1f to Color(0xFF0277BD)
+                        ),
                         start = Offset.Zero,
                         end = Offset(w, h)
                     ),
@@ -145,9 +147,9 @@ fun VeloLogo(
                 fun gy(v: Float) = h * v / 64f
                 drawRoundRect(
                     color = primaryMark,
-                    topLeft = Offset(gx(29f), gy(5f)),
-                    size = Size(gx(6f), gy(7f)),
-                    cornerRadius = CornerRadius(gx(2f), gy(2f))
+                    topLeft = Offset(gx(29.2f), gy(9.5f)),
+                    size = Size(gx(5.6f), gy(14.5f)),
+                    cornerRadius = CornerRadius(gx(2.8f), gy(2.8f))
                 )
                 val leftArm = Path().apply {
                     moveTo(gx(12f), gy(14f)); lineTo(gx(21f), gy(14f))
@@ -160,22 +162,22 @@ fun VeloLogo(
                 drawPath(leftArm, primaryMark)
                 drawPath(rightArm, secondaryArm)
                 val trayPath = Path().apply {
-                    moveTo(gx(16f), gy(50f)); lineTo(gx(16f), gy(56f))
-                    quadraticTo(gx(16f), gy(59f), gx(19f), gy(59f))
-                    lineTo(gx(45f), gy(59f))
-                    quadraticTo(gx(48f), gy(59f), gx(48f), gy(56f))
-                    lineTo(gx(48f), gy(50f))
+                    moveTo(gx(15f), gy(49.5f)); lineTo(gx(15f), gy(53f))
+                    quadraticTo(gx(15f), gy(55.5f), gx(17.5f), gy(55.5f))
+                    lineTo(gx(46.5f), gy(55.5f))
+                    quadraticTo(gx(49f), gy(55.5f), gx(49f), gy(53f))
+                    lineTo(gx(49f), gy(49.5f))
                 }
                 drawPath(
-                    trayPath, primaryMark.copy(alpha = 0.95f),
-                    style = Stroke(width = gx(3.4f), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                    trayPath, primaryMark,
+                    style = Stroke(width = gx(4f), cap = StrokeCap.Round, join = StrokeJoin.Round)
                 )
                 drawRoundRect(
                     color = Color.White.copy(alpha = 0.28f),
                     topLeft = Offset(gx(1.2f), gy(1.2f)),
                     size = Size(w - gx(2.4f), h - gy(2.4f)),
                     cornerRadius = CornerRadius(r, r),
-                    style = Stroke(width = gx(1.1f))
+                    style = Stroke(width = gx(1.4f))
                 )
             }
         }
