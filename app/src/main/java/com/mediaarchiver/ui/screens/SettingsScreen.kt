@@ -88,7 +88,7 @@ fun SettingsScreen(
     var powerToolsTab by remember { mutableStateOf<PowerToolsTab?>(null) }
     var showPrivacySheet by remember { mutableStateOf(false) }
     var showLicensesSheet by remember { mutableStateOf(false) }
-    var activeSectionName by rememberSaveable { mutableStateOf<String?>(null) }
+    var activeSectionName by remember { mutableStateOf<String?>(null) } // closed per entry, identity rule
 
     // ALL Settings groups & Premium card start CLOSED/COLLAPSED by default
     var premiumExpanded by remember { mutableStateOf(false) }
