@@ -416,7 +416,8 @@ fun VeloButton(
     leadingIcon: ImageVector? = null,
     enabled: Boolean = true,
     loading: Boolean = false,
-    fillWidth: Boolean = false
+    fillWidth: Boolean = false,
+    accentColor: Color? = null
 ) {
     val colors = VeloDS.colors
     val reduceMotion = VeloDS.reduceMotion
@@ -431,7 +432,7 @@ fun VeloButton(
     )
 
     val containerColor = when (variant) {
-        VeloButtonVariant.Primary -> if (enabled) colors.accent else colors.surfaceHigh
+        VeloButtonVariant.Primary -> if (enabled) (accentColor ?: colors.accent) else colors.surfaceHigh
         VeloButtonVariant.Secondary -> if (enabled) colors.surfaceHigh else colors.surfaceLow
         VeloButtonVariant.Ghost -> Color.Transparent
         VeloButtonVariant.Destructive -> if (enabled) colors.dangerSoft else colors.surfaceLow
@@ -502,22 +503,24 @@ fun VeloChip(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     leadingIcon: ImageVector? = null,
-    numeric: Boolean = false
+    numeric: Boolean = false,
+    accentColor: Color? = null
 ) {
     val colors = VeloDS.colors
     val reduceMotion = VeloDS.reduceMotion
     val haptics = rememberVeloHaptics()
+    val chipAccent = accentColor ?: colors.accent
     val bg by animateColorAsState(
-        targetValue = if (selected) colors.accentSoft else colors.surfaceHigh,
+        targetValue = if (selected) chipAccent.copy(alpha = if (colors.isDark) 0.22f else 0.14f) else colors.surfaceHigh,
         animationSpec = VeloMotion.shortTween(reduceMotion),
         label = "chip_bg"
     )
     val borderColor by animateColorAsState(
-        targetValue = if (selected) colors.accent.copy(alpha = 0.7f) else colors.hairline.copy(alpha = 0.7f),
+        targetValue = if (selected) chipAccent.copy(alpha = 0.7f) else colors.hairline.copy(alpha = 0.7f),
         animationSpec = VeloMotion.shortTween(reduceMotion),
         label = "chip_border"
     )
-    val textColor = if (selected) colors.accent else colors.textSecondary
+    val textColor = if (selected) chipAccent else colors.textSecondary
 
     Box(
         modifier = modifier.minimumInteractiveComponentSize(),
@@ -582,8 +585,14 @@ fun VeloToggle(
         animationSpec = VeloMotion.shortTween(reduceMotion),
         label = "toggle_track"
     )
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val thumbOffset by animateDpAsState(
-        targetValue = if (checked) 22.dp else 4.dp,
+        targetValue = when {
+            checked && isRtl -> (-24).dp
+            checked -> 24.dp
+            isRtl -> (-4).dp
+            else -> 4.dp
+        },
         animationSpec = VeloMotion.interactiveSpring(reduceMotion),
         label = "toggle_thumb"
     )
@@ -745,8 +754,9 @@ fun <T> VeloSegmentedControl(
             .padding(4.dp)
     ) {
         val segmentW = maxWidth / items.size
+        val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
         val indicatorOffset by animateDpAsState(
-            targetValue = segmentW * selectedIdx,
+            targetValue = segmentW * if (isRtl) (items.size - 1 - selectedIdx) else selectedIdx,
             animationSpec = VeloMotion.interactiveSpring(reduceMotion),
             label = "segment_indicator"
         )

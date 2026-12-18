@@ -42,6 +42,8 @@ import androidx.compose.material.icons.rounded.Forward10
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.WorkspacePremium
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Label
 import androidx.compose.material.icons.rounded.Language
@@ -88,7 +90,8 @@ import androidx.compose.material.icons.rounded.WifiOff
  * Unified Rounded icon registry ensuring consistent stroke weight across Velo.
  */
 object VeloIcons {
-    val Capture = Icons.Rounded.Download
+    val Capture = Icons.Rounded.Home
+    val Premium = Icons.Rounded.WorkspacePremium
     val Queue = Icons.Rounded.Queue
     val Library = Icons.Rounded.VideoLibrary
     val Settings = Icons.Rounded.Settings

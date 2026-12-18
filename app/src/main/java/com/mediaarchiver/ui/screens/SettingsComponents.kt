@@ -41,6 +41,7 @@ import com.mediaarchiver.ui.designsystem.VeloBentoCard
 import com.mediaarchiver.ui.designsystem.VeloCardTone
 import com.mediaarchiver.ui.designsystem.VeloDS
 import com.mediaarchiver.ui.designsystem.VeloIcons
+import com.mediaarchiver.ui.designsystem.VeloInfoIconButton
 import com.mediaarchiver.ui.designsystem.VeloMotion
 import com.mediaarchiver.ui.designsystem.VeloRadii
 import com.mediaarchiver.ui.designsystem.VeloSpacing
@@ -340,16 +341,19 @@ internal fun SettingsSwitchRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-            Text(
-                text = title,
-                style = VeloDS.type.body.copy(fontWeight = FontWeight.Medium),
-                color = colors.textPrimary
-            )
-            Text(
-                text = subtitle,
-                style = VeloDS.type.caption,
-                color = colors.textSecondary
+        Text(
+            text = title,
+            style = VeloDS.type.body.copy(fontWeight = FontWeight.Medium),
+            color = colors.textPrimary,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f).padding(end = 8.dp)
+        )
+        if (subtitle.isNotBlank()) {
+            VeloInfoIconButton(
+                title = title,
+                benefit = subtitle,
+                isArabic = title.any { it in '\u0600'..'\u06FF' }
             )
         }
         VeloToggle(

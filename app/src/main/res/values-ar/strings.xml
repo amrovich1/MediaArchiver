@@ -4,10 +4,11 @@
     <string name="app_tagline">حفظ وأرشفة الوسائط</string>
 
     <!-- Navigation -->
-    <string name="nav_capture">الالتقاط</string>
-    <string name="nav_queue">الطابور</string>
-    <string name="nav_library">المكتبة</string>
+    <string name="nav_capture">الرئيسية</string>
+    <string name="nav_queue">تحميلاتي</string>
+    <string name="nav_library">مكتبتي</string>
     <string name="nav_tools">الأدوات</string>
+    <string name="nav_premium">Premium</string>
     <string name="nav_settings">الإعدادات</string>
 
     <!-- Capture Screen -->

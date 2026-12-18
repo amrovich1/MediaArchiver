@@ -322,8 +322,7 @@ internal fun UniversalAdvancedOptionsCard(
 
     VeloCollapsibleCard(
         title = str(R.string.universal_advanced_title),
-        subtitle = if (configuredCount > 0) str(R.string.universal_advanced_active_fmt, configuredCount)
-        else str(R.string.universal_advanced_sub),
+        subtitle = if (configuredCount > 0) str(R.string.universal_advanced_active_fmt, configuredCount) else "",
         leadingIcon = VeloIcons.Privacy,
         defaultExpanded = false,
         headerTag = "universal_advanced_card",

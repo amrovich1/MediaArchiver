@@ -4,10 +4,11 @@
     <string name="app_tagline">Media Vault &amp; Downloader</string>
 
     <!-- Navigation -->
-    <string name="nav_capture">Capture</string>
-    <string name="nav_queue">Queue</string>
+    <string name="nav_capture">Home</string>
+    <string name="nav_queue">Downloads</string>
     <string name="nav_library">Library</string>
     <string name="nav_tools">Tools</string>
+    <string name="nav_premium">Premium</string>
     <string name="nav_settings">Settings</string>
 
     <!-- Capture Screen -->

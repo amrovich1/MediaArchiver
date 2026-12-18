@@ -85,7 +85,7 @@ fun SettingsScreen(
     var showDriveBackupSheet by remember { mutableStateOf(false) }
     var showDoctorSheet by remember { mutableStateOf(false) }
     var showProPaywallSheet by remember { mutableStateOf(false) }
-    var showPowerToolsSheet by remember { mutableStateOf(false) }
+    var powerToolsTab by remember { mutableStateOf<PowerToolsTab?>(null) }
     var showPrivacySheet by remember { mutableStateOf(false) }
     var showLicensesSheet by remember { mutableStateOf(false) }
     var activeSectionName by rememberSaveable { mutableStateOf<String?>(null) }
@@ -592,7 +592,7 @@ fun SettingsScreen(
                                 icon = VeloIcons.Smart,
                                 tint = VeloDS.sections.tools.primary,
                                 isArabic = isArabic,
-                                onClick = { showPowerToolsSheet = true },
+                                onClick = { powerToolsTab = PowerToolsTab.STUDIO },
                                 testTag = "section_power_tools"
                             )
                         }
@@ -651,7 +651,7 @@ fun SettingsScreen(
                                     icon = VeloIcons.Privacy,
                                     tint = VeloDS.sections.browser.primary,
                                     isArabic = isArabic,
-                                    onClick = { showPowerToolsSheet = true }
+                                    onClick = { powerToolsTab = PowerToolsTab.DECOY_PIN }
                                 )
                             }
                         }
@@ -850,14 +850,15 @@ fun SettingsScreen(
         )
 
         VeloPowerToolsSheet(
-            visible = showPowerToolsSheet,
+            visible = powerToolsTab != null,
+            initialTab = powerToolsTab ?: PowerToolsTab.STUDIO,
             isProActive = entitlement.isProActive,
             onOpenPaywall = {
-                showPowerToolsSheet = false
+                powerToolsTab = null
                 showProPaywallSheet = true
             },
             onShowMessage = onShowMessage,
-            onDismiss = { showPowerToolsSheet = false }
+            onDismiss = { powerToolsTab = null }
         )
 
         PrivacyPolicySheet(

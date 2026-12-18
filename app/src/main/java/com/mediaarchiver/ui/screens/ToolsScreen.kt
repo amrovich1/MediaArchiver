@@ -74,7 +74,7 @@ fun ToolsScreen(
     val isArabic = LocalLocalizedContext.current.resources.configuration.locales[0]?.language == "ar"
     val isProActive = entitlement.isProActive
 
-    var showPowerSheet by rememberSaveable { mutableStateOf(false) }
+    var powerSheetTab by remember { mutableStateOf<PowerToolsTab?>(null) }
 
     Box(
         modifier = modifier.fillMaxSize(),
@@ -121,15 +121,6 @@ fun ToolsScreen(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                        if (entitlement.source == EntitlementSource.OWNER_LIFETIME) {
-                            Text(
-                                text = if (isArabic) "نسخة المالك — كل الأدوات مفتوحة" else "Owner Edition — All unlocked",
-                                style = VeloDS.type.caption.copy(fontWeight = FontWeight.SemiBold),
-                                color = premiumPalette.labelColor(colors.isDark),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
                     }
                 }
             }
@@ -174,18 +165,18 @@ fun ToolsScreen(
 
             // Tool cards: every single card launches a real working feature
             ToolActionCard(
-                title = if (isArabic) "استوديو تحويل الوسائط (Media3)" else "Media3 Conversion Studio",
+                title = if (isArabic) "استوديو التحويل" else "Conversion Studio",
                 badgeText = if (isArabic) "مجاني" else "FREE",
                 badgeColor = VeloDS.states.success,
                 accentColor = toolsPalette.primary,
                 softColor = toolsPalette.soft(colors.isDark),
                 icon = Icons.Rounded.Transform,
                 testTag = "tool_card_studio",
-                onClick = { showPowerSheet = true }
+                onClick = { powerSheetTab = PowerToolsTab.STUDIO }
             )
 
             ToolActionCard(
-                title = if (isArabic) "إرسال من الكمبيوتر ومشاركة QR" else "Send from PC & LAN QR Share",
+                title = if (isArabic) "إرسال من الكمبيوتر" else "Send from PC",
                 badgeText = if (isProActive) {
                     if (isArabic) "مفتوح" else "UNLOCKED"
                 } else "PRO",
@@ -194,11 +185,11 @@ fun ToolsScreen(
                 softColor = toolsPalette.soft(colors.isDark),
                 icon = Icons.Rounded.QrCode2,
                 testTag = "tool_card_lan_qr",
-                onClick = { showPowerSheet = true }
+                onClick = { powerSheetTab = PowerToolsTab.LAN_QR }
             )
 
             ToolActionCard(
-                title = if (isArabic) "الأتمتة الذكية ومزامنة WebDAV" else "Automation Rules & WebDAV Sync",
+                title = if (isArabic) "الأتمتة وWebDAV" else "Automation & WebDAV",
                 badgeText = if (isProActive) {
                     if (isArabic) "مفتوح" else "UNLOCKED"
                 } else "PRO",
@@ -207,11 +198,11 @@ fun ToolsScreen(
                 softColor = toolsPalette.soft(colors.isDark),
                 icon = Icons.Rounded.AutoAwesome,
                 testTag = "tool_card_automation",
-                onClick = { showPowerSheet = true }
+                onClick = { powerSheetTab = PowerToolsTab.AUTOMATION_WEBDAV }
             )
 
             ToolActionCard(
-                title = if (isArabic) "المتصفح الذكي وكاشف الفيديو" else "In-App Browser & Sniffer",
+                title = if (isArabic) "المتصفح الذكي" else "Smart Browser",
                 badgeText = if (isArabic) "مجاني" else "FREE",
                 badgeColor = VeloDS.states.success,
                 accentColor = browserPalette.primary,
@@ -222,7 +213,7 @@ fun ToolsScreen(
             )
 
             ToolActionCard(
-                title = if (isArabic) "قفل الخزنة والرمز المموه (PIN)" else "Private Vault & Decoy PIN",
+                title = if (isArabic) "قفل الخزنة" else "Vault Lock",
                 badgeText = if (isProActive) {
                     if (isArabic) "مفتوح" else "UNLOCKED"
                 } else "PRO",
@@ -231,11 +222,11 @@ fun ToolsScreen(
                 softColor = accountsPalette.soft(colors.isDark),
                 icon = Icons.Rounded.Lock,
                 testTag = "tool_card_vault_pin",
-                onClick = { showPowerSheet = true }
+                onClick = { powerSheetTab = PowerToolsTab.DECOY_PIN }
             )
 
             ToolActionCard(
-                title = if (isArabic) "بروتوكولات FTP / SFTP / SMB / WebDAV" else "Engine & Protocols (SFTP / SMB)",
+                title = if (isArabic) "بروتوكولات التحميل" else "Download Protocols",
                 badgeText = if (isArabic) "إعدادات" else "CONFIG",
                 badgeColor = VeloDS.sections.downloads.labelColor(colors.isDark),
                 accentColor = VeloDS.sections.downloads.primary,
@@ -246,7 +237,7 @@ fun ToolsScreen(
             )
 
             ToolActionCard(
-                title = if (isArabic) "ملفات التحميل التلقائية حسب النوع" else "File-Type Routing Profiles",
+                title = if (isArabic) "ملفات حسب النوع" else "File-Type Profiles",
                 badgeText = if (isArabic) "مجاني" else "FREE",
                 badgeColor = VeloDS.states.success,
                 accentColor = VeloDS.sections.library.primary,
@@ -261,11 +252,12 @@ fun ToolsScreen(
     }
 
     VeloPowerToolsSheet(
-        visible = showPowerSheet,
+        visible = powerSheetTab != null,
+        initialTab = powerSheetTab ?: PowerToolsTab.STUDIO,
         isProActive = isProActive,
         onOpenPaywall = onOpenPaywall,
         onShowMessage = onShowMessage,
-        onDismiss = { showPowerSheet = false }
+        onDismiss = { powerSheetTab = null }
     )
 }
 
@@ -320,7 +312,8 @@ private fun ToolActionCard(
             text = title,
             style = VeloDS.type.title,
             color = colors.textPrimary,
-            maxLines = 2,
+            maxLines = 1,
+            softWrap = false,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f)
         )

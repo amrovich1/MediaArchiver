@@ -74,6 +74,7 @@ import java.util.Date
 @Composable
 fun ProPaywallSheet(
     visible: Boolean,
+    embedded: Boolean = false,
     entitlement: ProEntitlementState,
     products: List<ProProductUi>,
     supportsPlayBilling: Boolean,
@@ -94,14 +95,11 @@ fun ProPaywallSheet(
     var previewPayload by remember(visible) { mutableStateOf<VerifiedEntitlementPayload?>(null) }
     var previewError by remember(visible) { mutableStateOf<String?>(null) }
 
-    VeloBottomSheet(
-        visible = visible,
-        onDismiss = onDismiss
-    ) {
+    val content: @Composable () -> Unit = {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(max = 600.dp)
+                .then(if (embedded) Modifier.padding(horizontal = VeloSpacing.md, vertical = VeloSpacing.sm) else Modifier.heightIn(max = 600.dp))
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(VeloSpacing.sm)
         ) {
@@ -639,13 +637,20 @@ fun ProPaywallSheet(
                 )
             }
 
-            VeloButton(
-                text = str(R.string.action_close),
-                variant = VeloButtonVariant.Ghost,
-                fillWidth = true,
-                onClick = onDismiss
-            )
+            if (!embedded) {
+                VeloButton(
+                    text = str(R.string.action_close),
+                    variant = VeloButtonVariant.Ghost,
+                    fillWidth = true,
+                    onClick = onDismiss
+                )
+            }
         }
+    }
+    if (embedded) {
+        if (visible) content()
+    } else {
+        VeloBottomSheet(visible = visible, onDismiss = onDismiss) { content() }
     }
 }
 

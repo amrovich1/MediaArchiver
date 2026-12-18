@@ -402,6 +402,7 @@ internal fun SharedTransitionScope.LibraryTaskBentoCard(
                         text = if (isNonAvDirect) str(R.string.action_open_file) else str(R.string.action_play),
                         leadingIcon = if (isNonAvDirect) VeloIcons.Folder else VeloIcons.Play,
                         variant = VeloButtonVariant.Primary,
+                        accentColor = VeloDS.sections.library.primary,
                         onClick = onPlay,
                         modifier = Modifier
                             .weight(1f)

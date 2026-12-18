@@ -34,6 +34,7 @@ import com.mediaarchiver.ui.designsystem.VeloBentoCard
 import com.mediaarchiver.ui.designsystem.VeloBottomSheet
 import com.mediaarchiver.ui.designsystem.VeloButton
 import com.mediaarchiver.ui.designsystem.VeloButtonVariant
+import com.mediaarchiver.ui.designsystem.VeloChip
 import com.mediaarchiver.ui.designsystem.VeloCardTone
 import com.mediaarchiver.ui.designsystem.VeloDS
 import com.mediaarchiver.ui.designsystem.VeloDialog
@@ -41,6 +42,7 @@ import com.mediaarchiver.ui.designsystem.VeloEmptyState
 import com.mediaarchiver.ui.designsystem.VeloIcons
 import com.mediaarchiver.ui.designsystem.VeloRadii
 import com.mediaarchiver.ui.designsystem.VeloSpacing
+import com.mediaarchiver.ui.theme.LocalLocalizedContext
 import com.mediaarchiver.ui.theme.str
 import com.mediaarchiver.ui.viewmodel.QueueViewModel
 
@@ -49,6 +51,7 @@ fun QueueScreen(
     viewModel: QueueViewModel,
     onOpenBrowser: (url: String, domain: String?, isLoginFocus: Boolean) -> Unit = { _, _, _ -> },
     onOpenStorageSettings: () -> Unit = {},
+    onOpenHome: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val tasks by viewModel.queueTasks.collectAsStateWithLifecycle()
@@ -59,7 +62,11 @@ fun QueueScreen(
     val showClearAllConfirm by viewModel.showClearAllConfirm.collectAsStateWithLifecycle()
     val telemetryMap by viewModel.taskTelemetry.collectAsStateWithLifecycle()
     val colors = VeloDS.colors
+    val isArabic = LocalLocalizedContext.current.resources.configuration.locales[0]?.language == "ar"
+    val downloadsPalette = VeloDS.sections.downloads
     var taskForOptions by remember { mutableStateOf<DownloadTaskEntity?>(null) }
+    var filter by remember { mutableStateOf(0) }
+    val visibleTasks = when (filter) { 1 -> tasks.filter { it.status == TaskStatus.DOWNLOADING || it.status == TaskStatus.QUEUED || it.status == TaskStatus.PAUSED }; 2 -> tasks.filter { it.status == TaskStatus.COMPLETED }; 3 -> tasks.filter { it.status == TaskStatus.FAILED }; else -> tasks }
 
     val downloadingCount = tasks.count { it.status == TaskStatus.DOWNLOADING }
     val queuedCount = tasks.count { it.status == TaskStatus.QUEUED }
@@ -82,6 +89,11 @@ fun QueueScreen(
                 color = colors.textPrimary
             )
 
+            Row(horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs)) {
+                listOf("الكل" to "All", "جاري" to "Active", "مكتمل" to "Done", "فشل" to "Failed").forEachIndexed { i, label ->
+                    VeloChip(label = if (isArabic) label.first else label.second, selected = filter == i, accentColor = downloadsPalette.primary, onClick = { filter = i })
+                }
+            }
             if (tasks.isNotEmpty()) {
                 QueueControlStrip(
                     downloadingCount = downloadingCount,
@@ -170,18 +182,30 @@ fun QueueScreen(
                 }
             }
 
-            if (tasks.isEmpty()) {
+            if (visibleTasks.isEmpty()) {
                 Box(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth(),
                     contentAlignment = Alignment.Center
                 ) {
-                    VeloEmptyState(
-                        icon = VeloIcons.Capture,
-                        title = str(R.string.queue_empty_title),
-                        subtitle = str(R.string.queue_empty_subtitle)
-                    )
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(VeloSpacing.md)
+                    ) {
+                        VeloEmptyState(
+                            icon = VeloIcons.Capture,
+                            title = str(R.string.queue_empty_title),
+                            subtitle = str(R.string.queue_empty_subtitle)
+                        )
+                        VeloButton(
+                            text = if (isArabic) "الصق رابطًا للتحميل" else "Paste a link to download",
+                            leadingIcon = VeloIcons.Capture,
+                            accentColor = downloadsPalette.primary,
+                            onClick = onOpenHome,
+                            modifier = Modifier.testTag("queue_empty_paste_cta")
+                        )
+                    }
                 }
             } else {
                 LazyColumn(
@@ -189,7 +213,7 @@ fun QueueScreen(
                     verticalArrangement = Arrangement.spacedBy(VeloSpacing.sm),
                     contentPadding = PaddingValues(bottom = VeloSpacing.lg)
                 ) {
-                    items(tasks, key = { it.id }) { task ->
+                    items(visibleTasks, key = { it.id }) { task ->
                         QueueTaskBentoCard(
                             task = task,
                             telemetry = telemetryMap[task.id],

@@ -202,28 +202,6 @@ fun CaptureScreen(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(2.dp)
-                    ) {
-                        IconButton(
-                            onClick = onOpenGlobalSearch,
-                            modifier = Modifier.testTag("global_search_button")
-                        ) {
-                            Icon(
-                                imageVector = VeloIcons.Search,
-                                contentDescription = str(R.string.global_search_title),
-                                tint = colors.textSecondary
-                            )
-                        }
-                        VeloChip(
-                            label = "AR/EN",
-                            selected = false,
-                            onClick = onToggleLanguageQuick,
-                            numeric = true,
-                            modifier = Modifier.testTag("quick_lang_toggle")
-                        )
-                    }
                 }
 
                 AnimatedVisibility(visible = state.clipboardCandidate != null) {
@@ -441,11 +419,6 @@ fun CaptureScreen(
                 }
 
                 if (state.urlInput.isBlank() && state.inspect is InspectUi.Idle) {
-                    HomeStatsSummaryStrip(
-                        activeCount = state.homeStatsActive,
-                        libraryCount = state.homeStatsLibraryCount,
-                        totalBytes = state.homeStatsTotalBytes
-                    )
                     ProfileQuickSelectorRow(
                         profiles = state.presetProfiles,
                         selectedProfileId = state.selectedProfileId,
@@ -790,10 +763,8 @@ fun CaptureScreen(
                                     style = VeloDS.type.body.copy(fontWeight = FontWeight.SemiBold),
                                     color = colors.textPrimary
                                 )
-                                Text(
-                                    text = activeDetails.joinToString(" • ").ifBlank {
-                                        str(R.string.capture_advanced_sub)
-                                    },
+                                if (activeDetails.isNotEmpty()) Text(
+                                    text = activeDetails.joinToString(" • "),
                                     style = VeloDS.type.caption,
                                     color = colors.accent,
                                     maxLines = 1,
@@ -810,7 +781,7 @@ fun CaptureScreen(
                 }
                 }
 
-                UniversalAdvancedOptionsCard(
+                if (state.urlInput.isNotBlank()) UniversalAdvancedOptionsCard(
                     state = state,
                     onUpdateAdvanced = { referer, headers, user, pass, mirrors, checksum, domain ->
                         viewModel.updateAdvancedOptions(
@@ -841,7 +812,7 @@ fun CaptureScreen(
                 (pageMedia == null || pageSelectedCount > 0) &&
                 (torrentReady == null || torrentSelectedCount > 0)
 
-            Column(
+            if (state.urlInput.isNotBlank()) Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(colors.background)

@@ -332,7 +332,7 @@ fun LibraryScreen(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clip(RoundedCornerShape(VeloRadii.md))
-                                        .background(colors.accentSoft)
+                                        .background(VeloDS.sections.library.soft(colors.isDark))
                                         .padding(horizontal = 10.dp, vertical = 6.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.SpaceBetween
@@ -354,7 +354,7 @@ fun LibraryScreen(
                                         Text(
                                             text = str(R.string.library_selected_count, selectedIds.size),
                                             style = VeloDS.type.title,
-                                            color = colors.accent
+                                            color = VeloDS.sections.library.primary
                                         )
                                     }
 
@@ -376,7 +376,7 @@ fun LibraryScreen(
                                             Icon(
                                                 imageVector = VeloIcons.Rename,
                                                 contentDescription = str(R.string.bulk_rename_title, selectedIds.size),
-                                                tint = colors.accent
+                                                tint = VeloDS.sections.library.primary
                                             )
                                         }
                                         IconButton(
@@ -389,7 +389,7 @@ fun LibraryScreen(
                                             Icon(
                                                 imageVector = VeloIcons.Refresh,
                                                 contentDescription = str(R.string.action_redownload),
-                                                tint = colors.accent
+                                                tint = VeloDS.sections.library.primary
                                             )
                                         }
                                         IconButton(
@@ -435,84 +435,19 @@ fun LibraryScreen(
                                         }
                                     }
 
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Box {
-                                            IconButton(
-                                                onClick = { showTrashSheet = true },
-                                                modifier = Modifier.testTag("library_trash_button")
-                                            ) {
-                                                Icon(
-                                                    imageVector = VeloIcons.Restore,
-                                                    contentDescription = str(R.string.trash_bin_title),
-                                                    tint = if (trashTasks.isNotEmpty()) colors.warning else colors.textSecondary
-                                                )
-                                            }
-                                            if (trashTasks.isNotEmpty()) {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .align(Alignment.TopEnd)
-                                                        .padding(top = 6.dp, end = 6.dp)
-                                                        .clip(CircleShape)
-                                                        .background(colors.danger)
-                                                        .padding(horizontal = 4.dp, vertical = 1.dp)
-                                                ) {
-                                                    Text(
-                                                        text = trashTasks.size.coerceAtMost(99).toString(),
-                                                        style = VeloDS.type.monoTabular,
-                                                        color = colors.onAccent
-                                                    )
-                                                }
-                                            }
-                                        }
-                                        IconButton(
-                                            onClick = { showSubscriptionsSheet = true },
-                                            modifier = Modifier.testTag("library_subscriptions_button")
-                                        ) {
-                                            Icon(
-                                                imageVector = VeloIcons.Subscriptions,
-                                                contentDescription = str(R.string.sub_sheet_title),
-                                                tint = colors.accent
-                                            )
-                                        }
-                                        IconButton(
-                                            onClick = {
-                                                viewModel.refreshVaultHealth()
-                                                showVaultStatsSheet = true
-                                            },
-                                            modifier = Modifier.testTag("library_stats_button")
-                                        ) {
-                                            Icon(
-                                                imageVector = VeloIcons.BarChart,
-                                                contentDescription = str(R.string.stats_title),
-                                                tint = colors.accent
-                                            )
-                                        }
-                                        IconButton(
-                                            onClick = viewModel::toggleLayoutMode,
-                                            modifier = Modifier.testTag("library_layout_toggle")
-                                        ) {
-                                            Icon(
-                                                imageVector = if (layoutMode == LibraryLayoutMode.LIST) {
-                                                    VeloIcons.GridView
-                                                } else {
-                                                    VeloIcons.ListView
-                                                },
-                                                contentDescription = str(R.string.library_toggle_layout),
-                                                tint = colors.textPrimary
-                                            )
-                                        }
-                                        if (tasks.isNotEmpty()) {
-                                            IconButton(
-                                                onClick = { showClearAllDialog = true },
-                                                modifier = Modifier.testTag("library_clear_all_button")
-                                            ) {
-                                                Icon(
-                                                    imageVector = VeloIcons.DeleteSweep,
-                                                    contentDescription = str(R.string.library_clear_all),
-                                                    tint = colors.danger
-                                                )
-                                            }
-                                        }
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    val libraryAccent = VeloDS.sections.library.primary
+                                    VeloChip(label = str(R.string.trash_bin_title) + if (trashTasks.isNotEmpty()) " (${trashTasks.size.coerceAtMost(99)})" else "", selected = trashTasks.isNotEmpty(), accentColor = libraryAccent, leadingIcon = VeloIcons.Restore, onClick = { showTrashSheet = true }, modifier = Modifier.testTag("library_trash_button"))
+                                    VeloChip(label = str(R.string.sub_sheet_title), selected = false, accentColor = libraryAccent, leadingIcon = VeloIcons.Subscriptions, onClick = { showSubscriptionsSheet = true }, modifier = Modifier.testTag("library_subscriptions_button"))
+                                    VeloChip(label = str(R.string.stats_title), selected = false, accentColor = libraryAccent, leadingIcon = VeloIcons.BarChart, onClick = { viewModel.refreshVaultHealth(); showVaultStatsSheet = true }, modifier = Modifier.testTag("library_stats_button"))
+                                    VeloChip(label = str(R.string.library_toggle_layout), selected = layoutMode == LibraryLayoutMode.GRID, accentColor = libraryAccent, leadingIcon = if (layoutMode == LibraryLayoutMode.LIST) VeloIcons.GridView else VeloIcons.ListView, onClick = viewModel::toggleLayoutMode, modifier = Modifier.testTag("library_layout_toggle"))
+                                    if (tasks.isNotEmpty()) {
+                                        VeloChip(label = str(R.string.library_clear_all), selected = false, accentColor = colors.danger, leadingIcon = VeloIcons.DeleteSweep, onClick = { showClearAllDialog = true }, modifier = Modifier.testTag("library_clear_all_button"))
                                     }
                                 }
                             }
@@ -538,10 +473,10 @@ fun LibraryScreen(
                                     modifier = Modifier
                                         .size(50.dp)
                                         .clip(RoundedCornerShape(VeloRadii.md))
-                                        .background(if (showQuickFilters) colors.accentSoft else colors.surface)
+                                        .background(if (showQuickFilters) VeloDS.sections.library.soft(colors.isDark) else colors.surface)
                                         .veloNeonBorder(
                                             cornerRadius = VeloRadii.md,
-                                            glowColor = if (showQuickFilters) colors.accent else null,
+                                            glowColor = if (showQuickFilters) VeloDS.sections.library.primary else null,
                                             glowIntensity = if (showQuickFilters) 1.15f else 0.7f
                                         )
                                         .clickable { showQuickFilters = !showQuickFilters }
@@ -551,7 +486,7 @@ fun LibraryScreen(
                                     Icon(
                                         imageVector = if (showQuickFilters) VeloIcons.ExpandLess else VeloIcons.ExpandMore,
                                         contentDescription = str(R.string.library_quick_filters),
-                                        tint = if (showQuickFilters) colors.accent else colors.textSecondary,
+                                        tint = if (showQuickFilters) VeloDS.sections.library.primary else colors.textSecondary,
                                         modifier = Modifier.size(22.dp)
                                     )
                                 }
@@ -560,10 +495,10 @@ fun LibraryScreen(
                                     modifier = Modifier
                                         .heightIn(min = 50.dp)
                                         .clip(RoundedCornerShape(VeloRadii.md))
-                                        .background(if (hasActiveFilters) colors.accentSoft else colors.surface)
+                                        .background(if (hasActiveFilters) VeloDS.sections.library.soft(colors.isDark) else colors.surface)
                                         .veloNeonBorder(
                                             cornerRadius = VeloRadii.md,
-                                            glowColor = if (hasActiveFilters) colors.accent else null,
+                                            glowColor = if (hasActiveFilters) VeloDS.sections.library.primary else null,
                                             glowIntensity = if (hasActiveFilters) 1.2f else 0.7f
                                         )
                                         .clickable { showFiltersSheet = true }
@@ -575,7 +510,7 @@ fun LibraryScreen(
                                     Icon(
                                         imageVector = VeloIcons.Tune,
                                         contentDescription = str(R.string.library_filters_button),
-                                        tint = if (hasActiveFilters) colors.accent else colors.textSecondary,
+                                        tint = if (hasActiveFilters) VeloDS.sections.library.primary else colors.textSecondary,
                                         modifier = Modifier.size(20.dp)
                                     )
                                     if (filterState.activeFilterCount > 0) {
@@ -583,7 +518,7 @@ fun LibraryScreen(
                                             modifier = Modifier
                                                 .size(20.dp)
                                                 .clip(CircleShape)
-                                                .background(colors.accent),
+                                                .background(VeloDS.sections.library.primary),
                                             contentAlignment = Alignment.Center
                                         ) {
                                             Text(
@@ -744,7 +679,7 @@ fun LibraryScreen(
                             if (currentRenameUndo != null) {
                                 VeloBentoCard(
                                     tone = VeloCardTone.Elevated,
-                                    neonColor = colors.accent,
+                                    neonColor = VeloDS.sections.library.primary,
                                     contentPadding = PaddingValues(horizontal = VeloSpacing.sm, vertical = 6.dp),
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -1189,7 +1124,7 @@ private fun SectionHeaderText(section: LibrarySection) {
         Text(
             text = label,
             style = VeloDS.type.caption.copy(fontWeight = FontWeight.Bold),
-            color = colors.accent
+            color = VeloDS.sections.library.primary
         )
         Text(
             text = section.items.size.toString(),
@@ -1212,8 +1147,8 @@ private fun SmartSearchQuickChip(
         modifier = modifier
             .heightIn(min = 36.dp)
             .clip(RoundedCornerShape(VeloRadii.pill))
-            .background(colors.accentSoft.copy(alpha = 0.7f))
-            .border(1.dp, colors.accent.copy(alpha = 0.5f), RoundedCornerShape(VeloRadii.pill))
+            .background(VeloDS.sections.library.soft(colors.isDark).copy(alpha = 0.7f))
+            .border(1.dp, VeloDS.sections.library.primary.copy(alpha = 0.5f), RoundedCornerShape(VeloRadii.pill))
             .combinedClickable(
                 onClick = onClick,
                 onLongClick = onLongPress
@@ -1225,13 +1160,13 @@ private fun SmartSearchQuickChip(
         Icon(
             imageVector = VeloIcons.Bookmark,
             contentDescription = null,
-            tint = colors.accent,
+            tint = VeloDS.sections.library.primary,
             modifier = Modifier.size(14.dp)
         )
         Text(
             text = label,
             style = VeloDS.type.caption.copy(fontWeight = FontWeight.SemiBold),
-            color = colors.accent,
+            color = VeloDS.sections.library.primary,
             maxLines = 1
         )
     }

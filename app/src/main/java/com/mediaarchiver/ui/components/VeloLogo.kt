@@ -144,30 +144,30 @@ fun VeloLogo(
                 val sw = (w * 0.10f).coerceAtLeast(1.8f)
                 drawLine(
                     color = primaryMark.copy(alpha = 0.94f),
-                    start = Offset(w * 0.50f, h * 0.17f),
-                    end = Offset(w * 0.50f, h * 0.42f),
-                    strokeWidth = sw,
+                    start = Offset(w * 0.50f, h * 0.14f),
+                    end = Offset(w * 0.50f, h * 0.30f),
+                    strokeWidth = sw * 0.82f,
                     cap = StrokeCap.Round
                 )
 
                 // 2) Two-tone V forming the download-arrow head (separate left & right arms)
                 val leftArm = Path().apply {
-                    moveTo(w * 0.24f, h * 0.36f)
-                    lineTo(w * 0.47f, h * 0.63f)
+                    moveTo(w * 0.20f, h * 0.30f)
+                    lineTo(w * 0.47f, h * 0.68f)
                 }
                 val rightArm = Path().apply {
-                    moveTo(w * 0.76f, h * 0.36f)
-                    lineTo(w * 0.53f, h * 0.63f)
+                    moveTo(w * 0.80f, h * 0.30f)
+                    lineTo(w * 0.53f, h * 0.68f)
                 }
                 drawPath(
                     path = leftArm,
                     color = primaryMark,
-                    style = Stroke(width = sw, cap = StrokeCap.Round, join = StrokeJoin.Round)
+                    style = Stroke(width = sw * 1.28f, cap = StrokeCap.Round, join = StrokeJoin.Round)
                 )
                 drawPath(
                     path = rightArm,
                     color = secondaryArm,
-                    style = Stroke(width = sw, cap = StrokeCap.Round, join = StrokeJoin.Round)
+                    style = Stroke(width = sw * 1.28f, cap = StrokeCap.Round, join = StrokeJoin.Round)
                 )
 
                 // 3) Distinct save tray/base cleanly below the V (no overlap)

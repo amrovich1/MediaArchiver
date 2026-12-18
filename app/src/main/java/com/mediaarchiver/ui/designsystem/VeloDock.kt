@@ -48,10 +48,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -112,12 +114,12 @@ fun VeloFloatingDock(
     val activeSoft = selectedItem.softColor ?: colors.accentSoft
 
     val capsuleVerticalPadding by animateDpAsState(
-        targetValue = if (collapsed) 4.dp else 6.dp,
+        targetValue = 6.dp,
         animationSpec = VeloMotion.shortTween(reduceMotion),
         label = "dock_vpad"
     )
     val itemMinHeight by animateDpAsState(
-        targetValue = if (collapsed) 48.dp else 56.dp,
+        targetValue = 56.dp,
         animationSpec = VeloMotion.shortTween(reduceMotion),
         label = "dock_item_height"
     )
@@ -159,8 +161,9 @@ fun VeloFloatingDock(
                 .padding(horizontal = 4.dp, vertical = capsuleVerticalPadding)
         ) {
             val slotWidth = maxWidth / items.size
+            val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
             val pillOffset by animateDpAsState(
-                targetValue = slotWidth * selectedIdx,
+                targetValue = slotWidth * if (isRtl) (items.size - 1 - selectedIdx) else selectedIdx,
                 animationSpec = VeloMotion.interactiveSpring(reduceMotion),
                 label = "dock_pill_offset"
             )
@@ -250,7 +253,7 @@ fun VeloFloatingDock(
                         }
 
                         AnimatedVisibility(
-                            visible = !collapsed,
+                            visible = true,
                             enter = fadeIn(VeloMotion.shortTween(reduceMotion)) +
                                 expandVertically(VeloMotion.shortTween(reduceMotion)),
                             exit = fadeOut(VeloMotion.shortTween(reduceMotion)) +

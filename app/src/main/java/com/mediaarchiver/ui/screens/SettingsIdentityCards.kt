@@ -118,7 +118,7 @@ internal fun SettingsPremiumFoldableCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 68.dp)
+                    .heightIn(min = 88.dp)
                     .padding(horizontal = VeloSpacing.md, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -234,23 +234,6 @@ internal fun SettingsPremiumFoldableCard(
                     }
                 }
             }
-        }
-
-        // Subtle small peek strip when closed (matches reference screenshot 1000254479)
-        if (!expanded) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp)
-                    .height(10.dp)
-                    .clip(RoundedCornerShape(bottomStart = 12.dp, bottomEnd = 12.dp))
-                    .background(premiumPalette.soft(colors.isDark).copy(alpha = 0.72f))
-                    .border(
-                        width = 0.5.dp,
-                        color = premiumPalette.primary.copy(alpha = 0.25f),
-                        shape = RoundedCornerShape(bottomStart = 12.dp, bottomEnd = 12.dp)
-                    )
-            )
         }
     }
 }

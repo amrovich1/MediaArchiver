@@ -74,7 +74,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
 
-private enum class PowerToolsTab {
+enum class PowerToolsTab {
     STUDIO,
     LAN_QR,
     AUTOMATION_WEBDAV,
@@ -84,6 +84,7 @@ private enum class PowerToolsTab {
 @Composable
 fun VeloPowerToolsSheet(
     visible: Boolean,
+    initialTab: PowerToolsTab = PowerToolsTab.STUDIO,
     isProActive: Boolean,
     onOpenPaywall: () -> Unit,
     onShowMessage: (String) -> Unit,
@@ -95,7 +96,7 @@ fun VeloPowerToolsSheet(
     val scope = rememberCoroutineScope()
     val isArabic = LocalLocalizedContext.current.resources.configuration.locales[0]?.language == "ar"
 
-    var selectedTab by remember(visible) { mutableStateOf(PowerToolsTab.STUDIO) }
+    var selectedTab by remember(visible, initialTab) { mutableStateOf(initialTab) }
 
     // Studio state
     var pickedStudioUri by remember { mutableStateOf<Uri?>(null) }

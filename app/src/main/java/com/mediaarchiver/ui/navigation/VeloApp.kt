@@ -115,6 +115,9 @@ sealed interface VeloRoute {
     data object Tools : VeloRoute
 
     @Serializable
+    data object Premium : VeloRoute
+
+    @Serializable
     data object Settings : VeloRoute
 
     @Serializable
@@ -163,6 +166,13 @@ private val VeloTabs = listOf(
         labelRes = R.string.nav_tools,
         icon = VeloIcons.Fix,
         tag = "nav_tab_tools"
+    ),
+    NavTab(
+        id = "premium",
+        route = VeloRoute.Premium,
+        labelRes = R.string.nav_premium,
+        icon = VeloIcons.Premium,
+        tag = "nav_tab_premium"
     ),
     NavTab(
         id = "settings",
@@ -242,6 +252,7 @@ fun VeloApp(
                 is VeloRoute.Queue -> VeloDS.sections.downloads
                 is VeloRoute.Library -> VeloDS.sections.library
                 is VeloRoute.Tools -> VeloDS.sections.tools
+                is VeloRoute.Premium -> VeloDS.sections.premium
                 else -> VeloDS.sections.settings
             }
             val label = when {
@@ -466,7 +477,8 @@ fun VeloApp(
                                             onOpenStorageSettings = {
                                                 settingsViewModel.openSection(SettingsSection.STORAGE)
                                                 navigateTo(VeloRoute.Settings)
-                                            }
+                                            },
+                                            onOpenHome = { navigateTo(VeloRoute.Capture) }
                                         )
                                     }
                                     composable<VeloRoute.Library> {
@@ -505,6 +517,25 @@ fun VeloApp(
                                                 navigateTo(VeloRoute.Settings)
                                             },
                                             onShowMessage = { msg -> toastState.show(msg) }
+                                        )
+                                    }
+                                    composable<VeloRoute.Premium> {
+                                        ProPaywallSheet(
+                                            visible = true,
+                                            embedded = true,
+                                            entitlement = entitlement,
+                                            products = proProducts,
+                                            supportsPlayBilling = settingsViewModel.supportsPlayBilling,
+                                            onPurchasePlan = { plan ->
+                                                if (hostActivity != null) settingsViewModel.purchaseProPlan(hostActivity, plan)
+                                            },
+                                            onRestorePurchases = settingsViewModel::restoreProPurchases,
+                                            onOpenPlayPromo = {
+                                                if (hostActivity != null) settingsViewModel.openPlayPromoRedemption(hostActivity)
+                                            },
+                                            onRedeemSignedCode = settingsViewModel::redeemEntitlementCode,
+                                            onShowMessage = { msg -> toastState.show(msg) },
+                                            onDismiss = { navigateTo(VeloRoute.Capture) }
                                         )
                                     }
                                     composable<VeloRoute.Settings> {
