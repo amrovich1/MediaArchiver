@@ -817,7 +817,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun openPlayPromoRedemption(activity: Activity) {
-        entitlementManager.openPromoRedemption(activity)
+        entitlementManager.openPlayPromoRedemption(activity)
     }
 
     fun redeemEntitlementCode(rawCode: String): CodeRedeemOutcome {
