@@ -7,9 +7,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -18,6 +15,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -36,7 +34,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mediaarchiver.BuildConfig
@@ -50,6 +51,7 @@ import com.mediaarchiver.ui.designsystem.VeloIcons
 import com.mediaarchiver.ui.designsystem.VeloMotion
 import com.mediaarchiver.ui.designsystem.VeloSearchField
 import com.mediaarchiver.ui.designsystem.VeloSpacing
+import com.mediaarchiver.ui.designsystem.VeloThemeToggleButton
 import com.mediaarchiver.ui.theme.LocalLocalizedContext
 import com.mediaarchiver.ui.theme.str
 import com.mediaarchiver.ui.viewmodel.SettingsSection
@@ -71,6 +73,7 @@ fun SettingsScreen(
     val localizedContext = LocalLocalizedContext.current
     val colors = VeloDS.colors
     val reduceMotion = VeloDS.reduceMotion
+    val isArabic = localizedContext.resources.configuration.locales[0]?.language == "ar"
 
     val requestedSection by viewModel.requestedSection.collectAsStateWithLifecycle()
     val siteRules by viewModel.siteRules.collectAsStateWithLifecycle()
@@ -86,7 +89,18 @@ fun SettingsScreen(
     var showPrivacySheet by remember { mutableStateOf(false) }
     var showLicensesSheet by remember { mutableStateOf(false) }
     var activeSectionName by rememberSaveable { mutableStateOf<String?>(null) }
-    var advancedSettingsMode by rememberSaveable { mutableStateOf(true) }
+
+    // ALL Settings groups & Premium card start CLOSED/COLLAPSED by default
+    var premiumExpanded by rememberSaveable { mutableStateOf(false) }
+    var accountsExpanded by rememberSaveable { mutableStateOf(false) }
+    var appearanceExpanded by rememberSaveable { mutableStateOf(false) }
+    var downloadsExpanded by rememberSaveable { mutableStateOf(false) }
+    var downloadsAdvExpanded by rememberSaveable { mutableStateOf(false) }
+    var notificationsExpanded by rememberSaveable { mutableStateOf(false) }
+    var storageExpanded by rememberSaveable { mutableStateOf(false) }
+    var privacyExpanded by rememberSaveable { mutableStateOf(false) }
+    var privacyAdvExpanded by rememberSaveable { mutableStateOf(false) }
+    var aboutExpanded by rememberSaveable { mutableStateOf(false) }
 
     val driveConsentLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartIntentSenderForResult()
@@ -195,73 +209,47 @@ fun SettingsScreen(
     val privacyTitle = str(R.string.settings_privacy_section)
     val aboutTitle = str(R.string.settings_about_section)
 
-    val showAppearance = matches(
-        appearanceTitle, str(R.string.settings_language), str(R.string.settings_theme),
-        str(R.string.settings_reduce_motion), "dark", "amoled", "light", "theme", "arabic", "english",
-        "داكن", "فاتح", "مظهر", "لغة", "حركة"
-    )
-    val showDownloads = matches(
-        downloadsTitle, str(R.string.settings_default_mode), str(R.string.settings_default_quality),
-        str(R.string.settings_default_audio), str(R.string.settings_remember_choices),
-        str(R.string.settings_video_container), str(R.string.settings_audio_bitrate),
-        str(R.string.settings_embed_artwork), str(R.string.settings_smart_quality),
-        "quality", "audio", "video", "mkv", "webm", "flac", "bitrate", "artwork", "smart",
-        "جودة", "تحميل", "غلاف", "ذكية"
-    )
-    val showProfiles = matches(
-        profilesTitle, str(R.string.profiles_category_title), str(R.string.profiles_network_tuning_title),
-        str(R.string.profiles_ua_title), str(R.string.profiles_torrent_title),
-        "profiles", "torrent", "user-agent", "timeout", "retries", "redirects", "subfolder",
-        "بروفايلات", "أنواع", "تورنت", "شبكة", "مهلة"
-    )
-    val showAccounts = matches(
+    val matchAccounts = matches(
         accountsTitle, str(R.string.accounts_advisory_title), str(R.string.accounts_biometric_title),
-        "accounts", "login", "sign in",
-        *(if (com.mediaarchiver.BuildConfig.ENABLE_SOCIAL_RESOLVERS)
-            arrayOf("instagram", "facebook", "reddit", "x", "twitter", "tiktok")
-        else arrayOf("archive", "dropbox", "drive", "soundcloud")),
-        "حسابات", "تسجيل", "دخول", "بصمة"
+        "google", "drive", "account", "login", "sign in", "حساب", "جوجل", "دخول", "تسجيل"
     )
-    val showEngine = matches(
-        engineTitle, str(R.string.settings_concurrent), str(R.string.settings_concurrent_fragments),
-        str(R.string.settings_direct_segments), str(R.string.settings_chunk_size_label),
-        *(if (com.mediaarchiver.BuildConfig.ENABLE_YTDLP)
-            arrayOf(str(R.string.settings_engine_version), str(R.string.settings_update_engine), "yt-dlp", "ffmpeg")
-        else arrayOf("hls", "dash", "stream")),
-        "engine", "fragments", "segments", "direct", "concurrent", "chunk",
-        "محرك", "أجزاء", "تزامن", "مباشر"
+    val matchAppearance = matches(
+        appearanceTitle, str(R.string.settings_language), str(R.string.settings_theme),
+        str(R.string.settings_reduce_motion), "dark", "amoled", "light", "theme", "logo", "icon", "gold",
+        "turquoise", "motion", "haptic", "arabic", "english",
+        "داكن", "فاتح", "مظهر", "لغة", "حركة", "لوجو", "شعار", "أيقونة", "ذهبي", "تركواز", "اهتزاز"
     )
-    val showStorage = matches(
-        storageTitle, str(R.string.settings_filename_template), str(R.string.settings_auto_subfolder),
-        str(R.string.settings_vault_video_path), str(R.string.settings_vault_audio_path),
-        str(R.string.settings_clear_cache), str(R.string.settings_storage_stats),
+    val matchDownloads = matches(
+        downloadsTitle, profilesTitle, engineTitle, networkTitle,
+        str(R.string.settings_wifi_only), str(R.string.settings_speed_limit), str(R.string.settings_default_quality),
+        str(R.string.settings_concurrent), str(R.string.settings_direct_segments),
+        "download", "quality", "wifi", "speed", "engine", "parts", "segments", "torrent", "profiles",
+        "sftp", "smb", "webdav", "user-agent", "timeout", "retries", "charging",
+        "تحميل", "جودة", "واي فاي", "سرعة", "محرك", "أجزاء", "تورنت", "متقدم", "بروفايلات"
+    )
+    val matchNotifications = matches(
+        "notifications", "finished", "failed", "vibration", "haptics", "alerts",
+        "إشعارات", "اشعارات", "اكتمال", "فشل", "اهتزاز", "تنبيه"
+    )
+    val matchStorage = matches(
+        storageTitle, str(R.string.settings_clear_cache), str(R.string.settings_storage_stats),
         str(R.string.settings_export_backup), str(R.string.settings_import_backup),
-        "cache", "storage", "movies", "music", "stats", "analytics", "backup", "json", "restore",
-        "template", "subfolder", "تخزين", "مؤقتة", "مسار", "إحصائيات", "نسخة", "احتياطية", "استعادة", "قالب", "مجلد"
+        "storage", "cache", "backup", "restore", "drive", "folder", "clean", "space",
+        "تخزين", "مساحة", "مؤقتة", "نسخة", "احتياطية", "استعادة", "تنظيف", "مجلد"
     )
-    val showNetwork = matches(
-        networkTitle, str(R.string.settings_wifi_only), str(R.string.settings_confirm_size),
-        str(R.string.settings_speed_limit), str(R.string.settings_charging_only),
-        "wifi", "network", "data", "speed", "limit", "charging",
-        "واي فاي", "شبكة", "حجم", "سرعة", "حد", "شحن"
-    )
-    val showPrivacy = matches(
+    val matchPrivacy = matches(
         privacyTitle, str(R.string.settings_import_cookies),
-        *(if (com.mediaarchiver.BuildConfig.ENABLE_YTDLP)
-            arrayOf(str(R.string.settings_po_token), str(R.string.settings_visitor_data), "youtube", "token")
-        else emptyArray()),
-        "cookies", "privacy", "كوكيز", "خصوصية"
+        "privacy", "cookies", "biometric", "incognito", "browser", "pin", "decoy", "recents", "vault", "token",
+        "خصوصية", "كوكيز", "بصمة", "متصفح", "خزنة", "رمز", "تمويه", "مخفي"
     )
-    val showAbout = matches(
+    val matchAbout = matches(
         aboutTitle, str(R.string.settings_app_version),
-        *(if (com.mediaarchiver.BuildConfig.ENABLE_SELF_UPDATER)
-            arrayOf(str(R.string.settings_check_app_update), "update", "github")
-        else emptyArray()),
-        "version", "abi", "تحديث", "إصدار", "حول"
+        "about", "version", "update", "license", "policy", "doctor", "bug", "support", "rate",
+        "حول", "إصدار", "تحديث", "تراخيص", "خصوصية", "دعم", "تقييم"
     )
 
-    val hasAnyMatch = showAppearance || showDownloads || showProfiles || showAccounts ||
-        showEngine || showStorage || showNetwork || showPrivacy || showAbout
+    val hasAnyMatch = matchAccounts || matchAppearance || matchDownloads || matchNotifications ||
+        matchStorage || matchPrivacy || matchAbout
 
     val currentThemeLabel = when (prefs.themeMode) {
         ThemeMode.SOFT_DARK -> str(R.string.theme_soft_dark)
@@ -275,6 +263,7 @@ fun SettingsScreen(
         AppLanguage.ENGLISH -> str(R.string.lang_english)
         AppLanguage.SYSTEM -> str(R.string.lang_system)
     }
+    val primaryAbi = Build.SUPPORTED_ABIS.firstOrNull().orEmpty().ifBlank { "arm64-v8a" }
 
     Box(
         modifier = modifier.fillMaxSize(),
@@ -298,7 +287,6 @@ fun SettingsScreen(
             label = "settings_subpage_nav"
         ) { currentSection ->
             if (currentSection == null) {
-                // Root Settings Index: All categories neatly organized as compact cards (closed by default)
                 Column(
                     modifier = Modifier
                         .widthIn(max = 720.dp)
@@ -307,55 +295,35 @@ fun SettingsScreen(
                         .padding(horizontal = VeloSpacing.md, vertical = VeloSpacing.sm),
                     verticalArrangement = Arrangement.spacedBy(VeloSpacing.sm)
                 ) {
-                    Text(
-                        text = str(R.string.nav_settings),
-                        style = VeloDS.type.display,
-                        color = colors.textPrimary
+                    // Header row: Settings title + instant Sun/Moon toggle button
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = str(R.string.nav_settings),
+                            style = VeloDS.type.display,
+                            color = colors.textPrimary,
+                            modifier = Modifier.weight(1f)
+                        )
+                        VeloThemeToggleButton(
+                            isDark = colors.isDark,
+                            isArabic = isArabic,
+                            onToggle = { viewModel.toggleLightDarkInstant(colors.isDark) }
+                        )
+                    }
+
+                    // FIRST Card (scrolls normally — NOT sticky): Solid pure-gold Premium tab, closed by default + peek strip
+                    SettingsPremiumFoldableCard(
+                        entitlement = entitlement,
+                        expanded = premiumExpanded,
+                        isArabic = isArabic,
+                        onToggleExpand = { premiumExpanded = !premiumExpanded },
+                        onOpenPaywall = { showProPaywallSheet = true }
                     )
 
-                    GoogleAccountCompactChip(
-                        prefs = prefs,
-                        uiState = uiState,
-                        onClick = { showDriveBackupSheet = true }
-                    )
-
-                    val isArabicLocale = localizedContext.resources.configuration.locales[0]?.language == "ar"
-                    SettingsCategoryCard(
-                        title = if (entitlement.isProActive) {
-                            if (isArabicLocale) "Velo Pro مفعّل" else "Velo Pro Active"
-                        } else {
-                            if (isArabicLocale) "الترقية إلى Velo Pro" else "Upgrade to Velo Pro"
-                        },
-                        subtitle = if (entitlement.isProActive) {
-                            if (entitlement.isLifetime) {
-                                if (isArabicLocale) "عضوية مدى الحياة • جميع المزايا مفتوحة" else "Lifetime membership • All power tools unlocked"
-                            } else {
-                                if (isArabicLocale) "الاشتراك نشط • جميع المزايا مفتوحة" else "Subscription active • All power tools unlocked"
-                            }
-                        } else {
-                            if (isArabicLocale) {
-                                "من 19 جنيه/أسبوع • 49 جنيه/شهر (تجربة 3 أيام) • 599 جنيه مدى الحياة"
-                            } else {
-                                "From 19 EGP/wk • 49 EGP/mo (3-day trial) • 599 EGP Lifetime"
-                            }
-                        },
-                        icon = VeloIcons.Bolt,
-                        sectionTag = "section_velo_pro",
-                        onClick = { showProPaywallSheet = true }
-                    )
-
-                    SettingsCategoryCard(
-                        title = if (isArabicLocale) "أدوات الاستوديو و LAN والربط" else "Power Studio, LAN & Rules",
-                        subtitle = if (isArabicLocale) {
-                            "محول Media3 • إرسال من الكمبيوتر بـ QR • WebDAV • رمز مموه"
-                        } else {
-                            "Media3 Studio • PC LAN Upload & QR • Rules & WebDAV • Decoy PIN"
-                        },
-                        icon = VeloIcons.Smart,
-                        sectionTag = "section_power_tools",
-                        onClick = { showPowerToolsSheet = true }
-                    )
-
+                    // Search (matches Arabic & English; auto-expands matching groups)
                     VeloSearchField(
                         query = uiState.searchQuery,
                         onQueryChange = viewModel::onSearchQueryChange,
@@ -365,28 +333,6 @@ fun SettingsScreen(
                             .fillMaxWidth()
                             .testTag("settings_search_input")
                     )
-
-                    androidx.compose.foundation.layout.Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs)
-                    ) {
-                        com.mediaarchiver.ui.designsystem.VeloChip(
-                            label = if (isArabicLocale) "بسيط (الأساسيات)" else "Simple (Essentials)",
-                            selected = !advancedSettingsMode,
-                            onClick = { advancedSettingsMode = false },
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("settings_mode_simple")
-                        )
-                        com.mediaarchiver.ui.designsystem.VeloChip(
-                            label = if (isArabicLocale) "متقدم (كل الأدوات)" else "Advanced (All Tools)",
-                            selected = advancedSettingsMode,
-                            onClick = { advancedSettingsMode = true },
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("settings_mode_advanced")
-                        )
-                    }
 
                     if (!hasAnyMatch) {
                         VeloEmptyState(
@@ -399,118 +345,365 @@ fun SettingsScreen(
                         )
                     }
 
-                    if (showAppearance) {
-                        SettingsCategoryCard(
-                            title = appearanceTitle,
-                            subtitle = "$currentThemeLabel • $currentLanguageLabel",
-                            icon = VeloIcons.Palette,
-                            sectionTag = "section_appearance",
-                            onClick = { activeSectionName = SettingsSection.APPEARANCE.name }
-                        )
-                    }
-
-                    if (showDownloads) {
-                        val modeSummary = if (prefs.defaultMediaType == MediaType.VIDEO) {
-                            "${str(R.string.mode_video)} • ${prefs.defaultMaxHeight}p • ${prefs.defaultVideoContainer.label}"
-                        } else {
-                            "${str(R.string.mode_audio)} • ${prefs.defaultAudioFormat.label}"
-                        }
-                        SettingsCategoryCard(
-                            title = downloadsTitle,
-                            subtitle = modeSummary,
-                            icon = VeloIcons.Tune,
-                            sectionTag = "section_downloads",
-                            onClick = { activeSectionName = SettingsSection.DOWNLOADS.name }
-                        )
-                    }
-
-                    if (showProfiles && (advancedSettingsMode || isSearching)) {
-                        SettingsCategoryCard(
-                            title = profilesTitle,
-                            subtitle = "Video • Audio • Docs • APK • Torrent • HTTP",
-                            icon = VeloIcons.Folder,
-                            sectionTag = "section_profiles",
-                            onClick = { activeSectionName = SettingsSection.PROFILES.name }
-                        )
-                    }
-
-                    if (showEngine && (advancedSettingsMode || isSearching)) {
-                        val verText = uiState.engineVersionText.ifBlank {
-                            prefs.engineVersion.ifBlank { str(R.string.settings_engine_unknown) }
-                        }
-                        SettingsCategoryCard(
-                            title = engineTitle,
-                            subtitle = "×${prefs.maxConcurrentDownloads} • yt ${prefs.concurrentFragments} / dir ${prefs.directSegments} • $verText",
-                            icon = VeloIcons.Engine,
-                            sectionTag = "section_engine",
-                            onClick = { activeSectionName = SettingsSection.ENGINE.name }
-                        )
-                    }
-
-                    if (showStorage) {
-                        SettingsCategoryCard(
-                            title = storageTitle,
-                            subtitle = "Movies/Velo • Music/Velo • Downloads/Velo",
-                            icon = VeloIcons.Storage,
-                            sectionTag = "section_storage",
-                            onClick = { activeSectionName = SettingsSection.STORAGE.name }
-                        )
-                    }
-
-                    if (showNetwork) {
-                        val baseNet = if (prefs.wifiOnly) str(R.string.settings_wifi_only)
-                        else str(R.string.settings_network_any)
-                        val netSummary = if (prefs.globalSpeedLimitKbps > 0) {
-                            "$baseNet • ${str(R.string.speed_limit_kbps_fmt, prefs.globalSpeedLimitKbps)}"
-                        } else {
-                            baseNet
-                        }
-                        SettingsCategoryCard(
-                            title = networkTitle,
-                            subtitle = netSummary,
-                            icon = VeloIcons.Wifi,
-                            sectionTag = "section_network",
-                            onClick = { activeSectionName = SettingsSection.NETWORK.name }
-                        )
-                    }
-
-                    if (showAccounts && (advancedSettingsMode || isSearching)) {
-                        SettingsCategoryCard(
-                            title = accountsTitle,
-                            subtitle = str(R.string.settings_accounts_sub),
+                    // 1. Accounts (Green)
+                    if (matchAccounts) {
+                        SettingsFoldableGroupCard(
+                            title = if (isArabic) "حسابي والحسابات" else "Accounts",
                             icon = VeloIcons.Public,
-                            sectionTag = "section_accounts",
-                            onClick = { activeSectionName = SettingsSection.ACCOUNTS.name }
-                        )
+                            palette = VeloDS.sections.accounts,
+                            expanded = accountsExpanded || isSearching,
+                            onToggle = { accountsExpanded = !accountsExpanded },
+                            liveValue = prefs.driveAccountEmail.takeIf { it.isNotBlank() },
+                            headerTag = "section_accounts"
+                        ) {
+                            GoogleAccountCompactChip(
+                                prefs = prefs,
+                                uiState = uiState,
+                                onClick = { showDriveBackupSheet = true }
+                            )
+                            SettingsDrillInRow(
+                                title = accountsTitle,
+                                icon = VeloIcons.Public,
+                                tint = VeloDS.sections.accounts.primary,
+                                isArabic = isArabic,
+                                onClick = { activeSectionName = SettingsSection.ACCOUNTS.name }
+                            )
+                        }
                     }
 
-                    if (showPrivacy && (advancedSettingsMode || isSearching)) {
-                        val cookiesBadge = if (uiState.hasCookies) str(R.string.settings_cookies_loaded_short)
-                        else str(R.string.settings_cookies_none_short)
-                        SettingsCategoryCard(
-                            title = privacyTitle,
-                            subtitle = "${str(R.string.settings_advanced_sub)} • $cookiesBadge",
+                    // 2. Appearance & Language (Slate) — includes Logo Color (Turquoise/Gold), Motion, Haptics
+                    if (matchAppearance) {
+                        SettingsFoldableGroupCard(
+                            title = appearanceTitle,
+                            icon = VeloIcons.Palette,
+                            palette = VeloDS.sections.settings,
+                            expanded = appearanceExpanded || isSearching,
+                            onToggle = { appearanceExpanded = !appearanceExpanded },
+                            liveValue = "$currentThemeLabel • $currentLanguageLabel",
+                            headerTag = "section_appearance"
+                        ) {
+                            SettingsLogoColorPickerRow(
+                                isGoldSelected = prefs.logoColorGold && entitlement.isProActive,
+                                isProActive = entitlement.isProActive,
+                                isArabic = isArabic,
+                                onSelectColor = { useGold ->
+                                    viewModel.setLogoColorGold(useGold)
+                                    onShowMessage(
+                                        if (useGold) {
+                                            if (isArabic) "تم تفعيل الشعار الذهبي" else "Gold logo & icon enabled"
+                                        } else {
+                                            if (isArabic) "تم تفعيل الشعار التركواز" else "Turquoise logo & icon enabled"
+                                        }
+                                    )
+                                },
+                                onLockedGoldClick = { showProPaywallSheet = true }
+                            )
+                            SettingsMotionLevelRow(
+                                motionLevel = prefs.motionLevel,
+                                isArabic = isArabic,
+                                onSelect = viewModel::setMotionLevel
+                            )
+                            SettingsSimpleToggleRow(
+                                title = if (isArabic) "اهتزاز اللمس (Haptics)" else "Touch Haptics",
+                                checked = prefs.hapticsEnabled,
+                                isArabic = isArabic,
+                                onCheckedChange = viewModel::setHapticsEnabled
+                            )
+                            SettingsDrillInRow(
+                                title = if (isArabic) "اللغة والمظهر التفصيلي" else "Language & Theme Modes",
+                                icon = VeloIcons.Language,
+                                tint = VeloDS.sections.settings.primary,
+                                liveValue = "$currentThemeLabel • $currentLanguageLabel",
+                                isArabic = isArabic,
+                                onClick = { activeSectionName = SettingsSection.APPEARANCE.name }
+                            )
+                        }
+                    }
+
+                    // 3. Downloads (Blue) — with nested collapsed Advanced inside
+                    if (matchDownloads) {
+                        val modeSummary = if (prefs.defaultMediaType == MediaType.VIDEO) {
+                            "${prefs.defaultMaxHeight}p • ${prefs.defaultVideoContainer.label}"
+                        } else {
+                            prefs.defaultAudioFormat.label
+                        }
+                        SettingsFoldableGroupCard(
+                            title = downloadsTitle,
+                            icon = VeloIcons.Capture,
+                            palette = VeloDS.sections.downloads,
+                            expanded = downloadsExpanded || isSearching,
+                            onToggle = { downloadsExpanded = !downloadsExpanded },
+                            liveValue = modeSummary,
+                            headerTag = "section_downloads"
+                        ) {
+                            SettingsSimpleToggleRow(
+                                title = str(R.string.settings_wifi_only),
+                                checked = prefs.wifiOnly,
+                                isArabic = isArabic,
+                                onCheckedChange = viewModel::setWifiOnly,
+                                infoBenefit = if (isArabic) "يحمي باقة الموبايل ويحمّل على الواي فاي فقط."
+                                else "Protects your mobile data by downloading on Wi-Fi only.",
+                                infoUseCase = if (isArabic) "مفيد للملفات الكبيرة والفيديوهات عالية الجودة."
+                                else "Helpful for large files and high-resolution videos."
+                            )
+                            SettingsSimpleToggleRow(
+                                title = str(R.string.settings_confirm_size),
+                                checked = prefs.confirmBeforeDownload,
+                                isArabic = isArabic,
+                                onCheckedChange = viewModel::setConfirmBeforeDownload,
+                                infoBenefit = if (isArabic) "يعرض حجم الملف قبل بدء التحميل."
+                                else "Shows estimated file size before starting a download."
+                            )
+                            SettingsSimpleToggleRow(
+                                title = str(R.string.settings_smart_quality),
+                                checked = prefs.smartQualityEnabled,
+                                isArabic = isArabic,
+                                onCheckedChange = viewModel::setSmartQualityEnabled,
+                                infoBenefit = if (isArabic) "يقترح أنسب جودة حسب سرعة الإنترنت الحالية."
+                                else "Recommends the best quality for your current connection."
+                            )
+                            SettingsDrillInRow(
+                                title = if (isArabic) "الجودة والملفات الافتراضية" else "Default Quality & Formats",
+                                icon = VeloIcons.Tune,
+                                tint = VeloDS.sections.downloads.primary,
+                                liveValue = modeSummary,
+                                isArabic = isArabic,
+                                onClick = { activeSectionName = SettingsSection.DOWNLOADS.name }
+                            )
+                            SettingsDrillInRow(
+                                title = networkTitle,
+                                icon = VeloIcons.Wifi,
+                                tint = VeloDS.sections.downloads.primary,
+                                liveValue = if (prefs.globalSpeedLimitKbps > 0) "${prefs.globalSpeedLimitKbps} KB/s" else null,
+                                isArabic = isArabic,
+                                onClick = { activeSectionName = SettingsSection.NETWORK.name }
+                            )
+
+                            // Nested Advanced settings inside Downloads (closed by default)
+                            SettingsNestedAdvancedAccordion(
+                                expanded = downloadsAdvExpanded || isSearching,
+                                isArabic = isArabic,
+                                onToggle = { downloadsAdvExpanded = !downloadsAdvExpanded },
+                                accentColor = VeloDS.sections.downloads.labelColor(colors.isDark)
+                            ) {
+                                SettingsDrillInRow(
+                                    title = engineTitle,
+                                    icon = VeloIcons.Engine,
+                                    tint = VeloDS.sections.downloads.primary,
+                                    liveValue = "×${prefs.maxConcurrentDownloads} • ${prefs.directSegments} seg",
+                                    isArabic = isArabic,
+                                    infoBenefit = if (isArabic) "يزيد سرعة التحميل بتقسيم الملف إلى عدة أجزاء متوازية."
+                                    else "Accelerates downloads by splitting files into parallel parts.",
+                                    infoRisk = if (isArabic) "رفع عدد الأجزاء كثيراً قد يسبب بطئاً أو حظراً مؤقتاً من بعض السيرفرات."
+                                    else "Too many parallel parts can overload some servers or trigger rate limits.",
+                                    onClick = { activeSectionName = SettingsSection.ENGINE.name },
+                                    testTag = "section_engine"
+                                )
+                                SettingsDrillInRow(
+                                    title = profilesTitle,
+                                    icon = VeloIcons.Folder,
+                                    tint = VeloDS.sections.downloads.primary,
+                                    isArabic = isArabic,
+                                    infoBenefit = if (isArabic) "يحدد قواعد حفظ وتقسيم مخصصة لكل نوع ملف (فيديو، صوت، مستندات، تورنت)."
+                                    else "Custom routing, subfolder, and speed rules per file type.",
+                                    onClick = { activeSectionName = SettingsSection.PROFILES.name },
+                                    testTag = "section_profiles"
+                                )
+                            }
+                        }
+                    }
+
+                    // 4. Notifications (Orange)
+                    if (matchNotifications) {
+                        SettingsFoldableGroupCard(
+                            title = if (isArabic) "الإشعارات" else "Notifications",
+                            icon = VeloIcons.Notifications,
+                            palette = VeloDS.sections.tools,
+                            expanded = notificationsExpanded || isSearching,
+                            onToggle = { notificationsExpanded = !notificationsExpanded },
+                            headerTag = "section_notifications"
+                        ) {
+                            SettingsSimpleToggleRow(
+                                title = if (isArabic) "إشعار اكتمال التحميل" else "Download finished alert",
+                                checked = prefs.notifyFinished,
+                                isArabic = isArabic,
+                                onCheckedChange = viewModel::setNotifyFinished
+                            )
+                            SettingsSimpleToggleRow(
+                                title = if (isArabic) "إشعار فشل أو تعثر التحميل" else "Download failed alert",
+                                checked = prefs.notifyFailed,
+                                isArabic = isArabic,
+                                onCheckedChange = viewModel::setNotifyFailed
+                            )
+                            SettingsSimpleToggleRow(
+                                title = if (isArabic) "الاهتزاز عند التفاعل" else "Vibration / Haptics",
+                                checked = prefs.hapticsEnabled,
+                                isArabic = isArabic,
+                                onCheckedChange = viewModel::setHapticsEnabled
+                            )
+                        }
+                    }
+
+                    // 5. Storage (Purple)
+                    if (matchStorage) {
+                        SettingsFoldableGroupCard(
+                            title = storageTitle,
+                            icon = VeloIcons.Storage,
+                            palette = VeloDS.sections.library,
+                            expanded = storageExpanded || isSearching,
+                            onToggle = { storageExpanded = !storageExpanded },
+                            liveValue = if (prefs.driveLastBackupMs > 0L) "Drive OK" else "Local",
+                            headerTag = "section_storage"
+                        ) {
+                            SettingsDrillInRow(
+                                title = str(R.string.settings_storage_stats),
+                                icon = VeloIcons.BarChart,
+                                tint = VeloDS.sections.library.primary,
+                                isArabic = isArabic,
+                                onClick = {
+                                    viewModel.refreshVaultHealth()
+                                    showVaultStatsSheet = true
+                                }
+                            )
+                            SettingsDrillInRow(
+                                title = str(R.string.settings_clear_cache),
+                                icon = VeloIcons.Clean,
+                                tint = VeloDS.sections.library.primary,
+                                isArabic = isArabic,
+                                infoBenefit = if (isArabic) "يحذف الملفات المؤقتة التالفة فقط لتوفير مساحة على الموبايل."
+                                else "Removes unused temp files to free device storage safely.",
+                                infoRisk = if (isArabic) "الملفات المكتملة والتحميلات المتوقفة القابلة للاستئناف لا تُمس."
+                                else "Completed files and resumable downloads are kept safe.",
+                                onClick = {
+                                    viewModel.clearTempCache { freed ->
+                                        localizedContext.getString(R.string.settings_cache_cleared, freed)
+                                    }
+                                }
+                            )
+                            SettingsDrillInRow(
+                                title = if (isArabic) "النسخ الاحتياطي والمجلدات" else "Paths & Backup / Restore",
+                                icon = VeloIcons.Folder,
+                                tint = VeloDS.sections.library.primary,
+                                isArabic = isArabic,
+                                onClick = { activeSectionName = SettingsSection.STORAGE.name }
+                            )
+                            SettingsDrillInRow(
+                                title = if (isArabic) "أدوات الاستوديو و WebDAV" else "Studio, LAN & WebDAV Sync",
+                                icon = VeloIcons.Smart,
+                                tint = VeloDS.sections.tools.primary,
+                                isArabic = isArabic,
+                                onClick = { showPowerToolsSheet = true },
+                                testTag = "section_power_tools"
+                            )
+                        }
+                    }
+
+                    // 6. Browser & Privacy (Cyan) — with nested collapsed Advanced inside
+                    if (matchPrivacy) {
+                        SettingsFoldableGroupCard(
+                            title = if (isArabic) "المتصفح والخصوصية" else "Browser & Privacy",
                             icon = VeloIcons.Privacy,
-                            sectionTag = "section_privacy",
-                            onClick = { activeSectionName = SettingsSection.PRIVACY.name }
-                        )
+                            palette = VeloDS.sections.browser,
+                            expanded = privacyExpanded || isSearching,
+                            onToggle = { privacyExpanded = !privacyExpanded },
+                            liveValue = if (uiState.hasCookies) str(R.string.settings_cookies_loaded_short) else null,
+                            headerTag = "section_privacy"
+                        ) {
+                            SettingsSimpleToggleRow(
+                                title = if (isArabic) "إخفاء التطبيق من التطبيقات الحديثة" else "Hide in Recents",
+                                checked = prefs.hideInRecents,
+                                isArabic = isArabic,
+                                onCheckedChange = viewModel::setHideInRecents
+                            )
+                            SettingsSimpleToggleRow(
+                                title = str(R.string.accounts_biometric_title),
+                                checked = prefs.privateVaultBiometricLock,
+                                isArabic = isArabic,
+                                onCheckedChange = viewModel::setPrivateVaultBiometricLock
+                            )
+                            SettingsSimpleToggleRow(
+                                title = if (isArabic) "وضع التصفح الخفي افتراضياً" else "Incognito by default",
+                                checked = prefs.incognitoModeDefault,
+                                isArabic = isArabic,
+                                onCheckedChange = viewModel::setIncognitoModeDefault
+                            )
+
+                            SettingsNestedAdvancedAccordion(
+                                expanded = privacyAdvExpanded || isSearching,
+                                isArabic = isArabic,
+                                onToggle = { privacyAdvExpanded = !privacyAdvExpanded },
+                                accentColor = VeloDS.sections.browser.labelColor(colors.isDark)
+                            ) {
+                                SettingsDrillInRow(
+                                    title = privacyTitle,
+                                    icon = VeloIcons.Cookie,
+                                    tint = VeloDS.sections.browser.primary,
+                                    liveValue = if (uiState.hasCookies) str(R.string.settings_cookies_loaded_short) else str(R.string.settings_cookies_none_short),
+                                    isArabic = isArabic,
+                                    infoBenefit = if (isArabic) "يتيح استيراد ملفات تعريف الارتباط للتحميل من حساباتك الموثقة."
+                                    else "Lets you import session cookies for authenticated downloads.",
+                                    infoRisk = if (isArabic) "لا تشارك ملف الكوكيز مع أي شخص؛ يُخزن مشفراً محلياً فقط."
+                                    else "Never share cookie files; Velo stores them encrypted locally only.",
+                                    onClick = { activeSectionName = SettingsSection.PRIVACY.name }
+                                )
+                                SettingsDrillInRow(
+                                    title = if (isArabic) "رمز الخزنة والرمز المموه (PIN)" else "Vault PIN & Decoy Mode",
+                                    icon = VeloIcons.Privacy,
+                                    tint = VeloDS.sections.browser.primary,
+                                    isArabic = isArabic,
+                                    onClick = { showPowerToolsSheet = true }
+                                )
+                            }
+                        }
                     }
 
-                    if (showAbout) {
-                        val primaryAbi = Build.SUPPORTED_ABIS.firstOrNull().orEmpty().ifBlank { "arm64-v8a" }
-                        SettingsCategoryCard(
+                    // 7. About (Slate)
+                    if (matchAbout) {
+                        val flavorLabel = if (BuildConfig.IS_PLAY_EDITION) "Play" else "Full"
+                        SettingsFoldableGroupCard(
                             title = aboutTitle,
-                            subtitle = "v${BuildConfig.VERSION_NAME} • $primaryAbi",
                             icon = VeloIcons.Info,
-                            sectionTag = "section_about",
-                            onClick = { activeSectionName = SettingsSection.ABOUT.name }
-                        )
+                            palette = VeloDS.sections.settings,
+                            expanded = aboutExpanded || isSearching,
+                            onToggle = { aboutExpanded = !aboutExpanded },
+                            liveValue = "v${BuildConfig.VERSION_NAME} ($flavorLabel) • $primaryAbi",
+                            headerTag = "section_about"
+                        ) {
+                            SettingsDrillInRow(
+                                title = if (isArabic) "طبيب التحميلات والتشخيص" else "Download Doctor & Diagnostics",
+                                icon = VeloIcons.Fix,
+                                tint = VeloDS.sections.settings.primary,
+                                isArabic = isArabic,
+                                onClick = { showDoctorSheet = true }
+                            )
+                            SettingsDrillInRow(
+                                title = if (isArabic) "سياسة الخصوصية" else "Privacy Policy",
+                                icon = VeloIcons.Privacy,
+                                tint = VeloDS.sections.settings.primary,
+                                isArabic = isArabic,
+                                onClick = { showPrivacySheet = true }
+                            )
+                            SettingsDrillInRow(
+                                title = if (isArabic) "تراخيص المصادر المفتوحة" else "Open-Source Licenses",
+                                icon = VeloIcons.Info,
+                                tint = VeloDS.sections.settings.primary,
+                                isArabic = isArabic,
+                                onClick = { showLicensesSheet = true }
+                            )
+                            SettingsDrillInRow(
+                                title = if (isArabic) "التفاصيل والإصدار والتحديثات" else "Version Details & Updates",
+                                icon = VeloIcons.Engine,
+                                tint = VeloDS.sections.settings.primary,
+                                liveValue = "v${BuildConfig.VERSION_NAME} ($flavorLabel)",
+                                isArabic = isArabic,
+                                onClick = { activeSectionName = SettingsSection.ABOUT.name }
+                            )
+                        }
                     }
 
                     Spacer(modifier = Modifier.height(VeloSpacing.lg))
                 }
             } else {
-                // Dedicated Standalone Sub-Page with ordered, one-after-another settings cards
                 val sectionTitle = when (currentSection) {
                     SettingsSection.APPEARANCE -> appearanceTitle
                     SettingsSection.DOWNLOADS -> downloadsTitle

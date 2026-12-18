@@ -1,0 +1,238 @@
+{
+  "name": "Velo Identity Pack - design tokens v4 (Amr edits 2026-12-18 21:38-21:50 EET supersede v3: clean home, folded settings with Premium first not sticky, advanced nested with i, no purpose subtitles, richer V+download logo, slower gold sweep, full circular Google ring, sun/moon toggle)",
+  "sections": {
+    "home_capture": {
+      "meaning_ar": "البدء ولصق الرابط",
+      "primary": "#00B8A9",
+      "gradient": [
+        "#00CDBE",
+        "#009E8C"
+      ],
+      "on_primary": "#FFFFFF"
+    },
+    "downloads": {
+      "meaning_ar": "التقدم والانتظار",
+      "primary": "#2F7CF6",
+      "gradient": [
+        "#4DA3FF",
+        "#1D5FD1"
+      ],
+      "on_primary": "#FFFFFF"
+    },
+    "library": {
+      "meaning_ar": "المحتوى والمجموعات",
+      "primary": "#7C5CFF",
+      "gradient": [
+        "#9B7BFF",
+        "#5B3DF0"
+      ],
+      "on_primary": "#FFFFFF"
+    },
+    "tools": {
+      "meaning_ar": "المعالجة والتحويل",
+      "primary": "#F97316",
+      "gradient": [
+        "#FB923C",
+        "#EA580C"
+      ],
+      "on_primary": "#FFFFFF"
+    },
+    "accounts": {
+      "meaning_ar": "الثقة وتسجيل الدخول",
+      "primary": "#16A34A",
+      "gradient": [
+        "#22C55E",
+        "#15803D"
+      ],
+      "on_primary": "#FFFFFF"
+    },
+    "browser": {
+      "meaning_ar": "الاستكشاف وكشف الوسائط",
+      "primary": "#0EA5C6",
+      "gradient": [
+        "#38BDF8",
+        "#0284C7"
+      ],
+      "on_primary": "#FFFFFF"
+    },
+    "settings": {
+      "meaning_ar": "الضبط والخصوصية",
+      "primary": "#64748B",
+      "gradient": [
+        "#94A3B8",
+        "#475569"
+      ],
+      "on_primary": "#FFFFFF"
+    },
+    "premium": {
+      "meaning_ar": "القيمة والتميز",
+      "primary": "#D4A017",
+      "gradient": [
+        "#F6D365",
+        "#D4A017",
+        "#B8860B"
+      ],
+      "shine": "pure gold only, no grey edge; ONE sweep every 4.8s then rest, sweep crossing itself >1s (approved ~2.3s, ~48% of cycle) so it reads as real gold; direction by language LTR NW->SE / RTL NE->SW; stops with reduce-motion",
+      "on_primary": "#3A2A00",
+      "comparison_text": "Premium features written in gold (readable gold in light, light gold in dark); green only for free/success",
+      "settings_tab": "first tab at top of Settings, same shiny gold in light AND dark, closed by default with a small peek strip, scrolls normally with other tabs (NOT sticky/pinned - corrected 21:48), tap opens/closes like any tab"
+    }
+  },
+  "states": {
+    "success": "#16A34A",
+    "error": "#DC2626",
+    "warning": "#D97706",
+    "info": "#0284C7",
+    "rule": "state = color + icon + text, never color alone"
+  },
+  "google": {
+    "blue": "#4285F4",
+    "red": "#EA4335",
+    "yellow": "#FBBC05",
+    "green": "#34A853",
+    "use": "benefits written before the button; calm rotating border in Google four colors (red, green, yellow, blue), stops with reduce-motion; sign-in always optional, never forced; signed-in state and sign-out clear",
+    "placement": "tab/button opposite the app logo at top only (English logo left/Google right, Arabic mirrored); NO Google sign-in card in middle of home screen",
+    "ring": "complete circular rotating 4-colour conic ring around the whole tab, no clipping/cut at top or any edge, rotation direction follows language (reversed RTL vs LTR), calm, stops with reduce-motion"
+  },
+  "spacing_dp": [
+    4,
+    8,
+    12,
+    16,
+    24,
+    32
+  ],
+  "screen_padding_dp": 16,
+  "card_radius_dp": 20,
+  "button_radius_dp": 16,
+  "touch_target_min_dp": 48,
+  "icon_dp": 24,
+  "motion": {
+    "levels": [
+      "full",
+      "reduced",
+      "off"
+    ],
+    "default": "follow system reduce-motion, else full",
+    "setting_location": "Settings > Appearance > Motion, one clear control, also a performance/battery mode",
+    "durations_ms": {
+      "micro": 150,
+      "screen": 300,
+      "shared_element": 350
+    },
+    "techniques": [
+      "Material 3 Expressive",
+      "Compose Animation",
+      "Shared Element Transitions",
+      "Skeleton/Shimmer",
+      "live download progress wave/pulse",
+      "optional haptics with its own toggle",
+      "optional dynamic color that never breaks section meaning"
+    ]
+  },
+  "asset_contract": {
+    "rive_or_lottie_slots": [
+      "anim_download_progress",
+      "anim_success_check",
+      "anim_empty_library",
+      "anim_empty_downloads",
+      "anim_premium_crown",
+      "anim_error_retry"
+    ],
+    "rule": "AI Studio builds named placeholder composables for these slots with Compose fallback animations; Muse supplies/replaces the real Rive/Lottie files later via GitHub. Every slot must work with no asset file present and must freeze to a static frame when motion is off."
+  },
+  "press": {
+    "rule": "NO blue tap flash/ripple on bottom nav or any button/card/tab",
+    "feedback": "subtle scale ~0.97 + optional same-section tint only",
+    "reduce_motion": "no scale, clear static confirmation",
+    "accessibility": "keep keyboard focus indicator separate from touch feedback"
+  },
+  "logo": {
+    "form": "richer professional mark, clean but not basic: V is the download-arrow head (two arms, two tones), arrow shaft above, save tray/base below; blends 'download anything' + letter V, elements separate, NO overlap, no ugly meaning; supersedes single basic geometric V",
+    "asset": "clean vector, recolorable, readable at smallest and largest sizes, never mirrored in RTL",
+    "shine_in_app": "slow clear light sweep, visible in light and dark, Arabic and English",
+    "premium_color_choice": {
+      "options": [
+        "free turquoise",
+        "shiny gold"
+      ],
+      "applies_to": [
+        "every in-app logo appearance",
+        "launcher icon outside the app"
+      ],
+      "android_implementation": "separate activity-alias per color, enable one/disable other, keep app name, do not break shortcuts/notifications, never show two icons or hide the app",
+      "launcher_limitation": "launcher icon is static on Android: gold outside is static rich gold, animated shine inside app only; never promise animated launcher shine",
+      "setting": "Settings > Appearance > Logo color, live preview of both, short info (i), clear Premium note for non-subscribers",
+      "on_subscription_end": "return quietly to turquoise with a clear notice",
+      "full_owner": "always open, no subscription gate"
+    }
+  },
+  "modes": {
+    "rule": "same beauty and organization in light/dark x Arabic/English (4 states); semantic colors keep meaning, only contrast adjusted; directional arrows mirror in RTL, logo/numbers/prices do not; review every screen in all 4 states"
+  },
+  "settings": {
+    "rule": "logical order, keep ALL old-app settings (audit Play+Full code, add extras to logical group, never delete); all groups folded by default, open on tap; Premium first gold closed-with-peek, not sticky",
+    "groups": {
+      "accounts": [
+        "Google sign-in",
+        "Linked accounts",
+        "Privacy & security"
+      ],
+      "premium_and_code": [
+        "Premium subscription status",
+        "Redeem Code"
+      ],
+      "appearance_and_language": [
+        "Language",
+        "Theme",
+        "Reduce motion",
+        "Logo color"
+      ],
+      "downloads": [
+        "Save folder",
+        "Wi-Fi only",
+        "Simultaneous downloads",
+        "Download speed",
+        "Default quality",
+        "Auto-resume",
+        "Background downloads"
+      ],
+      "notifications": [
+        "Finished notification",
+        "Failed notification",
+        "Vibration"
+      ],
+      "storage": [
+        "Velo space on device",
+        "Clean temp files",
+        "Clear download history"
+      ],
+      "advanced_each_with_info_i": [
+        "Download parts",
+        "Auto-retry",
+        "Original file name",
+        "Check link before download",
+        "Browser data"
+      ],
+      "about": [
+        "Rate Velo",
+        "Privacy policy",
+        "Terms of use",
+        "Support & contact",
+        "App version"
+      ]
+    },
+    "row": "NO purpose/logic subtitles under tabs or settings in app UI; important info only behind i (every hard advanced + easy settings needing explanation e.g. Wi-Fi only, speed, quality, resume, temp cleanup); remaining small text is real data only (current value, storage, current logo colour); destructive confirm first; search Arabic+English",
+    "full_owner": "all Premium settings open, ownership state shown clearly, nothing gated",
+    "advanced": "hard advanced settings folded INSIDE their related basic group (no separate distant advanced group), extra tap to open; each with i explaining benefit, harm/risk, and use cases in very simple short words",
+    "theme_toggle": "small sun/moon button at top of Settings, instant light/dark switch on tap, shows sun in light mode and crescent in dark, no restart/state loss"
+  },
+  "home": {
+    "remove": [
+      "Google sign-in card from middle of home",
+      "last-downloaded section at bottom of home"
+    ],
+    "rule": "home stays clean; downloads history/library live in their own tab"
+  },
+  "execution_split": "AI Studio implements the big block from this pack; Muse reviews/audits/fixes/finishes directly on GitHub amrovich1/MediaArchiver only after audit + Amr approval, builds Play alone then Full alone"
+}

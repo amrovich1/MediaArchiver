@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,12 +35,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.runtime.remember
 import com.mediaarchiver.R
 import com.mediaarchiver.data.db.AudioFormat
 import com.mediaarchiver.engine.QualityOption
@@ -54,12 +62,14 @@ import com.mediaarchiver.ui.designsystem.VeloCardTone
 import com.mediaarchiver.ui.designsystem.VeloChip
 import com.mediaarchiver.ui.designsystem.VeloDS
 import com.mediaarchiver.ui.designsystem.VeloDialog
+import com.mediaarchiver.ui.designsystem.VeloGoogleRingPill
 import com.mediaarchiver.ui.designsystem.VeloIcons
 import com.mediaarchiver.ui.designsystem.VeloRadii
 import com.mediaarchiver.ui.designsystem.VeloSegmentItem
 import com.mediaarchiver.ui.designsystem.VeloSegmentedControl
 import com.mediaarchiver.ui.designsystem.VeloSpacing
 import com.mediaarchiver.ui.designsystem.VeloTextField
+import com.mediaarchiver.ui.designsystem.veloPressScale
 import com.mediaarchiver.ui.theme.LocalLocalizedContext
 import com.mediaarchiver.ui.theme.str
 import com.mediaarchiver.ui.viewmodel.CaptureEffect
@@ -74,6 +84,10 @@ fun CaptureScreen(
     viewModel: CaptureViewModel,
     isActiveDownloading: Boolean,
     activeCount: Int,
+    driveAccountEmail: String = "",
+    driveAccountName: String = "",
+    driveAccountAvatarUrl: String = "",
+    onOpenGoogleSignIn: () -> Unit = {},
     onToggleLanguageQuick: () -> Unit,
     onDownloadStarted: (Boolean) -> Unit,
     onShowMessage: (String, Boolean) -> Unit,
@@ -85,9 +99,9 @@ fun CaptureScreen(
     val clipboard = LocalClipboardManager.current
     val localizedContext = LocalLocalizedContext.current
     val colors = VeloDS.colors
+    val homePalette = VeloDS.sections.homeCapture
 
     var showAdvancedSheet by rememberSaveable { mutableStateOf(false) }
-    var showPlatformsSheet by rememberSaveable { mutableStateOf(false) }
     var showSubscribeDialog by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
@@ -145,37 +159,287 @@ fun CaptureScreen(
                     .padding(horizontal = VeloSpacing.md, vertical = VeloSpacing.sm),
                 verticalArrangement = Arrangement.spacedBy(VeloSpacing.sm)
             ) {
+                val isArabicUi = localizedContext.resources.configuration.locales[0]?.language == "ar"
+                val isGoogleSignedIn = driveAccountEmail.isNotBlank()
+                val googleLabel = when {
+                    isGoogleSignedIn -> driveAccountName.ifBlank { driveAccountEmail.substringBefore('@') }
+                    isArabicUi -> "دخول بجوجل"
+                    else -> "Sign in"
+                }
+
+                // Clean top header: Velo logo on start side, ringed Google pill on EXACT opposite side (mirrors RTL/LTR)
                 VeloBrandHeader(
                     isActiveDownloading = isActiveDownloading,
                     activeCount = activeCount,
+                    greetingText = if (isArabicUi) "أهلاً بيك" else "Welcome back",
                     modifier = Modifier.fillMaxWidth(),
                     trailingContent = {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            IconButton(
-                                onClick = onOpenGlobalSearch,
-                                modifier = Modifier.testTag("global_search_button")
-                            ) {
-                                Icon(
-                                    imageVector = VeloIcons.Search,
-                                    contentDescription = str(R.string.global_search_title),
-                                    tint = colors.textPrimary
-                                )
-                            }
-                            VeloChip(
-                                label = "AR / EN",
-                                selected = false,
-                                onClick = onToggleLanguageQuick,
-                                numeric = true,
-                                modifier = Modifier.testTag("quick_lang_toggle")
-                            )
-                        }
+                        VeloGoogleRingPill(
+                            isSignedIn = isGoogleSignedIn,
+                            displayLabel = googleLabel,
+                            avatarUrl = driveAccountAvatarUrl,
+                            onClick = onOpenGoogleSignIn,
+                            testTag = "home_google_signin_pill"
+                        )
                     }
                 )
 
-                val isArabicUi = localizedContext.resources.configuration.locales[0]?.language == "ar"
+                // Hero greeting title + compact utility row (Search & AR/EN)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = if (isArabicUi) "عايز تحمّل إيه النهاردة؟" else "What do you want to download?",
+                            style = VeloDS.type.display.copy(
+                                fontSize = if (isArabicUi) 22.sp else 20.sp,
+                                lineHeight = 29.sp
+                            ),
+                            color = colors.textPrimary,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        IconButton(
+                            onClick = onOpenGlobalSearch,
+                            modifier = Modifier.testTag("global_search_button")
+                        ) {
+                            Icon(
+                                imageVector = VeloIcons.Search,
+                                contentDescription = str(R.string.global_search_title),
+                                tint = colors.textSecondary
+                            )
+                        }
+                        VeloChip(
+                            label = "AR/EN",
+                            selected = false,
+                            onClick = onToggleLanguageQuick,
+                            numeric = true,
+                            modifier = Modifier.testTag("quick_lang_toggle")
+                        )
+                    }
+                }
+
+                AnimatedVisibility(visible = state.clipboardCandidate != null) {
+                    state.clipboardCandidate?.let { candidate ->
+                        ClipboardSuggestionBanner(
+                            candidate = candidate,
+                            onAccept = viewModel::acceptClipboardCandidate,
+                            onDismiss = viewModel::dismissClipboardCandidate
+                        )
+                    }
+                }
+
+                // Hero Teal Gradient Paste Card (#00CDBE -> #009E8C)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(VeloRadii.lg))
+                        .background(homePalette.gradient())
+                        .padding(VeloSpacing.md),
+                    verticalArrangement = Arrangement.spacedBy(VeloSpacing.sm)
+                ) {
+                    Text(
+                        text = if (isArabicUi) "الصق الرابط هنا" else "Paste link here",
+                        style = VeloDS.type.headline.copy(fontWeight = FontWeight.Bold),
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+
+                    // White pill input container with accessible 48dp Paste button (shows toast if empty)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(VeloRadii.md))
+                            .background(Color.White)
+                            .padding(start = 12.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier.weight(1f),
+                            contentAlignment = Alignment.CenterStart
+                        ) {
+                            if (state.urlInput.isEmpty()) {
+                                Text(
+                                    text = if (isArabicUi) "https://..." else "https://...",
+                                    style = VeloDS.type.monoTabular,
+                                    color = Color(0xFF7E8796),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            BasicTextField(
+                                value = state.urlInput,
+                                onValueChange = viewModel::onUrlChanged,
+                                singleLine = true,
+                                textStyle = VeloDS.type.monoTabular.copy(
+                                    color = Color(0xFF14181F),
+                                    fontSize = 13.sp
+                                ),
+                                cursorBrush = SolidColor(homePalette.gradientEnd),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 10.dp)
+                                    .testTag("url_input_field")
+                            )
+                        }
+
+                        if (state.urlInput.isNotEmpty()) {
+                            val clearInteraction = remember { MutableInteractionSource() }
+                            Box(
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .veloPressScale(clearInteraction)
+                                    .clip(CircleShape)
+                                    .clickable(
+                                        interactionSource = clearInteraction,
+                                        indication = null,
+                                        role = Role.Button
+                                    ) { viewModel.clearUrl() }
+                                    .testTag("clear_url_button"),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = VeloIcons.Close,
+                                    contentDescription = str(R.string.action_clear),
+                                    tint = Color(0xFF566070),
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+
+                        val pasteInteraction = remember { MutableInteractionSource() }
+                        Row(
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .veloPressScale(pasteInteraction)
+                                .clip(RoundedCornerShape(VeloRadii.sm))
+                                .background(homePalette.gradientEnd)
+                                .clickable(
+                                    interactionSource = pasteInteraction,
+                                    indication = null,
+                                    role = Role.Button
+                                ) {
+                                    val pasted = clipboard.getText()?.text?.trim()
+                                    if (pasted.isNullOrBlank()) {
+                                        onShowMessage(
+                                            if (isArabicUi) "الحافظة فارغة — انسخ رابطاً أولاً"
+                                            else "Clipboard is empty — copy a link first",
+                                            true
+                                        )
+                                    } else {
+                                        viewModel.onUrlChanged(pasted)
+                                    }
+                                }
+                                .padding(horizontal = 12.dp, vertical = 10.dp)
+                                .testTag("paste_url_button"),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(
+                                imageVector = VeloIcons.Paste,
+                                contentDescription = str(R.string.action_paste),
+                                tint = Color.White,
+                                modifier = Modifier.size(17.dp)
+                            )
+                            Text(
+                                text = if (isArabicUi) "لصق" else "Paste",
+                                style = VeloDS.type.caption.copy(fontWeight = FontWeight.Bold),
+                                color = Color.White,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    }
+
+                    // Action chips inside hero card (Browser Sniffer + Force Direct)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        val snifferInteraction = remember { MutableInteractionSource() }
+                        Row(
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .veloPressScale(snifferInteraction)
+                                .clip(RoundedCornerShape(VeloRadii.pill))
+                                .background(Color.White.copy(alpha = 0.20f))
+                                .clickable(
+                                    interactionSource = snifferInteraction,
+                                    indication = null,
+                                    role = Role.Button
+                                ) {
+                                    viewModel.dismissSnifferPrompt()
+                                    onOpenBrowser(com.mediaarchiver.engine.cleanUrl(state.urlInput) ?: "https://google.com")
+                                }
+                                .padding(horizontal = 12.dp, vertical = 8.dp)
+                                .testTag("open_webview_sniffer_button"),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(
+                                imageVector = VeloIcons.Public,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = str(R.string.action_webview_sniffer),
+                                style = VeloDS.type.caption.copy(fontWeight = FontWeight.SemiBold),
+                                color = Color.White,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+
+                        if (state.urlInput.isNotBlank() &&
+                            state.inspect !is InspectUi.DirectReady &&
+                            state.inspect !is InspectUi.TorrentReady
+                        ) {
+                            val directInteraction = remember { MutableInteractionSource() }
+                            Row(
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .veloPressScale(directInteraction)
+                                    .clip(RoundedCornerShape(VeloRadii.pill))
+                                    .background(Color.White.copy(alpha = 0.20f))
+                                    .clickable(
+                                        interactionSource = directInteraction,
+                                        indication = null,
+                                        role = Role.Button
+                                    ) { viewModel.forceDirectDownload() }
+                                    .padding(horizontal = 12.dp, vertical = 8.dp)
+                                    .testTag("force_direct_download_button"),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Icon(
+                                    imageVector = VeloIcons.Bolt,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = str(R.string.action_force_direct),
+                                    style = VeloDS.type.caption.copy(fontWeight = FontWeight.SemiBold),
+                                    color = Color.White,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+
                 if (state.urlInput.isBlank() && state.inspect is InspectUi.Idle) {
                     HomeStatsSummaryStrip(
                         activeCount = state.homeStatsActive,
@@ -190,128 +454,32 @@ fun CaptureScreen(
                     )
                 }
 
-                AnimatedVisibility(visible = state.clipboardCandidate != null) {
-                    state.clipboardCandidate?.let { candidate ->
-                        ClipboardSuggestionBanner(
-                            candidate = candidate,
-                            onAccept = viewModel::acceptClipboardCandidate,
-                            onDismiss = viewModel::dismissClipboardCandidate
-                        )
-                    }
-                }
-
-                // Main Link + Mode Card
-                VeloBentoCard(
-                    tone = VeloCardTone.Default,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    VeloTextField(
-                        value = state.urlInput,
-                        onValueChange = viewModel::onUrlChanged,
-                        label = str(R.string.capture_url_label),
-                        placeholder = str(R.string.capture_url_placeholder),
-                        leadingIcon = VeloIcons.Link,
-                        singleLine = false,
-                        maxLines = 4,
-                        trailingContent = {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                if (state.urlInput.isNotEmpty()) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(36.dp)
-                                            .clip(CircleShape)
-                                            .clickable { viewModel.clearUrl() }
-                                            .testTag("clear_url_button"),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            imageVector = VeloIcons.Close,
-                                            contentDescription = str(R.string.action_clear),
-                                            tint = colors.textSecondary,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                    }
-                                }
-                                Box(
-                                    modifier = Modifier
-                                        .size(36.dp)
-                                        .clip(CircleShape)
-                                        .clickable {
-                                            val pasted = clipboard.getText()?.text
-                                            if (!pasted.isNullOrBlank()) {
-                                                viewModel.onUrlChanged(pasted)
-                                            }
-                                        }
-                                        .testTag("paste_url_button"),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = VeloIcons.Paste,
-                                        contentDescription = str(R.string.action_paste),
-                                        tint = colors.accent,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
-                            }
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("url_input_field")
-                    )
-
-                    Spacer(modifier = Modifier.height(VeloSpacing.xs))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs),
-                        verticalAlignment = Alignment.CenterVertically
+                if (state.urlInput.isNotBlank()) {
+                    VeloBentoCard(
+                        tone = VeloCardTone.Default,
+                        neonBorder = false,
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        VeloChip(
-                            label = str(R.string.action_webview_sniffer),
-                            selected = false,
-                            leadingIcon = VeloIcons.Public,
-                            onClick = {
-                                viewModel.dismissSnifferPrompt()
-                                onOpenBrowser(com.mediaarchiver.engine.cleanUrl(state.urlInput) ?: "https://google.com")
-                            },
-                            modifier = Modifier.testTag("open_webview_sniffer_button")
-                        )
-                        if (state.urlInput.isNotBlank() &&
-                            state.inspect !is InspectUi.DirectReady &&
-                            state.inspect !is InspectUi.TorrentReady
-                        ) {
-                            VeloChip(
-                                label = str(R.string.action_force_direct),
-                                selected = false,
-                                leadingIcon = VeloIcons.Bolt,
-                                onClick = viewModel::forceDirectDownload,
-                                modifier = Modifier.testTag("force_direct_download_button")
-                            )
-                        }
-                    }
-
-                    if (state.urlInput.isNotBlank()) {
-                        Spacer(modifier = Modifier.height(VeloSpacing.xs))
                         CategoryOverrideStrip(
                             detectedCategory = state.detectedCategory,
                             manualOverride = state.manualCategoryOverride,
                             onSelectOverride = viewModel::setCategoryOverride
                         )
-                    }
 
-                    val isNonYtFlow = state.inspect is InspectUi.DirectReady ||
-                        state.inspect is InspectUi.PageMediaReady ||
-                        state.inspect is InspectUi.TorrentReady
-                    if (!isNonYtFlow) {
-                        Spacer(modifier = Modifier.height(VeloSpacing.sm))
-
-                        VeloSegmentedControl(
-                            items = listOf(
-                                VeloSegmentItem(false, str(R.string.mode_video), "mode_video_chip"),
-                                VeloSegmentItem(true, str(R.string.mode_audio), "mode_audio_chip")
-                            ),
-                            selected = state.audioOnly,
-                            onSelect = viewModel::setAudioOnly
-                        )
+                        val isNonYtFlow = state.inspect is InspectUi.DirectReady ||
+                            state.inspect is InspectUi.PageMediaReady ||
+                            state.inspect is InspectUi.TorrentReady
+                        if (!isNonYtFlow) {
+                            Spacer(modifier = Modifier.height(VeloSpacing.sm))
+                            VeloSegmentedControl(
+                                items = listOf(
+                                    VeloSegmentItem(false, str(R.string.mode_video), "mode_video_chip"),
+                                    VeloSegmentItem(true, str(R.string.mode_audio), "mode_audio_chip")
+                                ),
+                                selected = state.audioOnly,
+                                onSelect = viewModel::setAudioOnly
+                            )
+                        }
                     }
                 }
 
@@ -322,17 +490,10 @@ fun CaptureScreen(
                     )
                 }
 
-                // Inspection State Area
+                // Inspection State Area (NO CaptureRecentsCard and NO middle Google sign-in card on Home)
                 when (val inspect = state.inspect) {
                     is InspectUi.Idle -> {
-                        if (state.urlInput.isBlank()) {
-                            CaptureRecentsCard(
-                                recentLinks = state.recentLinks,
-                                onSelectRecent = viewModel::selectRecentLink,
-                                onClearRecents = viewModel::clearRecentLinks,
-                                onOpenPlatforms = { showPlatformsSheet = true }
-                            )
-                        }
+                        // Clean focused Home: hero teal card + live stats + quick profiles only
                     }
 
                     is InspectUi.Loading -> {
@@ -827,11 +988,6 @@ fun CaptureScreen(
         defaultAudioOnly = state.audioOnly,
         onConfirm = viewModel::subscribeToCurrentFeed,
         onDismiss = { showSubscribeDialog = false }
-    )
-
-    SupportedPlatformsSheet(
-        visible = showPlatformsSheet,
-        onDismiss = { showPlatformsSheet = false }
     )
 
     val confirm = state.pendingConfirm

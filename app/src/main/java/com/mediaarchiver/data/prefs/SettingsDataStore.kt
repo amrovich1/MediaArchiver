@@ -47,6 +47,21 @@ enum class ThemeMode {
     }
 }
 
+enum class MotionLevel(val raw: String) {
+    FULL("full"),
+    REDUCED("reduced"),
+    OFF("off");
+
+    companion object {
+        fun fromStored(raw: String?, legacyReduceMotion: Boolean = false): MotionLevel {
+            if (raw.isNullOrBlank()) {
+                return if (legacyReduceMotion) REDUCED else FULL
+            }
+            return entries.firstOrNull { it.raw.equals(raw, ignoreCase = true) } ?: FULL
+        }
+    }
+}
+
 @Serializable
 data class RecentCaptureLink(
     val url: String,
@@ -159,7 +174,13 @@ data class UserPreferences(
     val driveRestoreMode: GoogleDriveRestoreMode = GoogleDriveRestoreMode.MERGE,
     val driveIncludeEncryptedCookies: Boolean = false,
     val driveLastBackupMs: Long = 0L,
-    val driveLastBackupBytes: Long = 0L
+    val driveLastBackupBytes: Long = 0L,
+    // Velo Identity Pack v4 preferences
+    val motionLevel: MotionLevel = MotionLevel.FULL,
+    val hapticsEnabled: Boolean = true,
+    val logoColorGold: Boolean = false,
+    val notifyFinished: Boolean = true,
+    val notifyFailed: Boolean = true
 ) {
     fun profileFor(category: DownloadFileCategory): FileTypeProfile =
         fileTypeProfiles[category] ?: FileTypeProfile(category = category)
@@ -252,6 +273,12 @@ class SettingsDataStore(private val context: Context) {
         val DRIVE_INCLUDE_COOKIES = booleanPreferencesKey("drive_include_encrypted_cookies")
         val DRIVE_LAST_BACKUP_MS = longPreferencesKey("drive_last_backup_ms")
         val DRIVE_LAST_BACKUP_BYTES = longPreferencesKey("drive_last_backup_bytes")
+        // Identity Pack v4 keys
+        val MOTION_LEVEL = stringPreferencesKey("motion_level")
+        val HAPTICS_ENABLED = booleanPreferencesKey("haptics_enabled")
+        val LOGO_COLOR_GOLD = booleanPreferencesKey("logo_color_gold")
+        val NOTIFY_FINISHED = booleanPreferencesKey("notify_finished")
+        val NOTIFY_FAILED = booleanPreferencesKey("notify_failed")
     }
 
     private fun decodeProfiles(raw: String?): Map<DownloadFileCategory, FileTypeProfile> {
@@ -376,7 +403,15 @@ class SettingsDataStore(private val context: Context) {
             }.getOrDefault(GoogleDriveRestoreMode.MERGE),
             driveIncludeEncryptedCookies = prefs[Keys.DRIVE_INCLUDE_COOKIES] ?: false,
             driveLastBackupMs = prefs[Keys.DRIVE_LAST_BACKUP_MS] ?: 0L,
-            driveLastBackupBytes = prefs[Keys.DRIVE_LAST_BACKUP_BYTES] ?: 0L
+            driveLastBackupBytes = prefs[Keys.DRIVE_LAST_BACKUP_BYTES] ?: 0L,
+            motionLevel = MotionLevel.fromStored(
+                raw = prefs[Keys.MOTION_LEVEL],
+                legacyReduceMotion = prefs[Keys.REDUCE_MOTION] ?: false
+            ),
+            hapticsEnabled = prefs[Keys.HAPTICS_ENABLED] ?: true,
+            logoColorGold = prefs[Keys.LOGO_COLOR_GOLD] ?: false,
+            notifyFinished = prefs[Keys.NOTIFY_FINISHED] ?: true,
+            notifyFailed = prefs[Keys.NOTIFY_FAILED] ?: true
         )
     }
 
@@ -411,7 +446,33 @@ class SettingsDataStore(private val context: Context) {
     }
 
     suspend fun setReduceMotion(enabled: Boolean) {
-        context.veloDataStore.edit { it[Keys.REDUCE_MOTION] = enabled }
+        context.veloDataStore.edit {
+            it[Keys.REDUCE_MOTION] = enabled
+            it[Keys.MOTION_LEVEL] = if (enabled) MotionLevel.REDUCED.raw else MotionLevel.FULL.raw
+        }
+    }
+
+    suspend fun setMotionLevel(level: MotionLevel) {
+        context.veloDataStore.edit {
+            it[Keys.MOTION_LEVEL] = level.raw
+            it[Keys.REDUCE_MOTION] = level != MotionLevel.FULL
+        }
+    }
+
+    suspend fun setHapticsEnabled(enabled: Boolean) {
+        context.veloDataStore.edit { it[Keys.HAPTICS_ENABLED] = enabled }
+    }
+
+    suspend fun setLogoColorGold(useGold: Boolean) {
+        context.veloDataStore.edit { it[Keys.LOGO_COLOR_GOLD] = useGold }
+    }
+
+    suspend fun setNotifyFinished(enabled: Boolean) {
+        context.veloDataStore.edit { it[Keys.NOTIFY_FINISHED] = enabled }
+    }
+
+    suspend fun setNotifyFailed(enabled: Boolean) {
+        context.veloDataStore.edit { it[Keys.NOTIFY_FAILED] = enabled }
     }
 
     suspend fun setOnboardingCompleted(completed: Boolean) {
@@ -504,6 +565,7 @@ class SettingsDataStore(private val context: Context) {
             it[Keys.PERFORMANCE_MODE] = enabled
             if (enabled) {
                 it[Keys.REDUCE_MOTION] = true
+                it[Keys.MOTION_LEVEL] = MotionLevel.REDUCED.raw
                 val curMax = it[Keys.MAX_CONCURRENT] ?: 3
                 if (curMax > 2) it[Keys.MAX_CONCURRENT] = 2
             }

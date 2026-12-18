@@ -50,6 +50,7 @@ import com.mediaarchiver.data.prefs.UserPreferences
 import com.mediaarchiver.domain.DoctorFixType
 import com.mediaarchiver.domain.DoctorSeverity
 import com.mediaarchiver.engine.formatBytes
+import com.mediaarchiver.ui.designsystem.RingedGoogleMark
 import com.mediaarchiver.ui.designsystem.VeloBentoCard
 import com.mediaarchiver.ui.designsystem.VeloBottomSheet
 import com.mediaarchiver.ui.designsystem.VeloButton
@@ -104,31 +105,6 @@ internal fun GoogleAccountCompactChip(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(VeloSpacing.sm)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(38.dp)
-                    .clip(CircleShape)
-                    .background(colors.accentSoft)
-                    .border(0.75.dp, colors.accent.copy(alpha = 0.4f), CircleShape),
-                contentAlignment = Alignment.Center
-            ) {
-                if (isSignedIn && prefs.driveAccountAvatarUrl.isNotBlank()) {
-                    AsyncImage(
-                        model = prefs.driveAccountAvatarUrl,
-                        contentDescription = prefs.driveAccountName,
-                        modifier = Modifier
-                            .size(38.dp)
-                            .clip(CircleShape)
-                    )
-                } else {
-                    Text(
-                        text = initial.toString(),
-                        style = VeloDS.type.title.copy(fontWeight = FontWeight.Bold),
-                        color = colors.accent
-                    )
-                }
-            }
-
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = if (isSignedIn) {
@@ -161,18 +137,11 @@ internal fun GoogleAccountCompactChip(
                 )
             }
 
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(VeloRadii.pill))
-                    .background(if (isSignedIn) colors.accentSoft else colors.surfaceHigh)
-                    .padding(horizontal = 10.dp, vertical = 5.dp)
-            ) {
-                Text(
-                    text = if (isSignedIn) str(R.string.drive_chip_manage) else str(R.string.drive_chip_connect),
-                    style = VeloDS.type.caption.copy(fontWeight = FontWeight.SemiBold),
-                    color = if (isSignedIn) colors.accent else colors.textPrimary
-                )
-            }
+            // Trailing side (opposite text): complete ringed Google mark / avatar
+            RingedGoogleMark(
+                avatarUrl = if (isSignedIn) prefs.driveAccountAvatarUrl else "",
+                size = 34.dp
+            )
         }
     }
 }

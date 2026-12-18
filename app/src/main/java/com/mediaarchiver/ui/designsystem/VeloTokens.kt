@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
@@ -12,6 +13,144 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mediaarchiver.R
+
+/**
+ * Exact section token from velo-design-tokens.json v4.
+ */
+@Immutable
+data class VeloSectionPalette(
+    val primary: Color,
+    val gradientStart: Color,
+    val gradientEnd: Color,
+    val onPrimary: Color,
+    val softDark: Color,
+    val softLight: Color,
+    val textOnLight: Color,
+    val textOnDark: Color
+) {
+    fun soft(isDark: Boolean): Color = if (isDark) softDark else softLight
+    fun labelColor(isDark: Boolean): Color = if (isDark) textOnDark else textOnLight
+    fun gradient(): Brush = Brush.linearGradient(listOf(gradientStart, gradientEnd))
+}
+
+@Immutable
+data class VeloSectionTokens(
+    val homeCapture: VeloSectionPalette,
+    val downloads: VeloSectionPalette,
+    val library: VeloSectionPalette,
+    val tools: VeloSectionPalette,
+    val accounts: VeloSectionPalette,
+    val browser: VeloSectionPalette,
+    val settings: VeloSectionPalette,
+    val premium: VeloSectionPalette,
+    val premiumGradientMid: Color,
+    val premiumShineHighlight: Color
+) {
+    fun premiumBrush(): Brush = Brush.linearGradient(
+        colors = listOf(premium.gradientStart, premiumGradientMid, premium.gradientEnd)
+    )
+}
+
+@Immutable
+data class VeloGoogleColors(
+    val blue: Color = Color(0xFF4285F4),
+    val red: Color = Color(0xFFEA4335),
+    val yellow: Color = Color(0xFFFBBC05),
+    val green: Color = Color(0xFF34A853)
+)
+
+@Immutable
+data class VeloStateColors(
+    val success: Color = Color(0xFF16A34A),
+    val error: Color = Color(0xFFDC2626),
+    val warning: Color = Color(0xFFD97706),
+    val info: Color = Color(0xFF0284C7)
+)
+
+val VeloSections = VeloSectionTokens(
+    homeCapture = VeloSectionPalette(
+        primary = Color(0xFF00B8A9),
+        gradientStart = Color(0xFF00CDBE),
+        gradientEnd = Color(0xFF009E8C),
+        onPrimary = Color(0xFFFFFFFF),
+        softDark = Color(0xFF0E3835),
+        softLight = Color(0xFFD9F5F2),
+        textOnLight = Color(0xFF007A6F),
+        textOnDark = Color(0xFF3BE0D1)
+    ),
+    downloads = VeloSectionPalette(
+        primary = Color(0xFF2F7CF6),
+        gradientStart = Color(0xFF4DA3FF),
+        gradientEnd = Color(0xFF1D5FD1),
+        onPrimary = Color(0xFFFFFFFF),
+        softDark = Color(0xFF142A4C),
+        softLight = Color(0xFFE3EEFF),
+        textOnLight = Color(0xFF1B56BC),
+        textOnDark = Color(0xFF7CB2FF)
+    ),
+    library = VeloSectionPalette(
+        primary = Color(0xFF7C5CFF),
+        gradientStart = Color(0xFF9B7BFF),
+        gradientEnd = Color(0xFF5B3DF0),
+        onPrimary = Color(0xFFFFFFFF),
+        softDark = Color(0xFF261D4C),
+        softLight = Color(0xFFEEE9FF),
+        textOnLight = Color(0xFF5738DF),
+        textOnDark = Color(0xFFB39DFF)
+    ),
+    tools = VeloSectionPalette(
+        primary = Color(0xFFF97316),
+        gradientStart = Color(0xFFFB923C),
+        gradientEnd = Color(0xFFEA580C),
+        onPrimary = Color(0xFFFFFFFF),
+        softDark = Color(0xFF3E2210),
+        softLight = Color(0xFFFFEFE3),
+        textOnLight = Color(0xFFC2410C),
+        textOnDark = Color(0xFFFDAD6D)
+    ),
+    accounts = VeloSectionPalette(
+        primary = Color(0xFF16A34A),
+        gradientStart = Color(0xFF22C55E),
+        gradientEnd = Color(0xFF15803D),
+        onPrimary = Color(0xFFFFFFFF),
+        softDark = Color(0xFF103520),
+        softLight = Color(0xFFE1F7E9),
+        textOnLight = Color(0xFF157337),
+        textOnDark = Color(0xFF4ADE80)
+    ),
+    browser = VeloSectionPalette(
+        primary = Color(0xFF0EA5C6),
+        gradientStart = Color(0xFF38BDF8),
+        gradientEnd = Color(0xFF0284C7),
+        onPrimary = Color(0xFFFFFFFF),
+        softDark = Color(0xFF10303E),
+        softLight = Color(0xFFDEF3FA),
+        textOnLight = Color(0xFF0369A1),
+        textOnDark = Color(0xFF5CCBF0)
+    ),
+    settings = VeloSectionPalette(
+        primary = Color(0xFF64748B),
+        gradientStart = Color(0xFF94A3B8),
+        gradientEnd = Color(0xFF475569),
+        onPrimary = Color(0xFFFFFFFF),
+        softDark = Color(0xFF232C3B),
+        softLight = Color(0xFFEAEEF3),
+        textOnLight = Color(0xFF475569),
+        textOnDark = Color(0xFFB4C0D0)
+    ),
+    premium = VeloSectionPalette(
+        primary = Color(0xFFD4A017),
+        gradientStart = Color(0xFFF6D365),
+        gradientEnd = Color(0xFFB8860B),
+        onPrimary = Color(0xFF3A2A00),
+        softDark = Color(0xFF3A2D0B),
+        softLight = Color(0xFFFDF3D1),
+        textOnLight = Color(0xFF9A6F05),
+        textOnDark = Color(0xFFF6D365)
+    ),
+    premiumGradientMid = Color(0xFFD4A017),
+    premiumShineHighlight = Color(0xFFFFF0A8)
+)
 
 @Immutable
 data class VeloColorTokens(
@@ -34,89 +173,105 @@ data class VeloColorTokens(
     val danger: Color,
     val dangerSoft: Color,
     val onDanger: Color,
+    val info: Color,
+    val premium: Color,
+    val premiumSoft: Color,
+    val onPremium: Color,
     val scrim: Color,
     val shadowColor: Color
 )
 
 /**
- * Soft Dark: warm bluish-slate dark surfaces, comfortable WCAG AA contrast, zero harsh pure black.
+ * Soft Dark: warm slate dark surfaces with comfortable WCAG AA contrast.
  */
 val VeloSoftDarkTokens = VeloColorTokens(
     isDark = true,
     isAmoled = false,
-    background = Color(0xFF10131A),
+    background = Color(0xFF0F131A),
     surfaceLow = Color(0xFF151922),
     surface = Color(0xFF1B212C),
-    surfaceHigh = Color(0xFF222937),
-    surfaceHighest = Color(0xFF2B3344),
-    hairline = Color(0xFF2D3648),
+    surfaceHigh = Color(0xFF232A38),
+    surfaceHighest = Color(0xFF2C3546),
+    hairline = Color(0xFF2F394C),
     textPrimary = Color(0xFFEDF1F7),
     textSecondary = Color(0xFFA7B1C4),
-    textMuted = Color(0xFF727D93),
-    accent = Color(0xFF2DD4BF),       // Soft Teal (Single Accent)
-    accentSoft = Color(0xFF143838),
-    onAccent = Color(0xFF03231F),
-    success = Color(0xFF34D399),
-    warning = Color(0xFFEAB354),
-    danger = Color(0xFFF06A78),
+    textMuted = Color(0xFF77839A),
+    accent = Color(0xFF00B8A9),
+    accentSoft = Color(0xFF0E3835),
+    onAccent = Color(0xFFFFFFFF),
+    success = Color(0xFF16A34A),
+    warning = Color(0xFFD97706),
+    danger = Color(0xFFDC2626),
     dangerSoft = Color(0xFF3E1C22),
-    onDanger = Color(0xFF2D0409),
+    onDanger = Color(0xFFFFFFFF),
+    info = Color(0xFF0284C7),
+    premium = Color(0xFFD4A017),
+    premiumSoft = Color(0xFF3A2D0B),
+    onPremium = Color(0xFF3A2A00),
     scrim = Color(0xB307090E),
     shadowColor = Color(0x33000000)
 )
 
 /**
- * True AMOLED Dark: #000000 canvas with restrained charcoal Bento cards.
+ * True AMOLED Dark: pure #000000 canvas with restrained charcoal surfaces.
  */
 val VeloAmoledTokens = VeloColorTokens(
     isDark = true,
     isAmoled = true,
     background = Color(0xFF000000),
     surfaceLow = Color(0xFF0A0C10),
-    surface = Color(0xFF11151D),
-    surfaceHigh = Color(0xFF181E29),
-    surfaceHighest = Color(0xFF202736),
-    hairline = Color(0xFF252D3D),
+    surface = Color(0xFF12161E),
+    surfaceHigh = Color(0xFF1A202C),
+    surfaceHighest = Color(0xFF222938),
+    hairline = Color(0xFF273042),
     textPrimary = Color(0xFFF0F4FA),
     textSecondary = Color(0xFFA4AEC2),
-    textMuted = Color(0xFF6F7A90),
-    accent = Color(0xFF2DD4BF),
-    accentSoft = Color(0xFF113332),
-    onAccent = Color(0xFF03231F),
-    success = Color(0xFF34D399),
-    warning = Color(0xFFEAB354),
-    danger = Color(0xFFF06A78),
+    textMuted = Color(0xFF727D93),
+    accent = Color(0xFF00B8A9),
+    accentSoft = Color(0xFF0B312E),
+    onAccent = Color(0xFFFFFFFF),
+    success = Color(0xFF16A34A),
+    warning = Color(0xFFD97706),
+    danger = Color(0xFFDC2626),
     dangerSoft = Color(0xFF38161C),
-    onDanger = Color(0xFF2D0409),
+    onDanger = Color(0xFFFFFFFF),
+    info = Color(0xFF0284C7),
+    premium = Color(0xFFD4A017),
+    premiumSoft = Color(0xFF332609),
+    onPremium = Color(0xFF3A2A00),
     scrim = Color(0xCC000000),
     shadowColor = Color(0x00000000)
 )
 
 /**
- * Warm Paper Light: off-white editorial paper background (#F8F7F4) with ultra-soft elevation.
+ * Clean Light: crisp airy off-white canvas matching the identity pack reference screens.
  */
 val VeloWarmLightTokens = VeloColorTokens(
     isDark = false,
     isAmoled = false,
-    background = Color(0xFFF8F7F4),
-    surfaceLow = Color(0xFFF2F0EB),
+    background = Color(0xFFF5F7FA),
+    surfaceLow = Color(0xFFEEF1F5),
     surface = Color(0xFFFFFFFF),
-    surfaceHigh = Color(0xFFECEAE3),
-    surfaceHighest = Color(0xFFE3E0D7),
-    hairline = Color(0xFFDAD6CC),
-    textPrimary = Color(0xFF181B20),
-    textSecondary = Color(0xFF565D6A),
-    textMuted = Color(0xFF828894),
-    accent = Color(0xFF0D9488),       // Soft Deep Teal (WCAG AA on light)
-    accentSoft = Color(0xFFD9F3EE),
+    surfaceHigh = Color(0xFFF0F3F7),
+    surfaceHighest = Color(0xFFE4E9F0),
+    hairline = Color(0xFFDCE2EA),
+    textPrimary = Color(0xFF14181F),
+    textSecondary = Color(0xFF566070),
+    textMuted = Color(0xFF7E8796),
+    accent = Color(0xFF00B8A9),
+    accentSoft = Color(0xFFD9F5F2),
     onAccent = Color(0xFFFFFFFF),
-    success = Color(0xFF0E9F6E),
-    warning = Color(0xFFB4780A),
-    danger = Color(0xFFC83E4D),
-    dangerSoft = Color(0xFFFCE7E9),
+    success = Color(0xFF16A34A),
+    warning = Color(0xFFD97706),
+    danger = Color(0xFFDC2626),
+    dangerSoft = Color(0xFFFEE8E8),
     onDanger = Color(0xFFFFFFFF),
+    info = Color(0xFF0284C7),
+    premium = Color(0xFFD4A017),
+    premiumSoft = Color(0xFFFDF3D1),
+    onPremium = Color(0xFF3A2A00),
     scrim = Color(0x6612151B),
-    shadowColor = Color(0x12181B20)
+    shadowColor = Color(0x1414181F)
 )
 
 val VeloArabicFamily = FontFamily(
@@ -143,9 +298,6 @@ val VeloMonoFamily = FontFamily(
 val VeloCairoFamily = VeloArabicFamily
 val VeloJakartaFamily = VeloEnglishFamily
 
-/**
- * Strict 6-level Velo Typography Scale.
- */
 @Immutable
 data class VeloTypeScale(
     val display: TextStyle,
@@ -215,23 +367,39 @@ object VeloSpacing {
     val xl = 32.dp
 }
 
+/**
+ * Identity pack v4 radii: card = 20dp, button = 16dp, min touch target = 48dp, icon = 24dp.
+ */
 object VeloRadii {
-    val sm = 10.dp
-    val md = 14.dp
+    val sm = 12.dp
+    val md = 16.dp
     val lg = 20.dp
     val xl = 26.dp
     val pill = 999.dp
 }
 
+object VeloSizes {
+    val touchTargetMin = 48.dp
+    val iconStandard = 24.dp
+    val screenPadding = 16.dp
+}
+
 val LocalVeloColors = staticCompositionLocalOf { VeloSoftDarkTokens }
 val LocalVeloType = staticCompositionLocalOf { buildVeloTypeScale(isArabic = true) }
 val LocalReduceMotion = staticCompositionLocalOf { false }
+val LocalVeloMotionLevel = staticCompositionLocalOf { "full" }
+val LocalVeloHapticsEnabled = staticCompositionLocalOf { true }
+val LocalVeloLogoIsGold = staticCompositionLocalOf { false }
 
 object VeloDS {
     val colors: VeloColorTokens
         @Composable
         @ReadOnlyComposable
         get() = LocalVeloColors.current
+
+    val sections: VeloSectionTokens = VeloSections
+    val google: VeloGoogleColors = VeloGoogleColors()
+    val states: VeloStateColors = VeloStateColors()
 
     val type: VeloTypeScale
         @Composable
@@ -243,6 +411,22 @@ object VeloDS {
         @ReadOnlyComposable
         get() = LocalReduceMotion.current
 
+    val motionLevel: String
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalVeloMotionLevel.current
+
+    val hapticsEnabled: Boolean
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalVeloHapticsEnabled.current
+
+    val logoIsGold: Boolean
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalVeloLogoIsGold.current
+
     val spacing = VeloSpacing
     val radii = VeloRadii
+    val sizes = VeloSizes
 }

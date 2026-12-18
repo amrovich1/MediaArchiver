@@ -8,6 +8,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,6 +27,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -134,11 +136,15 @@ internal fun SettingsSubPageHeader(
         ) {
             Box(
                 modifier = Modifier
-                    .size(44.dp)
+                    .size(48.dp)
                     .clip(CircleShape)
                     .background(colors.surface)
                     .border(0.75.dp, colors.hairline.copy(alpha = 0.7f), CircleShape)
-                    .clickable(onClick = onBack)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = onBack
+                    )
                     .testTag("settings_subpage_back"),
                 contentAlignment = Alignment.Center
             ) {
@@ -160,11 +166,15 @@ internal fun SettingsSubPageHeader(
         if (onReset != null) {
             Box(
                 modifier = Modifier
-                    .size(44.dp)
+                    .size(48.dp)
                     .clip(CircleShape)
                     .background(colors.surface)
                     .border(0.75.dp, colors.hairline.copy(alpha = 0.7f), CircleShape)
-                    .clickable(onClick = onReset)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = onReset
+                    )
                     .then(if (resetTag != null) Modifier.testTag(resetTag) else Modifier),
                 contentAlignment = Alignment.Center
             ) {

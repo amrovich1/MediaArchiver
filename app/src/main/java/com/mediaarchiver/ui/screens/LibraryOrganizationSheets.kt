@@ -401,7 +401,7 @@ internal fun VaultStorageStatsSheet(
                 val totalNonZero = (report.videoBytes + report.audioBytes).coerceAtLeast(1L).toFloat()
                 val videoFrac = (report.videoBytes / totalNonZero).coerceIn(0f, 1f)
                 val videoColor = colors.accent
-                val audioColor = Color(0xFF38BDF8)
+                val audioColor = VeloDS.sections.browser.primary
                 val trackColor = colors.surfaceHighest
 
                 Canvas(

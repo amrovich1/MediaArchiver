@@ -1,8 +1,11 @@
 package com.mediaarchiver.ui.screens
 
+import android.content.ClipboardManager
+import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,11 +17,18 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.ContentPaste
+import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -29,14 +39,21 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mediaarchiver.R
 import com.mediaarchiver.monetization.CodeRedeemOutcome
 import com.mediaarchiver.monetization.CodeRejectReason
+import com.mediaarchiver.monetization.CodeVerifyResult
+import com.mediaarchiver.monetization.EntitlementCodeVerifier
+import com.mediaarchiver.monetization.EntitlementSource
 import com.mediaarchiver.monetization.ProEntitlementState
 import com.mediaarchiver.monetization.ProPlanId
 import com.mediaarchiver.monetization.ProProductUi
+import com.mediaarchiver.monetization.VerifiedEntitlementPayload
+import com.mediaarchiver.ui.designsystem.VeloAssetSlots
 import com.mediaarchiver.ui.designsystem.VeloBentoCard
 import com.mediaarchiver.ui.designsystem.VeloBottomSheet
 import com.mediaarchiver.ui.designsystem.VeloButton
@@ -47,6 +64,8 @@ import com.mediaarchiver.ui.designsystem.VeloIcons
 import com.mediaarchiver.ui.designsystem.VeloRadii
 import com.mediaarchiver.ui.designsystem.VeloSpacing
 import com.mediaarchiver.ui.designsystem.VeloTextField
+import com.mediaarchiver.ui.designsystem.veloGoldSweep
+import com.mediaarchiver.ui.designsystem.veloPressScale
 import com.mediaarchiver.ui.theme.LocalLocalizedContext
 import com.mediaarchiver.ui.theme.str
 import java.text.DateFormat
@@ -66,10 +85,14 @@ fun ProPaywallSheet(
     onDismiss: () -> Unit
 ) {
     val colors = VeloDS.colors
+    val premiumPalette = VeloDS.sections.premium
+    val premiumTextColor = premiumPalette.labelColor(colors.isDark)
     val isArabic = LocalLocalizedContext.current.resources.configuration.locales[0]?.language == "ar"
     val context = LocalContext.current
-    var selectedPlan by remember(visible) { mutableStateOf(ProPlanId.MONTHLY) }
+    var selectedPlan by remember(visible) { mutableStateOf(ProPlanId.YEARLY) }
     var codeDraft by remember(visible) { mutableStateOf("") }
+    var previewPayload by remember(visible) { mutableStateOf<VerifiedEntitlementPayload?>(null) }
+    var previewError by remember(visible) { mutableStateOf<String?>(null) }
 
     VeloBottomSheet(
         visible = visible,
@@ -78,61 +101,109 @@ fun ProPaywallSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(max = 560.dp)
+                .heightIn(max = 600.dp)
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(VeloSpacing.sm)
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            // Solid pure-gold hero header with animated directional sheen (zero grey edge)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(VeloRadii.lg))
+                    .veloGoldSweep(cornerRadius = VeloRadii.lg)
+                    .padding(VeloSpacing.md)
             ) {
-                Icon(
-                    imageVector = VeloIcons.Bolt,
-                    contentDescription = null,
-                    tint = colors.accent,
-                    modifier = Modifier.size(24.dp)
-                )
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = if (isArabic) "Velo Pro — راحة كاملة وقوة قصوى" else "Velo Pro — Power & Convenience",
-                        style = VeloDS.type.headline,
-                        color = colors.textPrimary
-                    )
-                    Text(
-                        text = if (isArabic) {
-                            "النسخة المجانية ستبقى دائماً بلا إعلانات وبلا حدود تحميل يومية."
-                        } else {
-                            "Free tier stays ad-free with unlimited basic downloads forever."
-                        },
-                        style = VeloDS.type.caption,
-                        color = colors.textSecondary
-                    )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(VeloSpacing.sm)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(RoundedCornerShape(VeloRadii.md))
+                            .background(premiumPalette.onPrimary.copy(alpha = 0.14f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        VeloAssetSlots.PremiumCrown(size = 28.dp, tint = premiumPalette.onPrimary)
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Velo Premium",
+                            style = VeloDS.type.headline.copy(fontWeight = FontWeight.Bold),
+                            color = premiumPalette.onPrimary,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = if (entitlement.source == EntitlementSource.OWNER_LIFETIME) {
+                                if (isArabic) "نسخة المالك الكاملة — كل المميزات مفتوحة"
+                                else "Owner Full Edition — All tools unlocked"
+                            } else if (isArabic) {
+                                "بدون إعلانات • المجاني دايماً كامل ومفتوح"
+                            } else {
+                                "Ad-free forever • Generous free tier stays unlocked"
+                            },
+                            style = VeloDS.type.caption.copy(fontWeight = FontWeight.Medium),
+                            color = premiumPalette.onPrimary.copy(alpha = 0.88f),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
 
             if (entitlement.isProActive) {
                 VeloBentoCard(
                     tone = VeloCardTone.Elevated,
-                    cornerRadius = VeloRadii.md,
+                    cornerRadius = VeloRadii.lg,
+                    neonBorder = false,
                     modifier = Modifier
                         .fillMaxWidth()
+                        .border(1.dp, premiumPalette.primary.copy(alpha = 0.65f), RoundedCornerShape(VeloRadii.lg))
                         .testTag("pro_active_banner")
                 ) {
-                    val expiryText = if (entitlement.isLifetime) {
-                        if (isArabic) "مفعّل مدى الحياة" else "Lifetime Active"
-                    } else {
-                        val date = DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(entitlement.expiresAtMs))
-                        if (isArabic) "صالح حتى $date" else "Active until $date"
+                    val expiryText = when {
+                        entitlement.source == EntitlementSource.OWNER_LIFETIME ->
+                            if (isArabic) "مفعّل مدى الحياة (نسخة المالك)" else "Owner Lifetime Active"
+                        entitlement.isLifetime ->
+                            if (isArabic) "مفعّل مدى الحياة" else "Lifetime Active"
+                        else -> {
+                            val date = DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(entitlement.expiresAtMs))
+                            if (isArabic) "صالح حتى $date" else "Active until $date"
+                        }
                     }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(24.dp)
+                                .clip(CircleShape)
+                                .background(VeloDS.states.success.copy(alpha = 0.16f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Check,
+                                contentDescription = null,
+                                tint = VeloDS.states.success,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                        Text(
+                            text = if (isArabic) "Velo Premium مفعّل" else "Velo Premium Active",
+                            style = VeloDS.type.title,
+                            color = VeloDS.states.success,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = if (isArabic) "✓ اشتراك Velo Pro مفعّل الآن" else "✓ Velo Pro is Active",
-                        style = VeloDS.type.title,
-                        color = colors.success
-                    )
-                    Text(
-                        text = "$expiryText • ${entitlement.source.name}",
-                        style = VeloDS.type.monoTabular,
-                        color = colors.textSecondary
+                        text = expiryText,
+                        style = VeloDS.type.caption.copy(fontWeight = FontWeight.SemiBold),
+                        color = premiumTextColor
                     )
                 }
             } else if (entitlement.isPendingPurchase) {
@@ -149,62 +220,130 @@ fun ProPaywallSheet(
                         "${entitlement.discountPct}% promo discount applied to your account."
                     },
                     style = VeloDS.type.caption.copy(fontWeight = FontWeight.Bold),
-                    color = colors.accent
+                    color = premiumTextColor
                 )
             }
 
-            // Pro perks highlight card
+            // Comparison card: Free tier in GREEN, Premium features in GOLD (no green for paid perks!)
             VeloBentoCard(
                 tone = VeloCardTone.Low,
+                cornerRadius = VeloRadii.lg,
+                neonBorder = false,
                 contentPadding = PaddingValues(VeloSpacing.sm),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                val perks = if (isArabic) listOf(
-                    "• تسريع متعدد الاتصالات حتى 16 جزءاً + دمج الواي فاي والبيانات",
-                    "• استوديو التحويل (ضغط الفيديو واستخراج الصوت)",
-                    "• مانع إعلانات المتصفح + إرسال من الكمبيوتر + البث للشاشة (DLNA)",
-                    "• وصفات أتمتة ذكية + مزامنة WebDAV/Nextcloud + رمز تمويه الخزنة"
-                ) else listOf(
-                    "• Up to 16 dynamic work-stealing segments & Wi-Fi + Cellular Bonding",
-                    "• Built-in Conversion Studio & automated WebDAV/Nextcloud Sync",
-                    "• Browser AdBlock Filter, Send-from-PC Wi-Fi Portal & DLNA TV Cast",
-                    "• Smart Automation Recipes & Decoy PIN Vault protection"
+                Text(
+                    text = if (isArabic) "المجاني (مفتوح دائماً)" else "Free (Always included)",
+                    style = VeloDS.type.caption.copy(fontWeight = FontWeight.Bold),
+                    color = VeloDS.states.success
                 )
-                perks.forEach { line ->
-                    Text(
-                        text = line,
-                        style = VeloDS.type.caption,
-                        color = colors.textPrimary
-                    )
+                val freeRows = if (isArabic) listOf(
+                    "تحميل سريع بلا حدود يومية وبدون إعلانات",
+                    "المكتبة والبحث والتنظيم الأساسي واللوجو التركواز"
+                ) else listOf(
+                    "Fast downloads with no daily limits & zero ads",
+                    "Full Library, search, playlists & Turquoise Velo logo"
+                )
+                freeRows.forEach { line ->
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.padding(top = 3.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Check,
+                            contentDescription = null,
+                            tint = VeloDS.states.success,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = line,
+                            style = VeloDS.type.caption,
+                            color = colors.textPrimary
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(VeloSpacing.xs))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(0.75.dp)
+                        .background(colors.hairline.copy(alpha = 0.7f))
+                )
+                Spacer(modifier = Modifier.height(VeloSpacing.xs))
+
+                Text(
+                    text = if (isArabic) "مميزات Velo Premium" else "Velo Premium Features",
+                    style = VeloDS.type.caption.copy(fontWeight = FontWeight.Bold),
+                    color = premiumTextColor
+                )
+                val proPerks = if (isArabic) listOf(
+                    "لوجو Velo الذهبي اللامع داخل التطبيق وأيقونة ذهبية على الموبايل",
+                    "تسريع متعدد الاتصالات حتى 16 جزءاً + دمج الواي فاي والبيانات",
+                    "استوديو التحويل (ضغط الفيديو واستخراج الصوت)",
+                    "مانع إعلانات المتصفح + الإرسال من الكمبيوتر + البث للشاشة (DLNA)",
+                    "وصفات أتمتة ذكية + مزامنة WebDAV/Nextcloud + رمز تمويه الخزنة"
+                ) else listOf(
+                    "Shiny Gold Velo logo in-app + static gold launcher icon",
+                    "Up to 16 dynamic segments & Wi-Fi + Cellular Bonding",
+                    "Built-in Media3 Conversion Studio & WebDAV/Nextcloud Sync",
+                    "Browser AdBlock Filter, Send-from-PC LAN Portal & DLNA Cast",
+                    "Smart Automation Recipes & Decoy PIN Vault protection"
+                )
+                proPerks.forEach { line ->
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.padding(top = 4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Star,
+                            contentDescription = null,
+                            tint = premiumTextColor,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = line,
+                            style = VeloDS.type.caption.copy(fontWeight = FontWeight.SemiBold),
+                            color = premiumTextColor
+                        )
+                    }
                 }
             }
 
-            // Plan cards (Play Billing pricing + regional equivalents)
+            // Plan cards — all 4 plans visible, exact EGP prices preserved (19 / 49 / 299 / 599)
             products.forEach { item ->
                 val plan = item.plan
                 val selected = selectedPlan == plan
+                val isYearlyHighlight = plan == ProPlanId.YEARLY
                 val title = when (plan) {
                     ProPlanId.WEEKLY -> if (isArabic) "أسبوعي" else "Weekly"
-                    ProPlanId.MONTHLY -> if (isArabic) "شهري (الأكثر اختياراً)" else "Monthly (Best Value)"
+                    ProPlanId.MONTHLY -> if (isArabic) "شهري" else "Monthly"
                     ProPlanId.YEARLY -> if (isArabic) "سنوي" else "Yearly"
                     ProPlanId.LIFETIME -> if (isArabic) "مدى الحياة — دفعة واحدة" else "Lifetime — One-time"
                 }
                 val regionalSub = "${plan.egpLabel} • ${plan.sarLabel} • ${plan.usdLabel}"
                 val offerBadge = if (isArabic) item.offerBadgeAr else item.offerBadgeEn
+                val interaction = remember { MutableInteractionSource() }
 
-                VeloBentoCard(
-                    tone = if (selected) VeloCardTone.Elevated else VeloCardTone.Default,
-                    contentPadding = PaddingValues(VeloSpacing.sm),
-                    onClick = { selectedPlan = plan },
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .then(
-                            if (selected) Modifier.border(
-                                1.5.dp,
-                                colors.accent,
-                                RoundedCornerShape(VeloRadii.lg)
-                            ) else Modifier
+                        .veloPressScale(interaction, pressedScale = 0.985f)
+                        .clip(RoundedCornerShape(VeloRadii.lg))
+                        .background(if (selected) premiumPalette.soft(colors.isDark) else colors.surface)
+                        .border(
+                            width = if (selected) 1.5.dp else 1.dp,
+                            color = if (selected) premiumPalette.primary else colors.hairline.copy(alpha = 0.75f),
+                            shape = RoundedCornerShape(VeloRadii.lg)
                         )
+                        .clickable(
+                            interactionSource = interaction,
+                            indication = null,
+                            role = Role.RadioButton
+                        ) { selectedPlan = plan }
+                        .padding(VeloSpacing.sm)
                         .testTag("pro_plan_card_${plan.name.lowercase()}")
                 ) {
                     Row(
@@ -222,19 +361,23 @@ fun ProPaywallSheet(
                                 Text(
                                     text = title,
                                     style = VeloDS.type.title,
-                                    color = if (selected) colors.accent else colors.textPrimary
+                                    color = if (selected) premiumTextColor else colors.textPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
-                                if (plan.isBestValue) {
+                                if (isYearlyHighlight) {
                                     Box(
                                         modifier = Modifier
                                             .clip(RoundedCornerShape(VeloRadii.pill))
-                                            .background(colors.accentSoft)
+                                            .background(premiumPalette.gradient())
                                             .padding(horizontal = 8.dp, vertical = 2.dp)
                                     ) {
                                         Text(
                                             text = if (isArabic) "الأفضل قيمة" else "BEST VALUE",
                                             style = VeloDS.type.caption.copy(fontWeight = FontWeight.Bold),
-                                            color = colors.accent
+                                            color = premiumPalette.onPrimary,
+                                            maxLines = 1,
+                                            softWrap = false
                                         )
                                     }
                                 }
@@ -250,30 +393,50 @@ fun ProPaywallSheet(
                                 color = colors.textMuted
                             )
                         }
+                        Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = if (item.isAvailableFromStore) item.formattedPrice else plan.egpLabel,
                             style = VeloDS.type.title.copy(fontWeight = FontWeight.Bold),
-                            color = colors.textPrimary
+                            color = if (selected) premiumTextColor else colors.textPrimary,
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
                 }
             }
 
             if (supportsPlayBilling) {
-                VeloButton(
-                    text = if (isArabic) "اشترك / افتح Velo Pro الآن" else "Continue with Google Play",
-                    leadingIcon = VeloIcons.Bolt,
-                    variant = VeloButtonVariant.Primary,
-                    fillWidth = true,
-                    onClick = { onPurchasePlan(selectedPlan) },
-                    modifier = Modifier.testTag("pro_subscribe_button")
-                )
+                val ctaInteraction = remember { MutableInteractionSource() }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 50.dp)
+                        .veloPressScale(ctaInteraction)
+                        .clip(RoundedCornerShape(VeloRadii.md))
+                        .veloGoldSweep(cornerRadius = VeloRadii.md)
+                        .clickable(
+                            interactionSource = ctaInteraction,
+                            indication = null,
+                            role = Role.Button
+                        ) { onPurchasePlan(selectedPlan) }
+                        .padding(horizontal = VeloSpacing.md, vertical = VeloSpacing.sm)
+                        .testTag("pro_subscribe_button"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = if (isArabic) "اشترك / افتح Velo Premium" else "Continue with Google Play",
+                        style = VeloDS.type.body.copy(fontWeight = FontWeight.Bold),
+                        color = premiumPalette.onPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs)
                 ) {
                     VeloButton(
-                        text = if (isArabic) "استعادة المشتريات" else "Restore",
+                        text = if (isArabic) "استعادة المشتريات" else "Restore Purchases",
                         variant = VeloButtonVariant.Secondary,
                         onClick = {
                             onRestorePurchases()
@@ -284,7 +447,7 @@ fun ProPaywallSheet(
                             .testTag("pro_restore_button")
                     )
                     VeloButton(
-                        text = if (isArabic) "كود ترويج Play" else "Play Promo Code",
+                        text = if (isArabic) "كود خصم Play" else "Play Promo",
                         variant = VeloButtonVariant.Ghost,
                         onClick = onOpenPlayPromo,
                         modifier = Modifier
@@ -293,73 +456,178 @@ fun ProPaywallSheet(
                     )
                 }
             } else {
-                // Full flavor: Signed ECDSA P-256 Entitlement Code redemption
+                // Full flavor: step-by-step signed ECDSA P-256 code redemption with Paste + Verify + Preview
                 VeloBentoCard(
                     tone = VeloCardTone.Default,
+                    cornerRadius = VeloRadii.lg,
+                    neonBorder = false,
                     contentPadding = PaddingValues(VeloSpacing.sm),
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(1.dp, premiumPalette.primary.copy(alpha = 0.45f), RoundedCornerShape(VeloRadii.lg))
                 ) {
                     Text(
-                        text = if (isArabic) "تفعيل بكود Velo الموقّع" else "Redeem Signed Entitlement Code",
+                        text = if (isArabic) "تفعيل بكود Velo الموقّع" else "Redeem Signed Code",
                         style = VeloDS.type.title,
-                        color = colors.textPrimary
+                        color = premiumTextColor
                     )
-                    Text(
-                        text = if (isArabic) {
-                            "يدعم خصم 1%–100% أو فتح Pro لمدة مخصصة أو مدى الحياة بدون متجر Google Play."
-                        } else {
-                            "Supports signed offline codes (1%–100% discount, custom days or Lifetime)."
-                        },
-                        style = VeloDS.type.caption,
-                        color = colors.textSecondary
-                    )
-                    Spacer(modifier = Modifier.height(VeloSpacing.xs))
+                    Spacer(modifier = Modifier.height(6.dp))
                     VeloTextField(
                         value = codeDraft,
-                        onValueChange = { codeDraft = it },
+                        onValueChange = {
+                            codeDraft = it
+                            previewPayload = null
+                            previewError = null
+                        },
                         placeholder = "VELO1.eyJpZCI...",
                         numeric = true,
+                        trailingContent = {
+                            val pasteInteraction = remember { MutableInteractionSource() }
+                            Box(
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .veloPressScale(pasteInteraction)
+                                    .clip(RoundedCornerShape(VeloRadii.sm))
+                                    .clickable(
+                                        interactionSource = pasteInteraction,
+                                        indication = null,
+                                        role = Role.Button
+                                    ) {
+                                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                        val clipText = cm?.primaryClip?.takeIf { it.itemCount > 0 }
+                                            ?.getItemAt(0)?.coerceToText(context)?.toString()?.trim().orEmpty()
+                                        if (clipText.isBlank()) {
+                                            onShowMessage(if (isArabic) "الحافظة فارغة" else "Clipboard is empty")
+                                        } else {
+                                            codeDraft = clipText
+                                            previewPayload = null
+                                            previewError = null
+                                        }
+                                    }
+                                    .padding(6.dp)
+                                    .testTag("pro_code_paste_button"),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.ContentPaste,
+                                    contentDescription = if (isArabic) "لصق الكود" else "Paste code",
+                                    tint = premiumTextColor,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        },
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("pro_code_input")
                     )
+
+                    if (!previewError.isNullOrBlank()) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = previewError!!,
+                            style = VeloDS.type.caption,
+                            color = VeloDS.states.error
+                        )
+                    }
+
+                    previewPayload?.let { payload ->
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(VeloRadii.md))
+                                .background(VeloDS.states.success.copy(alpha = 0.12f))
+                                .border(1.dp, VeloDS.states.success.copy(alpha = 0.4f), RoundedCornerShape(VeloRadii.md))
+                                .padding(VeloSpacing.sm)
+                        ) {
+                            Text(
+                                text = if (isArabic) "✓ تم التحقق من الكود — جاهز للتفعيل" else "✓ Code Verified — Ready to activate",
+                                style = VeloDS.type.caption.copy(fontWeight = FontWeight.Bold),
+                                color = VeloDS.states.success
+                            )
+                            val detail = if (payload.discountPct >= 100) {
+                                if (payload.durationDays == 0) {
+                                    if (isArabic) "النوع: فتح مدى الحياة (100%)" else "Benefit: Lifetime unlock (100%)"
+                                } else {
+                                    if (isArabic) "النوع: فتح كامل لمدة ${payload.durationDays} يوماً" else "Benefit: Full Pro for ${payload.durationDays} days"
+                                }
+                            } else {
+                                if (isArabic) "النوع: خصم ${payload.discountPct}%" else "Benefit: ${payload.discountPct}% discount"
+                            }
+                            Text(
+                                text = detail,
+                                style = VeloDS.type.caption,
+                                color = colors.textPrimary
+                            )
+                            if (payload.note.isNotBlank()) {
+                                Text(
+                                    text = payload.note,
+                                    style = VeloDS.type.caption,
+                                    color = colors.textSecondary
+                                )
+                            }
+                        }
+                    }
+
                     Spacer(modifier = Modifier.height(VeloSpacing.xs))
-                    VeloButton(
-                        text = if (isArabic) "تفعيل الكود" else "Activate Code",
-                        leadingIcon = VeloIcons.Check,
-                        variant = VeloButtonVariant.Primary,
-                        fillWidth = true,
-                        onClick = {
-                            val outcome = onRedeemSignedCode(codeDraft)
-                            val msg = when (outcome) {
-                                is CodeRedeemOutcome.UnlockedPro -> if (isArabic) {
-                                    if (outcome.days == 0) "تم تفعيل Velo Pro مدى الحياة!"
-                                    else "تم تفعيل Velo Pro لمدة ${outcome.days} يوماً!"
-                                } else {
-                                    if (outcome.days == 0) "Velo Pro Lifetime unlocked!"
-                                    else "Velo Pro unlocked for ${outcome.days} days!"
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs)
+                    ) {
+                        VeloButton(
+                            text = if (isArabic) "تحقق من الكود" else "Verify",
+                            variant = VeloButtonVariant.Secondary,
+                            onClick = {
+                                when (val result = EntitlementCodeVerifier.verify(codeDraft)) {
+                                    is CodeVerifyResult.Valid -> {
+                                        previewPayload = result.payload
+                                        previewError = null
+                                    }
+                                    is CodeVerifyResult.Invalid -> {
+                                        previewPayload = null
+                                        previewError = reasonMessage(result.reason, isArabic)
+                                    }
                                 }
-                                is CodeRedeemOutcome.DiscountApplied -> if (isArabic) {
-                                    "تم تفعيل كود خصم ${outcome.discountPct}%!"
-                                } else {
-                                    "${outcome.discountPct}% discount coupon activated!"
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("pro_verify_code_button")
+                        )
+                        VeloButton(
+                            text = if (isArabic) "تأكيد وتفعيل" else "Confirm",
+                            leadingIcon = VeloIcons.Check,
+                            variant = VeloButtonVariant.Primary,
+                            onClick = {
+                                val outcome = onRedeemSignedCode(codeDraft)
+                                val msg = when (outcome) {
+                                    is CodeRedeemOutcome.UnlockedPro -> if (isArabic) {
+                                        if (outcome.days == 0) "تم تفعيل Velo Premium مدى الحياة!"
+                                        else "تم تفعيل Velo Premium لمدة ${outcome.days} يوماً!"
+                                    } else {
+                                        if (outcome.days == 0) "Velo Premium Lifetime unlocked!"
+                                        else "Velo Premium unlocked for ${outcome.days} days!"
+                                    }
+                                    is CodeRedeemOutcome.DiscountApplied -> if (isArabic) {
+                                        "تم تفعيل كود خصم ${outcome.discountPct}%!"
+                                    } else {
+                                        "${outcome.discountPct}% discount coupon activated!"
+                                    }
+                                    is CodeRedeemOutcome.Rejected -> reasonMessage(outcome.reason, isArabic)
                                 }
-                                is CodeRedeemOutcome.Rejected -> when (outcome.reason) {
-                                    CodeRejectReason.EMPTY -> if (isArabic) "أدخل الكود أولاً" else "Enter a code first"
-                                    CodeRejectReason.INVALID_SIGNATURE -> if (isArabic) "توقيع الكود غير صالح" else "Invalid code signature"
-                                    CodeRejectReason.EXPIRED -> if (isArabic) "انتهت صلاحية هذا الكود" else "Code has expired"
-                                    CodeRejectReason.ALREADY_REDEEMED -> if (isArabic) "تم استخدام هذا الكود مسبقاً" else "Code already redeemed"
-                                    CodeRejectReason.MALFORMED -> if (isArabic) "صيغة الكود غير صحيحة" else "Malformed entitlement code"
-                                    CodeRejectReason.UNSUPPORTED_FOR_FLAVOR -> "Use Play Promo Code"
+                                onShowMessage(msg)
+                                if (outcome is CodeRedeemOutcome.UnlockedPro || outcome is CodeRedeemOutcome.DiscountApplied) {
+                                    codeDraft = ""
+                                    previewPayload = null
+                                    previewError = null
+                                } else if (outcome is CodeRedeemOutcome.Rejected) {
+                                    previewError = msg
                                 }
-                            }
-                            onShowMessage(msg)
-                            if (outcome is CodeRedeemOutcome.UnlockedPro || outcome is CodeRedeemOutcome.DiscountApplied) {
-                                codeDraft = ""
-                            }
-                        },
-                        modifier = Modifier.testTag("pro_redeem_code_button")
-                    )
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("pro_redeem_code_button")
+                        )
+                    }
                 }
             }
 
@@ -379,4 +647,13 @@ fun ProPaywallSheet(
             )
         }
     }
+}
+
+private fun reasonMessage(reason: CodeRejectReason, isArabic: Boolean): String = when (reason) {
+    CodeRejectReason.EMPTY -> if (isArabic) "أدخل الكود أولاً" else "Enter a code first"
+    CodeRejectReason.INVALID_SIGNATURE -> if (isArabic) "توقيع الكود غير صالح" else "Invalid code signature"
+    CodeRejectReason.EXPIRED -> if (isArabic) "انتهت صلاحية هذا الكود" else "Code has expired"
+    CodeRejectReason.ALREADY_REDEEMED -> if (isArabic) "تم استخدام هذا الكود مسبقاً" else "Code already redeemed"
+    CodeRejectReason.MALFORMED -> if (isArabic) "صيغة الكود غير صحيحة" else "Malformed entitlement code"
+    CodeRejectReason.UNSUPPORTED_FOR_FLAVOR -> if (isArabic) "استخدم كود خصم Play" else "Use Play Promo Code"
 }

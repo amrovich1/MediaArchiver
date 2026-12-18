@@ -62,7 +62,8 @@ enum class EntitlementSource {
     FREE,
     PLAY_SUBSCRIPTION,
     PLAY_LIFETIME,
-    SIGNED_CODE
+    SIGNED_CODE,
+    OWNER_LIFETIME
 }
 
 @Immutable

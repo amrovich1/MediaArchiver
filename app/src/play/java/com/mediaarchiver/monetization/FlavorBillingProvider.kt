@@ -17,6 +17,7 @@ import com.android.billingclient.api.PurchasesUpdatedListener
 import com.android.billingclient.api.QueryProductDetailsParams
 import com.android.billingclient.api.QueryPurchasesParams
 import com.mediaarchiver.security.VeloSecurePrefs
+import com.mediaarchiver.system.LauncherIconManager
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -271,6 +272,9 @@ private class PlayBillingGateway(
 
         VeloSecurePrefs.saveProEntitlement(ctx, next)
         _entitlement.value = next
+        if (!next.isProActive && LauncherIconManager.isGoldEnabled(ctx)) {
+            LauncherIconManager.applyLauncherColor(ctx, useGold = false)
+        }
     }
 
     override fun openPlayPromoRedemption(activity: Activity) {

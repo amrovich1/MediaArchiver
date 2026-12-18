@@ -7,6 +7,8 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.LocalRippleConfiguration
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
@@ -31,6 +33,9 @@ import com.mediaarchiver.data.prefs.AppLanguage
 import com.mediaarchiver.data.prefs.ThemeMode
 import com.mediaarchiver.ui.designsystem.LocalReduceMotion
 import com.mediaarchiver.ui.designsystem.LocalVeloColors
+import com.mediaarchiver.ui.designsystem.LocalVeloHapticsEnabled
+import com.mediaarchiver.ui.designsystem.LocalVeloLogoIsGold
+import com.mediaarchiver.ui.designsystem.LocalVeloMotionLevel
 import com.mediaarchiver.ui.designsystem.LocalVeloType
 import com.mediaarchiver.ui.designsystem.VeloAmoledTokens
 import com.mediaarchiver.ui.designsystem.VeloArabicFamily
@@ -188,11 +193,15 @@ fun resolveVeloTokens(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun VeloTheme(
     language: AppLanguage = AppLanguage.ARABIC,
     themeMode: ThemeMode = ThemeMode.SOFT_DARK,
     reduceMotionPref: Boolean = false,
+    motionLevel: String = "full",
+    hapticsEnabled: Boolean = true,
+    logoIsGold: Boolean = false,
     content: @Composable () -> Unit
 ) {
     val systemDark = isSystemInDarkTheme()
@@ -216,7 +225,7 @@ fun VeloTheme(
     val veloType = remember(isArabic) { buildVeloTypeScale(isArabic) }
     val materialTypography = remember(veloType) { buildMaterialTypography(veloType) }
     val materialColors = remember(tokens) { tokens.toMaterialColorScheme() }
-    val effectiveReduceMotion = rememberSystemReduceMotion(reduceMotionPref)
+    val effectiveReduceMotion = rememberSystemReduceMotion(reduceMotionPref || motionLevel != "full")
 
     val view = LocalView.current
     if (!view.isInEditMode) {
@@ -232,8 +241,12 @@ fun VeloTheme(
         LocalVeloColors provides tokens,
         LocalVeloType provides veloType,
         LocalReduceMotion provides effectiveReduceMotion,
+        LocalVeloMotionLevel provides motionLevel,
+        LocalVeloHapticsEnabled provides hapticsEnabled,
+        LocalVeloLogoIsGold provides logoIsGold,
         LocalLocalizedContext provides localizedContext,
-        LocalLayoutDirection provides layoutDirection
+        LocalLayoutDirection provides layoutDirection,
+        LocalRippleConfiguration provides null
     ) {
         MaterialTheme(
             colorScheme = materialColors,

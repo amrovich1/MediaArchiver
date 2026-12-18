@@ -49,7 +49,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
-import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -262,7 +261,7 @@ fun VeloBentoCard(
             if (onClick != null) {
                 Modifier.clickable(
                     interactionSource = interactionSource,
-                    indication = ripple(color = colors.accent),
+                    indication = null,
                     onClick = onClick
                 )
             } else Modifier
@@ -311,11 +310,17 @@ fun VeloCollapsibleCard(
         contentPadding = PaddingValues(0.dp),
         modifier = modifier.fillMaxWidth()
     ) {
+        val headerInteraction = remember { MutableInteractionSource() }
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 56.dp)
-                .clickable(onClick = toggle)
+                .veloPressScale(headerInteraction, pressedScale = 0.985f)
+                .clickable(
+                    interactionSource = headerInteraction,
+                    indication = null,
+                    onClick = toggle
+                )
                 .padding(horizontal = VeloSpacing.md, vertical = VeloSpacing.sm)
                 .then(if (!headerTag.isNullOrBlank()) Modifier.testTag(headerTag) else Modifier),
             verticalAlignment = Alignment.CenterVertically,
@@ -458,7 +463,7 @@ fun VeloButton(
                 enabled = enabled && !loading,
                 role = Role.Button,
                 interactionSource = interactionSource,
-                indication = ripple(color = contentColor),
+                indication = null,
                 onClick = {
                     haptics.tap()
                     onClick()
@@ -518,12 +523,18 @@ fun VeloChip(
         modifier = modifier.minimumInteractiveComponentSize(),
         contentAlignment = Alignment.Center
     ) {
+        val chipInteraction = remember { MutableInteractionSource() }
         Row(
             modifier = Modifier
+                .veloPressScale(chipInteraction)
                 .clip(RoundedCornerShape(VeloRadii.pill))
                 .background(bg)
                 .border(1.dp, borderColor, RoundedCornerShape(VeloRadii.pill))
-                .clickable(role = Role.Checkbox) {
+                .clickable(
+                    interactionSource = chipInteraction,
+                    indication = null,
+                    role = Role.Checkbox
+                ) {
                     haptics.tap()
                     onClick()
                 }
@@ -753,12 +764,18 @@ fun <T> VeloSegmentedControl(
         Row(modifier = Modifier.fillMaxWidth()) {
             items.forEach { item ->
                 val isSelected = item.value == selected
+                val segInteraction = remember { MutableInteractionSource() }
                 Box(
                     modifier = Modifier
                         .weight(1f)
                         .heightIn(min = 40.dp)
+                        .veloPressScale(segInteraction, pressedScale = 0.96f)
                         .clip(RoundedCornerShape(VeloRadii.sm))
-                        .clickable(role = Role.Tab) {
+                        .clickable(
+                            interactionSource = segInteraction,
+                            indication = null,
+                            role = Role.Tab
+                        ) {
                             haptics.tap()
                             onSelect(item.value)
                         }
@@ -1214,9 +1231,13 @@ fun VeloSearchField(
             if (query.isNotEmpty()) {
                 Box(
                     modifier = Modifier
+                        .minimumInteractiveComponentSize()
                         .size(32.dp)
                         .clip(CircleShape)
-                        .clickable { onQueryChange("") },
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) { onQueryChange("") },
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(

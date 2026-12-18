@@ -80,11 +80,16 @@ import com.mediaarchiver.ui.designsystem.VeloToastHost
 import com.mediaarchiver.ui.designsystem.rememberVeloDockScrollConnection
 import com.mediaarchiver.ui.designsystem.rememberVeloToastState
 import com.mediaarchiver.ui.screens.CaptureScreen
+import com.mediaarchiver.ui.screens.GoogleDriveBackupSheet
 import com.mediaarchiver.ui.screens.LibraryScreen
 import com.mediaarchiver.ui.screens.OnboardingScreen
+import com.mediaarchiver.ui.screens.ProPaywallSheet
 import com.mediaarchiver.ui.screens.QueueScreen
 import com.mediaarchiver.ui.screens.SettingsScreen
+import com.mediaarchiver.ui.screens.ToolsScreen
 import com.mediaarchiver.ui.screens.VeloBrowserScreen
+import com.mediaarchiver.ui.screens.findActivityOrNull
+import com.mediaarchiver.ui.theme.LocalLocalizedContext
 import com.mediaarchiver.ui.theme.VeloTheme
 import com.mediaarchiver.ui.theme.str
 import com.mediaarchiver.ui.viewmodel.CaptureViewModel
@@ -107,6 +112,9 @@ sealed interface VeloRoute {
     data object Library : VeloRoute
 
     @Serializable
+    data object Tools : VeloRoute
+
+    @Serializable
     data object Settings : VeloRoute
 
     @Serializable
@@ -121,6 +129,8 @@ private data class NavTab(
     val id: String,
     val route: VeloRoute,
     val labelRes: Int,
+    val labelEnFallback: String? = null,
+    val labelArFallback: String? = null,
     val icon: ImageVector,
     val tag: String
 )
@@ -148,6 +158,13 @@ private val VeloTabs = listOf(
         tag = "nav_tab_library"
     ),
     NavTab(
+        id = "tools",
+        route = VeloRoute.Tools,
+        labelRes = R.string.nav_tools,
+        icon = VeloIcons.Fix,
+        tag = "nav_tab_tools"
+    ),
+    NavTab(
         id = "settings",
         route = VeloRoute.Settings,
         labelRes = R.string.nav_settings,
@@ -171,6 +188,8 @@ fun VeloApp(
 ) {
     val prefs by settingsViewModel.preferences.collectAsStateWithLifecycle()
     val settingsUiState by settingsViewModel.uiState.collectAsStateWithLifecycle()
+    val entitlement by settingsViewModel.entitlementState.collectAsStateWithLifecycle()
+    val proProducts by settingsViewModel.proProducts.collectAsStateWithLifecycle()
     val hasAppUpdate = settingsUiState.appUpdateResult is UpdateCheckResult.UpdateAvailable
     val captureState by captureViewModel.uiState.collectAsStateWithLifecycle()
     val playerState by playerViewModel.uiState.collectAsStateWithLifecycle()
@@ -180,14 +199,20 @@ fun VeloApp(
     val appContext = LocalContext.current.applicationContext
     val repository = remember(appContext) { DownloadRepository(appContext) }
     val activeQueueCount by repository.activeQueueCount.collectAsStateWithLifecycle(initialValue = 0)
+    val effectiveLogoGold = prefs.logoColorGold && entitlement.isProActive
 
     VeloTheme(
         language = prefs.language,
         themeMode = prefs.themeMode,
-        reduceMotionPref = prefs.reduceMotion
+        reduceMotionPref = prefs.reduceMotion,
+        motionLevel = prefs.motionLevel.raw,
+        hapticsEnabled = prefs.hapticsEnabled,
+        logoIsGold = effectiveLogoGold
     ) {
         val colors = VeloDS.colors
         val reduceMotion = VeloDS.reduceMotion
+        val isArabicUi = LocalLocalizedContext.current.resources.configuration.locales[0]?.language == "ar"
+        val hostActivity = LocalContext.current.findActivityOrNull()
         val navController = rememberNavController()
         val navBackStackEntry by navController.currentBackStackEntryAsState()
         val currentDestination = navBackStackEntry?.destination
@@ -196,6 +221,8 @@ fun VeloApp(
         var dockCollapsed by remember { mutableStateOf(false) }
         var accountsRefreshTick by remember { mutableIntStateOf(0) }
         var showGlobalSearch by remember { mutableStateOf(false) }
+        var showHomeDriveSheet by remember { mutableStateOf(false) }
+        var showGlobalPaywall by remember { mutableStateOf(false) }
         val allLibraryTasks by repository.libraryTasks.collectAsStateWithLifecycle(initialValue = emptyList())
         val allQueueTasks by queueViewModel.queueTasks.collectAsStateWithLifecycle()
 
@@ -210,13 +237,28 @@ fun VeloApp(
         }?.id ?: "capture"
 
         val dockItems = VeloTabs.map { tab ->
+            val section = when (tab.route) {
+                is VeloRoute.Capture -> VeloDS.sections.homeCapture
+                is VeloRoute.Queue -> VeloDS.sections.downloads
+                is VeloRoute.Library -> VeloDS.sections.library
+                is VeloRoute.Tools -> VeloDS.sections.tools
+                else -> VeloDS.sections.settings
+            }
+            val label = when {
+                isArabicUi && tab.labelArFallback != null -> tab.labelArFallback
+                !isArabicUi && tab.labelEnFallback != null -> tab.labelEnFallback
+                else -> str(tab.labelRes)
+            }
             VeloDockItem(
                 id = tab.id,
-                label = str(tab.labelRes),
+                label = label,
                 icon = tab.icon,
                 badgeCount = if (tab.route is VeloRoute.Queue) activeQueueCount else 0,
                 hasDot = tab.route is VeloRoute.Settings && hasAppUpdate,
-                testTag = tab.tag
+                testTag = tab.tag,
+                accentColor = section.primary,
+                softColor = section.soft(colors.isDark),
+                labelColor = section.labelColor(colors.isDark)
             )
         }
 
@@ -382,6 +424,10 @@ fun VeloApp(
                                             viewModel = captureViewModel,
                                             isActiveDownloading = runningCount > 0,
                                             activeCount = activeQueueCount,
+                                            driveAccountEmail = prefs.driveAccountEmail,
+                                            driveAccountName = prefs.driveAccountName,
+                                            driveAccountAvatarUrl = prefs.driveAccountAvatarUrl,
+                                            onOpenGoogleSignIn = { showHomeDriveSheet = true },
                                             onToggleLanguageQuick = settingsViewModel::toggleLanguageQuick,
                                             onDownloadStarted = { goToQueue ->
                                                 if (goToQueue) navigateTo(VeloRoute.Queue)
@@ -435,6 +481,30 @@ fun VeloApp(
                                             },
                                             onShowMessage = { msg -> toastState.show(msg) },
                                             onOpenSettings = { navigateTo(VeloRoute.Settings) }
+                                        )
+                                    }
+                                    composable<VeloRoute.Tools> {
+                                        ToolsScreen(
+                                            entitlement = entitlement,
+                                            onOpenBrowser = { url ->
+                                                navController.navigate(
+                                                    VeloRoute.Browser(
+                                                        initialUrl = url,
+                                                        targetDomain = null,
+                                                        isLoginFocus = false
+                                                    )
+                                                )
+                                            },
+                                            onOpenPaywall = { showGlobalPaywall = true },
+                                            onOpenEngineSettings = {
+                                                settingsViewModel.openSection(SettingsSection.ENGINE)
+                                                navigateTo(VeloRoute.Settings)
+                                            },
+                                            onOpenProfilesSettings = {
+                                                settingsViewModel.openSection(SettingsSection.PROFILES)
+                                                navigateTo(VeloRoute.Settings)
+                                            },
+                                            onShowMessage = { msg -> toastState.show(msg) }
                                         )
                                     }
                                     composable<VeloRoute.Settings> {
@@ -547,6 +617,31 @@ fun VeloApp(
                         navigateTo(VeloRoute.Settings)
                     },
                     onDismiss = { showGlobalSearch = false }
+                )
+
+                GoogleDriveBackupSheet(
+                    visible = showHomeDriveSheet,
+                    prefs = prefs,
+                    uiState = settingsUiState,
+                    viewModel = settingsViewModel,
+                    onDismiss = { showHomeDriveSheet = false }
+                )
+
+                ProPaywallSheet(
+                    visible = showGlobalPaywall,
+                    entitlement = entitlement,
+                    products = proProducts,
+                    supportsPlayBilling = settingsViewModel.supportsPlayBilling,
+                    onPurchasePlan = { plan ->
+                        if (hostActivity != null) settingsViewModel.purchaseProPlan(hostActivity, plan)
+                    },
+                    onRestorePurchases = settingsViewModel::restoreProPurchases,
+                    onOpenPlayPromo = {
+                        if (hostActivity != null) settingsViewModel.openPlayPromoRedemption(hostActivity)
+                    },
+                    onRedeemSignedCode = settingsViewModel::redeemEntitlementCode,
+                    onShowMessage = { msg -> toastState.show(msg) },
+                    onDismiss = { showGlobalPaywall = false }
                 )
             }
         }

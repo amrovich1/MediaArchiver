@@ -7,6 +7,7 @@
     <string name="nav_capture">الالتقاط</string>
     <string name="nav_queue">الطابور</string>
     <string name="nav_library">المكتبة</string>
+    <string name="nav_tools">الأدوات</string>
     <string name="nav_settings">الإعدادات</string>
 
     <!-- Capture Screen -->

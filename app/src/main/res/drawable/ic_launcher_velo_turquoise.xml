@@ -1,0 +1,49 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Turquoise rounded tile inside adaptive icon safe zone -->
+    <path android:pathData="M28,16 L80,16 Q92,16 92,28 L92,80 Q92,92 80,92 L28,92 Q16,92 16,80 L16,28 Q16,16 28,16 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="16"
+                android:startY="16"
+                android:endX="92"
+                android:endY="92">
+                <item android:offset="0.0" android:color="#FF00CDBE" />
+                <item android:offset="0.5" android:color="#FF00B8A9" />
+                <item android:offset="1.0" android:color="#FF008F80" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- Distinct arrow shaft -->
+    <path
+        android:pathData="M54,29 L54,47"
+        android:strokeWidth="7.5"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round" />
+    <!-- Two-tone V arrow head (left arm) -->
+    <path
+        android:pathData="M34,43 L51.5,63.5"
+        android:strokeWidth="7.5"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <!-- Two-tone V arrow head (right arm) -->
+    <path
+        android:pathData="M74,43 L56.5,63.5"
+        android:strokeWidth="7.5"
+        android:strokeColor="#FFD8FFF9"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <!-- Distinct save tray/base -->
+    <path
+        android:pathData="M31.5,70.5 L31.5,75.5 Q31.5,79 35.5,79 L72.5,79 Q76.5,79 76.5,75.5 L76.5,70.5"
+        android:strokeWidth="6.5"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>

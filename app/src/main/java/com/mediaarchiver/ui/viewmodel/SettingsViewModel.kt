@@ -18,9 +18,11 @@ import com.mediaarchiver.data.prefs.DownloadPresetProfile
 import com.mediaarchiver.data.prefs.FileTypeProfile
 import com.mediaarchiver.data.prefs.GoogleDriveBackupSchedule
 import com.mediaarchiver.data.prefs.GoogleDriveRestoreMode
+import com.mediaarchiver.data.prefs.MotionLevel
 import com.mediaarchiver.data.prefs.ThemeMode
 import com.mediaarchiver.data.prefs.UserAgentPreset
 import com.mediaarchiver.data.prefs.UserPreferences
+import com.mediaarchiver.system.LauncherIconManager
 import com.mediaarchiver.data.remote.DriveActionOutcome
 import com.mediaarchiver.data.remote.DriveBackupMetadata
 import com.mediaarchiver.data.remote.DriveErrorCode
@@ -179,8 +181,37 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch { settingsStore.setThemeMode(mode) }
     }
 
+    fun toggleLightDarkInstant(currentlyDark: Boolean) {
+        val next = if (currentlyDark) ThemeMode.LIGHT else ThemeMode.SOFT_DARK
+        viewModelScope.launch { settingsStore.setThemeMode(next) }
+    }
+
     fun setReduceMotion(enabled: Boolean) {
         viewModelScope.launch { settingsStore.setReduceMotion(enabled) }
+    }
+
+    fun setMotionLevel(level: MotionLevel) {
+        viewModelScope.launch { settingsStore.setMotionLevel(level) }
+    }
+
+    fun setHapticsEnabled(enabled: Boolean) {
+        viewModelScope.launch { settingsStore.setHapticsEnabled(enabled) }
+    }
+
+    fun setLogoColorGold(useGold: Boolean) {
+        val allowed = useGold && entitlementState.value.isProActive
+        viewModelScope.launch {
+            settingsStore.setLogoColorGold(allowed)
+            LauncherIconManager.applyLauncherColor(getApplication(), allowed)
+        }
+    }
+
+    fun setNotifyFinished(enabled: Boolean) {
+        viewModelScope.launch { settingsStore.setNotifyFinished(enabled) }
+    }
+
+    fun setNotifyFailed(enabled: Boolean) {
+        viewModelScope.launch { settingsStore.setNotifyFailed(enabled) }
     }
 
     fun setPerformanceMode(enabled: Boolean) {

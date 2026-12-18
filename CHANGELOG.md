@@ -1,5 +1,34 @@
 # Changelog — Velo (`com.mediaarchiver`)
 
+## v2.2.0 — Velo Identity Pack v4 Redesign & Owner Full Edition
+
+### Identity, Motion & Navigation
+- **Zero-Blue Interaction Policy**: Disabled Material blue ripples globally (`LocalRippleConfiguration = null`), replaced all custom `ripple(...)` calls with `veloPressScale` (`~0.97f`) and section-tinted calm press states; freezes cleanly under reduced/off motion.
+- **Pure Gold Premium & V+Download Logo**: Implemented solid pure gold gradient (`#F6D365 → #D4A017 → #B8860B`, `#3A2A00` ink, `4.8s` cycle / `2.3s` directional sweep following LTR/RTL), richer two-tone V arrow + shaft + tray `VeloLogo`, and 6 Compose-backed `VeloAssetSlots`.
+- **Launcher Icon Switcher (`activity-alias`)**: Added mutually exclusive `.LauncherTurquoise` and `.LauncherGold` manifest aliases controlled by `LauncherIconManager` (auto-reverts to Turquoise on Play if Pro expires).
+- **5-Tab Section-Colored Dock**: Added `ToolsScreen` (Orange `#F97316`) alongside Home (Teal), Downloads (Blue w/ live badge), Library (Purple), and Settings (Slate w/ update dot) using `nav_tools` in EN+AR resources.
+- **Clean Home & Conic Google Pill**: Rebuilt `CaptureScreen` header with `VeloBrandHeader` on start and unclipped rotating 4-color conic-ring `VeloGoogleRingPill` on the opposite side (trailing ringed Google mark mirroring RTL/LTR), accessible 48dp Paste button (empty-clipboard warning toast), hero teal gradient card; removed middle Google card and Recent Links card.
+- **Folded Settings Overhaul**: Rewrote root `SettingsScreen` + `SettingsIdentityCards` with instant Sun/Moon toggle, non-sticky solid pure-gold single-line `"Velo Premium"` card (closed by default w/ peek strip), 7 folded color-coded groups, nested Advanced accordions with `(i)` info sheets, AR+EN search auto-expansion, Logo Color picker, Motion level (`FULL`/`REDUCED`/`OFF`), and Haptics toggle.
+
+### Billing & Paywall
+- **Full Owner Pro Default**: `app/src/full/.../FlavorBillingProvider.kt` now defaults to unlocked `OWNER_LIFETIME` (`isProActive = true`) while keeping offline ECDSA P-256 code redemption (Paste / Verify / Confirm). Play flavor remains strictly Play Billing 8.0 + Play Promo Codes.
+- **Gold Paywall Redesign**: Rebuilt `ProPaywallSheet` with pure gold sweep header, `VeloAssetSlots.PremiumCrown`, green Free vs gold Premium feature comparison, and exact `19 / 49 / 299 / 599 EGP` pricing (Yearly highlighted Best Value).
+
+### Cleanup & Verification Status (2026-12-18)
+- **Audited**: Replaced stray hardcoded `Color(0xFF38BDF8)` audio bar color in `LibraryOrganizationSheets.kt` with `VeloDS.sections.browser.primary`; confirmed zero remaining `ripple(` calls in `ui/`; added `nav_tools` in EN/AR `strings.xml`; verified `app/proguard-rules.pro` includes `net.engio.mbassy.**` and `javax.el.**`.
+- **Verified Locally**:
+  - `:app:compilePlayDebugKotlin` — `BUILD SUCCESSFUL in 30s`
+  - `:app:compileFullDebugKotlin` — `BUILD SUCCESSFUL in 26s`
+  - `:app:testPlayDebugUnitTest` — `BUILD SUCCESSFUL in 31s`
+  - `:app:testFullDebugUnitTest` — `BUILD SUCCESSFUL in 5s`
+  - `:app:compilePlayReleaseKotlin` — `BUILD SUCCESSFUL in 32s`
+- **Deferred to GitHub CI (`amrovich1/MediaArchiver`)**:
+  - `:app:minifyPlayReleaseWithR8` (`RPC::DEADLINE_EXCEEDED` at 900s in container)
+  - `:app:compileFullReleaseKotlin` (HTTP `503 URL_UNREACHABLE` in container)
+  - Separate `:app:bundlePlayRelease` and `:app:assembleFullRelease` runs + physical-device R8/icon-switch smoke tests.
+
+---
+
 ## v2.1.0 — Dual-Flavor Architecture, Velo Pro & Engine Upgrades
 
 ### Architecture & Compliance
@@ -19,4 +48,4 @@
 ### Milestone & Verification Status
 - **Steps 1–6 Completed**: Dual-flavor build & compliance, flavor engine/resolver separation, Pro billing & ECDSA P-256 signed codes, protocol/direct engine upgrades, UX/AdBlock/player tools, and Pro studio/LAN/automation/decoy vault features.
 - **Step 7 Documentation Done**: Updated `README.md` (Play Console, SHA-1 OAuth, pricing, Baseline Profile, R8 keep rules & real-device test note) and `CHANGELOG.md`.
-- **Verification Pending**: Standalone release builds (`:app:bundlePlayRelease`, `:app:assembleFullRelease`) and physical-device release smoke testing remain pending.
+- **Verification Pending**: Separate GitHub CI release builds (`:app:bundlePlayRelease`, `:app:assembleFullRelease`) and physical-device release smoke testing remain pending.

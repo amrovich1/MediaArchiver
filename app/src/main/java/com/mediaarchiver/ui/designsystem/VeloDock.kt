@@ -35,7 +35,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
@@ -45,6 +44,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -62,7 +62,10 @@ data class VeloDockItem(
     val icon: ImageVector,
     val badgeCount: Int = 0,
     val hasDot: Boolean = false,
-    val testTag: String
+    val testTag: String,
+    val accentColor: Color? = null,
+    val softColor: Color? = null,
+    val labelColor: Color? = null
 )
 
 /**
@@ -88,8 +91,8 @@ fun rememberVeloDockScrollConnection(
 }
 
 /**
- * Custom Floating Capsule Dock with animated Soft Teal active pill, badges,
- * safe navigationBar insets, and scroll-aware collapsed mode.
+ * Custom Floating Capsule Dock — 5-tab section-colored navigation with ZERO blue ripple.
+ * Uses calm scale press feedback + same-section soft pill tint.
  */
 @Composable
 fun VeloFloatingDock(
@@ -104,6 +107,9 @@ fun VeloFloatingDock(
     val reduceMotion = VeloDS.reduceMotion
     val haptics = rememberVeloHaptics()
     val selectedIdx = items.indexOfFirst { it.id == selectedId }.coerceAtLeast(0)
+    val selectedItem = items[selectedIdx]
+    val activeAccent = selectedItem.accentColor ?: colors.accent
+    val activeSoft = selectedItem.softColor ?: colors.accentSoft
 
     val capsuleVerticalPadding by animateDpAsState(
         targetValue = if (collapsed) 4.dp else 6.dp,
@@ -115,17 +121,27 @@ fun VeloFloatingDock(
         animationSpec = VeloMotion.shortTween(reduceMotion),
         label = "dock_item_height"
     )
+    val animatedPillBg by animateColorAsState(
+        targetValue = activeSoft,
+        animationSpec = VeloMotion.shortTween(reduceMotion),
+        label = "dock_pill_bg"
+    )
+    val animatedPillBorder by animateColorAsState(
+        targetValue = activeAccent.copy(alpha = 0.42f),
+        animationSpec = VeloMotion.shortTween(reduceMotion),
+        label = "dock_pill_border"
+    )
 
     Box(
         modifier = modifier
             .fillMaxWidth()
             .windowInsetsPadding(WindowInsets.navigationBars)
-            .padding(horizontal = VeloSpacing.md, vertical = VeloSpacing.xs),
+            .padding(horizontal = 10.dp, vertical = VeloSpacing.xs),
         contentAlignment = Alignment.Center
     ) {
         BoxWithConstraints(
             modifier = Modifier
-                .widthIn(max = 520.dp)
+                .widthIn(max = 560.dp)
                 .fillMaxWidth()
                 .shadow(
                     elevation = if (colors.isDark) 10.dp else 12.dp,
@@ -134,13 +150,13 @@ fun VeloFloatingDock(
                     spotColor = colors.shadowColor
                 )
                 .clip(RoundedCornerShape(VeloRadii.pill))
-                .background(colors.surfaceHigh.copy(alpha = 0.96f))
+                .background(colors.surfaceHigh.copy(alpha = 0.97f))
                 .border(
                     width = 0.75.dp,
                     color = colors.hairline.copy(alpha = 0.8f),
                     shape = RoundedCornerShape(VeloRadii.pill)
                 )
-                .padding(horizontal = 6.dp, vertical = capsuleVerticalPadding)
+                .padding(horizontal = 4.dp, vertical = capsuleVerticalPadding)
         ) {
             val slotWidth = maxWidth / items.size
             val pillOffset by animateDpAsState(
@@ -154,12 +170,12 @@ fun VeloFloatingDock(
                     .offset(x = pillOffset)
                     .width(slotWidth)
                     .height(itemMinHeight)
-                    .padding(horizontal = 2.dp)
+                    .padding(horizontal = 1.dp)
                     .clip(RoundedCornerShape(VeloRadii.pill))
-                    .background(colors.accentSoft)
+                    .background(animatedPillBg)
                     .border(
                         width = 0.75.dp,
-                        color = colors.accent.copy(alpha = 0.42f),
+                        color = animatedPillBorder,
                         shape = RoundedCornerShape(VeloRadii.pill)
                     )
             )
@@ -170,8 +186,10 @@ fun VeloFloatingDock(
             ) {
                 items.forEach { item ->
                     val selected = item.id == selectedId
+                    val itemAccent = item.accentColor ?: colors.accent
+                    val itemLabelColor = item.labelColor ?: itemAccent
                     val tint by animateColorAsState(
-                        targetValue = if (selected) colors.accent else colors.textSecondary,
+                        targetValue = if (selected) itemLabelColor else colors.textSecondary,
                         animationSpec = VeloMotion.shortTween(reduceMotion),
                         label = "dock_tint"
                     )
@@ -181,10 +199,11 @@ fun VeloFloatingDock(
                         modifier = Modifier
                             .weight(1f)
                             .heightIn(min = itemMinHeight)
+                            .veloPressScale(interactionSource, pressedScale = 0.94f)
                             .clip(RoundedCornerShape(VeloRadii.pill))
                             .clickable(
                                 interactionSource = interactionSource,
-                                indication = ripple(bounded = true, color = colors.accent),
+                                indication = null,
                                 role = Role.Tab
                             ) {
                                 haptics.tap()
@@ -207,17 +226,17 @@ fun VeloFloatingDock(
                                 Box(
                                     modifier = Modifier
                                         .clip(CircleShape)
-                                        .background(colors.accent)
+                                        .background(itemAccent)
                                         .padding(horizontal = 5.dp, vertical = 1.dp),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Text(
                                         text = if (item.badgeCount > 99) "99+" else item.badgeCount.toString(),
                                         style = VeloDS.type.monoTabular.copy(
-                                            fontSize = 10.sp,
+                                            fontSize = 9.5.sp,
                                             fontWeight = FontWeight.Bold
                                         ),
-                                        color = colors.onAccent
+                                        color = Color.White
                                     )
                                 }
                             } else if (item.hasDot) {
@@ -225,7 +244,7 @@ fun VeloFloatingDock(
                                     modifier = Modifier
                                         .size(8.dp)
                                         .clip(CircleShape)
-                                        .background(colors.accent)
+                                        .background(VeloDS.sections.premium.primary)
                                 )
                             }
                         }
@@ -240,13 +259,14 @@ fun VeloFloatingDock(
                             Text(
                                 text = item.label,
                                 style = VeloDS.type.caption.copy(
-                                    fontSize = 11.sp,
+                                    fontSize = 10.sp,
                                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
                                 ),
                                 color = tint,
                                 maxLines = 1,
+                                softWrap = false,
                                 overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(top = 1.dp, start = 4.dp, end = 4.dp)
+                                modifier = Modifier.padding(top = 1.dp, start = 2.dp, end = 2.dp)
                             )
                         }
                     }
@@ -257,7 +277,7 @@ fun VeloFloatingDock(
 }
 
 /**
- * Adaptive NavigationRail for Medium / Expanded screens following VeloDS tokens.
+ * Adaptive NavigationRail for Medium / Expanded screens following VeloDS section colors.
  */
 @Composable
 fun VeloAdaptiveRail(
@@ -288,31 +308,40 @@ fun VeloAdaptiveRail(
 
         items.forEach { item ->
             val selected = item.id == selectedId
+            val itemAccent = item.accentColor ?: colors.accent
+            val itemSoft = item.softColor ?: colors.accentSoft
+            val itemLabelColor = item.labelColor ?: itemAccent
             val bg by animateColorAsState(
-                targetValue = if (selected) colors.accentSoft else colors.surfaceLow,
+                targetValue = if (selected) itemSoft else colors.surfaceLow,
                 animationSpec = VeloMotion.shortTween(reduceMotion),
                 label = "rail_bg"
             )
             val tint by animateColorAsState(
-                targetValue = if (selected) colors.accent else colors.textSecondary,
+                targetValue = if (selected) itemLabelColor else colors.textSecondary,
                 animationSpec = VeloMotion.shortTween(reduceMotion),
                 label = "rail_tint"
             )
+            val interactionSource = remember { MutableInteractionSource() }
 
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 56.dp)
+                    .veloPressScale(interactionSource, pressedScale = 0.95f)
                     .clip(RoundedCornerShape(VeloRadii.md))
                     .background(bg)
                     .then(
                         if (selected) Modifier.border(
                             0.75.dp,
-                            colors.accent.copy(alpha = 0.4f),
+                            itemAccent.copy(alpha = 0.4f),
                             RoundedCornerShape(VeloRadii.md)
                         ) else Modifier
                     )
-                    .clickable(role = Role.Tab) {
+                    .clickable(
+                        interactionSource = interactionSource,
+                        indication = null,
+                        role = Role.Tab
+                    ) {
                         haptics.tap()
                         onSelect(item.id)
                     }
@@ -334,7 +363,7 @@ fun VeloAdaptiveRail(
                         Box(
                             modifier = Modifier
                                 .clip(CircleShape)
-                                .background(colors.accent)
+                                .background(itemAccent)
                                 .padding(horizontal = 4.dp, vertical = 1.dp)
                         ) {
                             Text(
@@ -343,7 +372,7 @@ fun VeloAdaptiveRail(
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.Bold
                                 ),
-                                color = colors.onAccent
+                                color = Color.White
                             )
                         }
                     } else if (item.hasDot) {
@@ -351,7 +380,7 @@ fun VeloAdaptiveRail(
                             modifier = Modifier
                                 .size(7.dp)
                                 .clip(CircleShape)
-                                .background(colors.accent)
+                                .background(VeloDS.sections.premium.primary)
                         )
                     }
                 }
@@ -359,11 +388,12 @@ fun VeloAdaptiveRail(
                 Text(
                     text = item.label,
                     style = VeloDS.type.caption.copy(
-                        fontSize = 11.sp,
+                        fontSize = 10.sp,
                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
                     ),
                     color = tint,
                     maxLines = 1,
+                    softWrap = false,
                     overflow = TextOverflow.Ellipsis
                 )
             }

@@ -22,24 +22,41 @@ private class FullSignedCodeBillingGateway(
     override val supportsPlayBilling: Boolean = false
     override val supportsOfflineSignedCodes: Boolean = true
 
-    private val _entitlement = MutableStateFlow(VeloSecurePrefs.loadProEntitlement(ctx))
+    private fun resolveOwnerOrSaved(): ProEntitlementState {
+        val saved = VeloSecurePrefs.loadProEntitlement(ctx)
+        return if (saved.isProActive && !saved.isExpiredAt()) {
+            saved
+        } else {
+            ProEntitlementState(
+                isProActive = true,
+                source = EntitlementSource.OWNER_LIFETIME,
+                activeProductId = "owner_full",
+                expiresAtMs = 0L,
+                discountPct = 100,
+                note = "Owner Full Edition",
+                billingStatusMessage = ""
+            )
+        }
+    }
+
+    private val _entitlement = MutableStateFlow(resolveOwnerOrSaved())
     override val entitlement: StateFlow<ProEntitlementState> = _entitlement.asStateFlow()
 
     private val _products = MutableStateFlow(VeloEntitlementManager.defaultCatalog())
     override val products: StateFlow<List<ProProductUi>> = _products.asStateFlow()
 
     override fun start() {
-        _entitlement.value = VeloSecurePrefs.loadProEntitlement(ctx)
+        _entitlement.value = resolveOwnerOrSaved()
     }
 
     override fun launchPurchase(activity: Activity, plan: ProPlanId) {
-        _entitlement.value = _entitlement.value.copy(
-            billingStatusMessage = "Full Edition unlocks Pro via signed Velo Entitlement Codes."
+        _entitlement.value = resolveOwnerOrSaved().copy(
+            billingStatusMessage = "Full Edition already unlocks all Velo Premium tools for the owner."
         )
     }
 
     override fun restorePurchases() {
-        _entitlement.value = VeloSecurePrefs.loadProEntitlement(ctx)
+        _entitlement.value = resolveOwnerOrSaved()
     }
 
     override fun openPlayPromoRedemption(activity: Activity) {
