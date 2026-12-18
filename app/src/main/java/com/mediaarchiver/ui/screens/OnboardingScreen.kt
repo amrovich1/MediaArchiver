@@ -420,6 +420,15 @@ fun OnboardingScreen(
                     }
                 }
 
+                if (pagerState.currentPage == 2 && BuildConfig.IS_PLAY_EDITION && !privacyAccepted) {
+                    Text(
+                        text = if (isArabic) "علّم على موافقة الخصوصية فوق عشان تقدر تبدأ." else "Tick the privacy consent above to start.",
+                        style = VeloDS.type.caption,
+                        color = colors.textSecondary,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs)

@@ -1,5 +1,8 @@
 # Changelog — Velo (`com.mediaarchiver`)
 
+## Unreleased — Identity exactness pass
+- Readex Pro headings/English + IBM Plex Sans Arabic body, corrected icon registry, settings live values + search auto-expand, distinct Premium status/redeem destinations, destructive-action confirmations, global-search dedupe/empty/keywords, player pause/seek labels, onboarding disabled reason, 48dp touch targets.
+
 ## v2.2.0 — Velo Identity Pack v4 Redesign & Owner Full Edition
 
 ### Identity, Motion & Navigation

@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.Lock
@@ -111,7 +110,7 @@ fun ToolsScreen(
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.Build,
+                            imageVector = VeloIcons.Tools,
                             contentDescription = null,
                             tint = Color.White,
                             modifier = Modifier.size(22.dp)
@@ -143,7 +142,7 @@ fun ToolsScreen(
                 badgeColor = VeloDS.states.success,
                 accentColor = toolsPalette.primary,
                 softColor = toolsPalette.soft(colors.isDark),
-                icon = Icons.Rounded.MusicNote,
+                icon = VeloIcons.Music,
                 testTag = "tool_card_studio",
                 onClick = { studioPreset = com.mediaarchiver.studio.StudioConversionPreset.AUDIO_AAC; powerSheetTab = PowerToolsTab.STUDIO }
             )
@@ -151,7 +150,7 @@ fun ToolsScreen(
             ToolActionCard(
                 title = if (isArabic) "صغّر حجم ملف" else "Compress a file",
                 subtitle = if (isArabic) "نفس الجودة تقريبًا، حجم أقل" else "Similar quality, smaller size",
-                badgeText = "", badgeColor = toolsPalette.primary, accentColor = toolsPalette.primary, softColor = toolsPalette.soft(colors.isDark), icon = Icons.Rounded.Transform, testTag = "tool_card_compress",
+                badgeText = "", badgeColor = toolsPalette.primary, accentColor = toolsPalette.primary, softColor = toolsPalette.soft(colors.isDark), icon = VeloIcons.Convert, testTag = "tool_card_compress",
                 onClick = { studioPreset = com.mediaarchiver.studio.StudioConversionPreset.COMPRESS_720P; powerSheetTab = PowerToolsTab.STUDIO }
             )
 
@@ -164,7 +163,7 @@ fun ToolsScreen(
                 badgeColor = if (isProActive) VeloDS.states.success else premiumPalette.labelColor(colors.isDark),
                 accentColor = toolsPalette.primary,
                 softColor = toolsPalette.soft(colors.isDark),
-                icon = Icons.Rounded.QrCode2,
+                icon = VeloIcons.QrCode,
                 testTag = "tool_card_lan_qr",
                 onClick = { powerSheetTab = PowerToolsTab.LAN_QR }
             )
@@ -178,7 +177,7 @@ fun ToolsScreen(
                 badgeColor = if (isProActive) VeloDS.states.success else premiumPalette.labelColor(colors.isDark),
                 accentColor = toolsPalette.primary,
                 softColor = toolsPalette.soft(colors.isDark),
-                icon = Icons.Rounded.AutoAwesome,
+                icon = VeloIcons.Smart,
                 testTag = "tool_card_automation",
                 onClick = { powerSheetTab = PowerToolsTab.AUTOMATION_WEBDAV }
             )
@@ -190,7 +189,7 @@ fun ToolsScreen(
                 badgeColor = VeloDS.states.success,
                 accentColor = browserPalette.primary,
                 softColor = browserPalette.soft(colors.isDark),
-                icon = Icons.Rounded.Public,
+                icon = VeloIcons.Public,
                 testTag = "tool_card_browser",
                 onClick = { onOpenBrowser("https://google.com") }
             )
@@ -204,7 +203,7 @@ fun ToolsScreen(
                 badgeColor = if (isProActive) VeloDS.states.success else premiumPalette.labelColor(colors.isDark),
                 accentColor = accountsPalette.primary,
                 softColor = accountsPalette.soft(colors.isDark),
-                icon = Icons.Rounded.Lock,
+                icon = VeloIcons.Vault,
                 testTag = "tool_card_vault_pin",
                 onClick = { powerSheetTab = PowerToolsTab.DECOY_PIN }
             )
@@ -216,7 +215,7 @@ fun ToolsScreen(
                 badgeColor = VeloDS.sections.downloads.labelColor(colors.isDark),
                 accentColor = VeloDS.sections.downloads.primary,
                 softColor = VeloDS.sections.downloads.soft(colors.isDark),
-                icon = Icons.Rounded.Tune,
+                icon = VeloIcons.Tune,
                 testTag = "tool_card_protocols",
                 onClick = onOpenEngineSettings
             )
@@ -236,7 +235,7 @@ fun ToolsScreen(
             ToolActionCard(
                 title = if (isArabic) "حساباتي" else "My accounts",
                 subtitle = if (isArabic) "اربط حساباتك عشان تحمّل المحتوى الخاص بيك" else "Link accounts for your private content",
-                badgeText = "", badgeColor = accountsPalette.primary, accentColor = accountsPalette.primary, softColor = accountsPalette.soft(colors.isDark), icon = Icons.Rounded.Person, testTag = "tool_card_accounts",
+                badgeText = "", badgeColor = accountsPalette.primary, accentColor = accountsPalette.primary, softColor = accountsPalette.soft(colors.isDark), icon = VeloIcons.Person, testTag = "tool_card_accounts",
                 onClick = onOpenAccounts
             )
 

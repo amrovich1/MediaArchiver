@@ -277,3 +277,39 @@ fun VeloToastHost(
         }
     }
 }
+
+/** Identity destructive-action confirmation: consequence first, cancel always visible. */
+@Composable
+fun VeloConfirmSheet(
+    visible: Boolean,
+    title: String,
+    message: String,
+    confirmLabel: String,
+    cancelLabel: String,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val colors = VeloDS.colors
+    VeloBottomSheet(visible = visible, onDismiss = onDismiss) {
+        Text(text = title, style = VeloDS.type.headline, color = colors.textPrimary)
+        Text(text = message, style = VeloDS.type.body, color = colors.textSecondary)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(VeloSpacing.sm)
+        ) {
+            VeloButton(
+                text = cancelLabel,
+                onClick = onDismiss,
+                variant = VeloButtonVariant.Secondary,
+                modifier = Modifier.weight(1f)
+            )
+            VeloButton(
+                text = confirmLabel,
+                onClick = onConfirm,
+                variant = VeloButtonVariant.Destructive,
+                leadingIcon = VeloIcons.Delete,
+                modifier = Modifier.weight(1f)
+            )
+        }
+    }
+}

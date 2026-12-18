@@ -160,7 +160,7 @@ fun MiniPlayerBar(
                 ) {
                     Icon(
                         imageVector = if (state.isPlaying) VeloIcons.Pause else VeloIcons.Play,
-                        contentDescription = str(R.string.action_play),
+                        contentDescription = if (state.isPlaying) str(R.string.action_pause) else str(R.string.action_play),
                         tint = colors.accent
                     )
                 }
@@ -216,6 +216,7 @@ fun FullPlayerOverlay(
     val colors = VeloDS.colors
     val reduceMotion = VeloDS.reduceMotion
     val context = LocalContext.current
+    val isArabicLocale = context.resources.configuration.locales[0]?.language == "ar"
 
     var showSpeedSheet by remember { mutableStateOf(false) }
     var showSleepSheet by remember { mutableStateOf(false) }
@@ -600,7 +601,7 @@ fun FullPlayerOverlay(
                             ) {
                                 Icon(
                                     imageVector = VeloIcons.Replay10,
-                                    contentDescription = "-10s",
+                                    contentDescription = if (isArabicLocale) "رجوع 10 ثواني" else "Back 10 seconds",
                                     tint = colors.textPrimary,
                                     modifier = Modifier.size(30.dp)
                                 )
@@ -619,7 +620,7 @@ fun FullPlayerOverlay(
                             ) {
                                 Icon(
                                     imageVector = if (state.isPlaying) VeloIcons.Pause else VeloIcons.Play,
-                                    contentDescription = str(R.string.action_play),
+                                    contentDescription = if (state.isPlaying) str(R.string.action_pause) else str(R.string.action_play),
                                     modifier = Modifier.size(34.dp)
                                 )
                             }
@@ -632,7 +633,7 @@ fun FullPlayerOverlay(
                             ) {
                                 Icon(
                                     imageVector = VeloIcons.Forward10,
-                                    contentDescription = "+10s",
+                                    contentDescription = if (isArabicLocale) "تقديم 10 ثواني" else "Forward 10 seconds",
                                     tint = colors.textPrimary,
                                     modifier = Modifier.size(30.dp)
                                 )
@@ -701,7 +702,7 @@ fun FullPlayerOverlay(
                             }
 
                             VeloChip(
-                                label = "EQ",
+                                label = if (isArabicLocale) "الصوت" else "EQ",
                                 selected = showEqualizerSheet,
                                 leadingIcon = VeloIcons.Tune,
                                 onClick = { showEqualizerSheet = true },
@@ -710,7 +711,7 @@ fun FullPlayerOverlay(
 
                             if (!task.outputUri.isNullOrBlank()) {
                                 VeloChip(
-                                    label = "Cast TV",
+                                    label = if (isArabicLocale) "عرض على التلفزيون" else "Cast TV",
                                     selected = showCastSheet,
                                     leadingIcon = VeloIcons.Public,
                                     onClick = { showCastSheet = true },

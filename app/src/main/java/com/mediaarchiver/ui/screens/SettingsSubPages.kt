@@ -44,6 +44,7 @@ import com.mediaarchiver.ui.designsystem.VeloButton
 import com.mediaarchiver.ui.designsystem.VeloButtonVariant
 import com.mediaarchiver.ui.designsystem.VeloCardTone
 import com.mediaarchiver.ui.designsystem.VeloChip
+import com.mediaarchiver.ui.designsystem.VeloConfirmSheet
 import com.mediaarchiver.ui.designsystem.VeloDS
 import com.mediaarchiver.ui.designsystem.VeloIcons
 import com.mediaarchiver.ui.designsystem.VeloRadii
@@ -622,16 +623,25 @@ internal fun StorageSettingsSubPage(
             }
         }
         Spacer(modifier = Modifier.height(VeloSpacing.xs))
+        var confirmClearCache by remember { mutableStateOf(false) }
+        VeloConfirmSheet(
+            visible = confirmClearCache,
+            title = str(R.string.settings_clear_cache),
+            message = if (LocalLocalizedContext.current.resources.configuration.locales[0]?.language == "ar") "هيتم حذف الملفات المؤقتة بس، وملفاتك المكتملة مش هتتمس." else "Only temporary files will be deleted. Completed files stay untouched.",
+            confirmLabel = str(R.string.action_delete),
+            cancelLabel = str(R.string.action_cancel),
+            onConfirm = {
+                confirmClearCache = false
+                viewModel.clearTempCache { freed -> localizedContext.getString(R.string.settings_cache_cleared, freed) }
+            },
+            onDismiss = { confirmClearCache = false }
+        )
         VeloButton(
             text = str(R.string.settings_clear_cache),
             leadingIcon = VeloIcons.Clean,
             variant = VeloButtonVariant.Ghost,
             fillWidth = true,
-            onClick = {
-                viewModel.clearTempCache { freed ->
-                    localizedContext.getString(R.string.settings_cache_cleared, freed)
-                }
-            },
+            onClick = { confirmClearCache = true },
             modifier = Modifier.testTag("clear_cache_button")
         )
     }
@@ -795,16 +805,25 @@ internal fun PrivacySettingsSubPage(
         )
         if (uiState.hasCookies) {
             Spacer(modifier = Modifier.height(VeloSpacing.xs))
+            var confirmDeleteCookies by remember { mutableStateOf(false) }
+            VeloConfirmSheet(
+                visible = confirmDeleteCookies,
+                title = str(R.string.settings_delete_cookies),
+                message = if (localizedContext.resources.configuration.locales[0]?.language == "ar") "هتحتاج تسجل دخولك تاني في المواقع اللي كنت رابطها." else "You will need to sign in again on sites you had linked.",
+                confirmLabel = str(R.string.action_delete),
+                cancelLabel = str(R.string.action_cancel),
+                onConfirm = {
+                    confirmDeleteCookies = false
+                    viewModel.deleteCookies(localizedContext.getString(R.string.settings_cookies_deleted))
+                },
+                onDismiss = { confirmDeleteCookies = false }
+            )
             VeloButton(
                 text = str(R.string.settings_delete_cookies),
                 leadingIcon = VeloIcons.Delete,
                 variant = VeloButtonVariant.Destructive,
                 fillWidth = true,
-                onClick = {
-                    viewModel.deleteCookies(
-                        localizedContext.getString(R.string.settings_cookies_deleted)
-                    )
-                },
+                onClick = { confirmDeleteCookies = true },
                 modifier = Modifier.testTag("delete_cookies_button")
             )
         }

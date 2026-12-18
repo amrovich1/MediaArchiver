@@ -74,6 +74,7 @@ internal fun SettingsPremiumFoldableCard(
     isArabic: Boolean,
     onToggleExpand: () -> Unit,
     onOpenPaywall: () -> Unit,
+    onOpenRedeem: () -> Unit = onOpenPaywall,
     modifier: Modifier = Modifier
 ) {
     val colors = VeloDS.colors
@@ -198,7 +199,7 @@ internal fun SettingsPremiumFoldableCard(
                                     interactionSource = remember { MutableInteractionSource() },
                                     indication = null,
                                     role = Role.Button,
-                                    onClick = onOpenPaywall
+                                    onClick = if (index == 0) onOpenPaywall else onOpenRedeem
                                 )
                                 .padding(horizontal = 13.dp, vertical = 10.dp)
                                 .testTag(
@@ -303,6 +304,14 @@ internal fun SettingsFoldableGroupCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+                if (!liveValue.isNullOrBlank()) {
+                    Text(
+                        text = liveValue,
+                        style = VeloDS.type.caption.copy(color = palette.labelColor(colors.isDark)),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
 
             Icon(

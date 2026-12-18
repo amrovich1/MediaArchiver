@@ -50,6 +50,10 @@ import androidx.compose.material.icons.rounded.Label
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.QrCode2
+import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.NewReleases
 import androidx.compose.material.icons.rounded.Notifications
@@ -91,7 +95,11 @@ import androidx.compose.material.icons.rounded.WifiOff
  * Unified Rounded icon registry ensuring consistent stroke weight across Velo.
  */
 object VeloIcons {
-    val Capture = Icons.Rounded.Home
+    val Capture = Icons.Rounded.Download
+    val Tools = Icons.Rounded.Build
+    val Music = Icons.Rounded.MusicNote
+    val QrCode = Icons.Rounded.QrCode2
+    val Person = Icons.Rounded.Person
     val Premium = Icons.Rounded.WorkspacePremium
     val Queue = Icons.Rounded.Queue
     val Library = Icons.Rounded.VideoLibrary
@@ -141,9 +149,10 @@ object VeloIcons {
     val Speed = Icons.Rounded.Speed
     val Storage = Icons.Rounded.Storage
     val Clean = Icons.Rounded.CleaningServices
-    val Engine = Icons.Rounded.SystemUpdate
+    val Engine = Icons.Rounded.Bolt
     val Update = Icons.Rounded.NewReleases
-    val Privacy = Icons.Rounded.Lock
+    val Privacy = Icons.Rounded.Shield
+    val Vault = Icons.Rounded.Lock
     val Cookie = Icons.Rounded.Cookie
     val Info = Icons.Rounded.Info
 

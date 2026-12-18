@@ -723,11 +723,12 @@ private fun VeloGlobalSearchSheet(
         }.take(6)
     }
 
-    val matchedLibrary = remember(visible, trimmed, libraryTasks) {
+    val queueIds = remember(queueTasks) { queueTasks.map { it.id }.toSet() }
+    val matchedLibrary = remember(visible, trimmed, libraryTasks, queueIds) {
         if (!visible) emptyList()
         else {
             // Never expose Private Vault items inside unauthenticated global search
-            val publicItems = libraryTasks.filter { !it.isPrivateVault }
+            val publicItems = libraryTasks.filter { !it.isPrivateVault && it.id !in queueIds }
             if (trimmed.isEmpty()) publicItems.take(5)
             else publicItems.filter {
                 it.title.lowercase().contains(trimmed) ||
@@ -742,7 +743,18 @@ private fun VeloGlobalSearchSheet(
     val matchedSections = remember(visible, trimmed, sectionLabels) {
         if (!visible || trimmed.isEmpty()) emptyList()
         else sectionLabels.entries.filter { (sec, label) ->
-            label.lowercase().contains(trimmed) || sec.name.lowercase().contains(trimmed)
+            val keywords = when (sec) {
+                SettingsSection.APPEARANCE -> "theme dark light language logo motion مظهر داكن فاتح لغة شعار حركة"
+                SettingsSection.DOWNLOADS -> "quality wifi speed folder جودة واي فاي سرعة مجلد تحميل"
+                SettingsSection.PROFILES -> "profiles folders rules بروفايلات مجلدات قواعد"
+                SettingsSection.ACCOUNTS -> "google drive account login حساب جوجل دخول"
+                SettingsSection.ENGINE -> "engine parts segments torrent محرك أجزاء تورنت"
+                SettingsSection.STORAGE -> "storage cache backup clean تخزين مؤقتة نسخة تنظيف"
+                SettingsSection.NETWORK -> "network quota data شبكة بيانات باقة"
+                SettingsSection.PRIVACY -> "privacy cookies browser vault خصوصية كوكيز متصفح خزنة"
+                SettingsSection.ABOUT -> "about version update license حول إصدار تحديث تراخيص"
+            }
+            label.lowercase().contains(trimmed) || sec.name.lowercase().contains(trimmed) || keywords.contains(trimmed)
         }
     }
 
@@ -778,7 +790,7 @@ private fun VeloGlobalSearchSheet(
                 items(matchedQueue, key = { "q_${it.id}" }) { task ->
                     GlobalSearchResultRow(
                         title = task.title,
-                        subtitle = task.status.name,
+                        subtitle = task.status.name.lowercase().replace("_", " ").replaceFirstChar { it.uppercase() },
                         icon = VeloIcons.Queue,
                         onClick = { onSelectQueueTask(task) }
                     )
@@ -803,6 +815,16 @@ private fun VeloGlobalSearchSheet(
                 }
             }
 
+            if (trimmed.isNotEmpty() && matchedQueue.isEmpty() && matchedLibrary.isEmpty() && matchedSections.isEmpty()) {
+                item(key = "gs_empty") {
+                    Text(
+                        text = str(R.string.settings_search_empty_title),
+                        style = VeloDS.type.body,
+                        color = colors.textSecondary,
+                        modifier = Modifier.padding(VeloSpacing.md)
+                    )
+                }
+            }
             if (matchedSections.isNotEmpty()) {
                 item(key = "gs_set_hdr") {
                     Text(
@@ -837,6 +859,7 @@ private fun GlobalSearchResultRow(
         contentPadding = PaddingValues(horizontal = VeloSpacing.sm, vertical = VeloSpacing.xs),
         modifier = Modifier
             .fillMaxWidth()
+            .heightIn(min = 48.dp)
             .clickable(onClick = onClick)
     ) {
         Row(

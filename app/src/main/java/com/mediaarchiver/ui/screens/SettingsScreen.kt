@@ -45,6 +45,7 @@ import com.mediaarchiver.R
 import com.mediaarchiver.data.db.MediaType
 import com.mediaarchiver.data.prefs.AppLanguage
 import com.mediaarchiver.data.prefs.ThemeMode
+import com.mediaarchiver.ui.designsystem.VeloConfirmSheet
 import com.mediaarchiver.ui.designsystem.VeloDS
 import com.mediaarchiver.ui.designsystem.VeloEmptyState
 import com.mediaarchiver.ui.designsystem.VeloIcons
@@ -85,6 +86,9 @@ fun SettingsScreen(
     var showDriveBackupSheet by remember { mutableStateOf(false) }
     var showDoctorSheet by remember { mutableStateOf(false) }
     var showProPaywallSheet by remember { mutableStateOf(false) }
+    var paywallFocusRedeem by remember { mutableStateOf(false) }
+    var confirmClearCache by remember { mutableStateOf(false) }
+    var confirmResetSection by remember { mutableStateOf<SettingsSection?>(null) }
     var powerToolsTab by remember { mutableStateOf<PowerToolsTab?>(null) }
     var showPrivacySheet by remember { mutableStateOf(false) }
     var showLicensesSheet by remember { mutableStateOf(false) }
@@ -319,10 +323,11 @@ fun SettingsScreen(
                     // FIRST Card (scrolls normally — NOT sticky): Solid pure-gold Premium tab, closed by default + peek strip
                     if (matchPremium) SettingsPremiumFoldableCard(
                         entitlement = entitlement,
-                        expanded = premiumExpanded,
+                        expanded = premiumExpanded || isSearching,
                         isArabic = isArabic,
                         onToggleExpand = { premiumExpanded = !premiumExpanded },
-                        onOpenPaywall = { showProPaywallSheet = true }
+                        onOpenPaywall = { paywallFocusRedeem = false; showProPaywallSheet = true },
+                        onOpenRedeem = { paywallFocusRedeem = true; showProPaywallSheet = true }
                     )
 
                     // Search (matches Arabic & English; auto-expands matching groups)
@@ -353,7 +358,7 @@ fun SettingsScreen(
                             title = if (isArabic) "حسابي والحسابات" else "Accounts",
                             icon = VeloIcons.Public,
                             palette = VeloDS.sections.accounts,
-                            expanded = accountsExpanded,
+                            expanded = accountsExpanded || isSearching,
                             onToggle = { accountsExpanded = !accountsExpanded },
                             liveValue = prefs.driveAccountEmail.takeIf { it.isNotBlank() },
                             headerTag = "section_accounts"
@@ -379,7 +384,7 @@ fun SettingsScreen(
                             title = appearanceTitle,
                             icon = VeloIcons.Palette,
                             palette = VeloDS.sections.settings,
-                            expanded = appearanceExpanded,
+                            expanded = appearanceExpanded || isSearching,
                             onToggle = { appearanceExpanded = !appearanceExpanded },
                             liveValue = "$currentThemeLabel • $currentLanguageLabel",
                             headerTag = "section_appearance"
@@ -435,7 +440,7 @@ fun SettingsScreen(
                             title = downloadsTitle,
                             icon = VeloIcons.Capture,
                             palette = VeloDS.sections.downloads,
-                            expanded = downloadsExpanded,
+                            expanded = downloadsExpanded || isSearching,
                             onToggle = { downloadsExpanded = !downloadsExpanded },
                             liveValue = modeSummary,
                             headerTag = "section_downloads"
@@ -523,7 +528,7 @@ fun SettingsScreen(
                             title = if (isArabic) "الإشعارات" else "Notifications",
                             icon = VeloIcons.Notifications,
                             palette = VeloDS.sections.tools,
-                            expanded = notificationsExpanded,
+                            expanded = notificationsExpanded || isSearching,
                             onToggle = { notificationsExpanded = !notificationsExpanded },
                             headerTag = "section_notifications"
                         ) {
@@ -550,7 +555,7 @@ fun SettingsScreen(
                             title = storageTitle,
                             icon = VeloIcons.Storage,
                             palette = VeloDS.sections.library,
-                            expanded = storageExpanded,
+                            expanded = storageExpanded || isSearching,
                             onToggle = { storageExpanded = !storageExpanded },
                             liveValue = if (prefs.driveLastBackupMs > 0L) "Drive OK" else "Local",
                             headerTag = "section_storage"
@@ -574,11 +579,7 @@ fun SettingsScreen(
                                 else "Removes unused temp files to free device storage safely.",
                                 infoRisk = if (isArabic) "الملفات المكتملة والتحميلات المتوقفة القابلة للاستئناف لا تُمس."
                                 else "Completed files and resumable downloads are kept safe.",
-                                onClick = {
-                                    viewModel.clearTempCache { freed ->
-                                        localizedContext.getString(R.string.settings_cache_cleared, freed)
-                                    }
-                                }
+                                onClick = { confirmClearCache = true }
                             )
                             SettingsDrillInRow(
                                 title = if (isArabic) "النسخ الاحتياطي والمجلدات" else "Paths & Backup / Restore",
@@ -586,14 +587,6 @@ fun SettingsScreen(
                                 tint = VeloDS.sections.library.primary,
                                 isArabic = isArabic,
                                 onClick = { activeSectionName = SettingsSection.STORAGE.name }
-                            )
-                            SettingsDrillInRow(
-                                title = if (isArabic) "أدوات الاستوديو و WebDAV" else "Studio, LAN & WebDAV Sync",
-                                icon = VeloIcons.Smart,
-                                tint = VeloDS.sections.tools.primary,
-                                isArabic = isArabic,
-                                onClick = { powerToolsTab = PowerToolsTab.STUDIO },
-                                testTag = "section_power_tools"
                             )
                         }
                     }
@@ -604,7 +597,7 @@ fun SettingsScreen(
                             title = if (isArabic) "المتصفح والخصوصية" else "Browser & Privacy",
                             icon = VeloIcons.Privacy,
                             palette = VeloDS.sections.browser,
-                            expanded = privacyExpanded,
+                            expanded = privacyExpanded || isSearching,
                             onToggle = { privacyExpanded = !privacyExpanded },
                             liveValue = if (uiState.hasCookies) str(R.string.settings_cookies_loaded_short) else null,
                             headerTag = "section_privacy"
@@ -672,7 +665,7 @@ fun SettingsScreen(
                             title = aboutTitle,
                             icon = VeloIcons.Info,
                             palette = VeloDS.sections.settings,
-                            expanded = aboutExpanded,
+                            expanded = aboutExpanded || isSearching,
                             onToggle = { aboutExpanded = !aboutExpanded },
                             liveValue = "v${BuildConfig.VERSION_NAME} ($flavorLabel) • $primaryAbi",
                             headerTag = "section_about"
@@ -738,14 +731,7 @@ fun SettingsScreen(
                     SettingsSubPageHeader(
                         title = sectionTitle,
                         onBack = { activeSectionName = null },
-                        onReset = if (canReset) {
-                            {
-                                viewModel.resetSection(
-                                    currentSection,
-                                    localizedContext.getString(R.string.settings_section_reset_done)
-                                )
-                            }
-                        } else null,
+                        onReset = if (canReset) { { confirmResetSection = currentSection } } else null,
                         resetTag = "reset_${currentSection.name.lowercase()}_button"
                     )
 
@@ -813,6 +799,33 @@ fun SettingsScreen(
             }
         }
 
+        VeloConfirmSheet(
+            visible = confirmClearCache,
+            title = str(R.string.settings_clear_cache),
+            message = if (isArabic) "هيتم حذف الملفات المؤقتة بس. ملفاتك المكتملة والتحميلات القابلة للاستئناف مش هتتمس." else "Only temporary files will be deleted. Completed files and resumable downloads stay untouched.",
+            confirmLabel = str(R.string.action_delete),
+            cancelLabel = str(R.string.action_cancel),
+            onConfirm = {
+                confirmClearCache = false
+                viewModel.clearTempCache { freed -> localizedContext.getString(R.string.settings_cache_cleared, freed) }
+            },
+            onDismiss = { confirmClearCache = false }
+        )
+        VeloConfirmSheet(
+            visible = confirmResetSection != null,
+            title = str(R.string.settings_reset_section),
+            message = if (isArabic) "هترجع إعدادات القسم ده للوضع الافتراضي. ملفاتك وحساباتك مش هتتمس." else "This section returns to its defaults. Your files and accounts stay untouched.",
+            confirmLabel = str(R.string.settings_reset_section),
+            cancelLabel = str(R.string.action_cancel),
+            onConfirm = {
+                confirmResetSection?.let { section ->
+                    viewModel.resetSection(section, localizedContext.getString(R.string.settings_section_reset_done))
+                }
+                confirmResetSection = null
+            },
+            onDismiss = { confirmResetSection = null }
+        )
+
         VaultStorageStatsSheet(
             visible = showVaultStatsSheet,
             report = vaultHealth,
@@ -854,7 +867,8 @@ fun SettingsScreen(
             onOpenPlayPromo = { activity?.let { viewModel.openPlayPromoRedemption(it) } },
             onRedeemSignedCode = viewModel::redeemEntitlementCode,
             onShowMessage = onShowMessage,
-            onDismiss = { showProPaywallSheet = false }
+            onDismiss = { showProPaywallSheet = false },
+            initialFocusRedeem = paywallFocusRedeem
         )
 
         VeloPowerToolsSheet(

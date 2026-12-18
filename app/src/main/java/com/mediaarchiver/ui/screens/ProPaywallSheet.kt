@@ -83,7 +83,8 @@ fun ProPaywallSheet(
     onOpenPlayPromo: () -> Unit,
     onRedeemSignedCode: (String) -> CodeRedeemOutcome,
     onShowMessage: (String) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    initialFocusRedeem: Boolean = false
 ) {
     val colors = VeloDS.colors
     val premiumPalette = VeloDS.sections.premium
@@ -94,13 +95,17 @@ fun ProPaywallSheet(
     var codeDraft by remember(visible) { mutableStateOf("") }
     var previewPayload by remember(visible) { mutableStateOf<VerifiedEntitlementPayload?>(null) }
     var previewError by remember(visible) { mutableStateOf<String?>(null) }
+    val paywallScroll = rememberScrollState()
+    androidx.compose.runtime.LaunchedEffect(visible, initialFocusRedeem) {
+        if (visible && initialFocusRedeem) paywallScroll.animateScrollTo(paywallScroll.maxValue)
+    }
 
     val content: @Composable () -> Unit = {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .then(if (embedded) Modifier.padding(horizontal = VeloSpacing.md, vertical = VeloSpacing.sm) else Modifier.heightIn(max = 600.dp))
-                .verticalScroll(rememberScrollState()),
+                .verticalScroll(paywallScroll),
             verticalArrangement = Arrangement.spacedBy(VeloSpacing.sm)
         ) {
             // Solid pure-gold hero header with animated directional sheen (zero grey edge)

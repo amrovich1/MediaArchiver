@@ -270,7 +270,7 @@ internal fun SettingsBentoSection(
             if (expanded && onReset != null) {
                 Box(
                     modifier = Modifier
-                        .size(40.dp)
+                        .size(48.dp)
                         .clip(CircleShape)
                         .clickable { onReset() }
                         .then(if (resetTag != null) Modifier.testTag(resetTag) else Modifier),

@@ -6,10 +6,13 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.googlefonts.Font as GoogleFontFile
+import androidx.compose.ui.text.googlefonts.GoogleFont
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mediaarchiver.R
@@ -284,12 +287,24 @@ val VeloArabicFamily = FontFamily(
     Font(R.font.ibm_plex_sans_arabic, FontWeight.Bold)
 )
 
-val VeloEnglishFamily = FontFamily(
-    Font(R.font.outfit, FontWeight.Normal),
-    Font(R.font.outfit, FontWeight.Medium),
-    Font(R.font.outfit, FontWeight.SemiBold),
-    Font(R.font.outfit, FontWeight.Bold)
+// Identity pack: Readex Pro for headings + English, IBM Plex Sans Arabic for Arabic body.
+@OptIn(ExperimentalTextApi::class)
+private val veloGoogleFontProvider = GoogleFont.Provider(
+    providerAuthority = "com.google.android.gms.fonts",
+    providerPackage = "com.google.android.gms",
+    certificates = androidx.compose.ui.text.googlefonts.R.array.com_google_android_gms_fonts_certs_prod,
+    systemCertificates = androidx.compose.ui.text.googlefonts.R.array.com_google_android_gms_fonts_certs_dev
 )
+
+@OptIn(ExperimentalTextApi::class)
+val VeloReadexFamily = FontFamily(
+    GoogleFontFile(googleFont = GoogleFont("Readex Pro"), fontProvider = veloGoogleFontProvider, weight = FontWeight.Normal),
+    GoogleFontFile(googleFont = GoogleFont("Readex Pro"), fontProvider = veloGoogleFontProvider, weight = FontWeight.Medium),
+    GoogleFontFile(googleFont = GoogleFont("Readex Pro"), fontProvider = veloGoogleFontProvider, weight = FontWeight.SemiBold),
+    GoogleFontFile(googleFont = GoogleFont("Readex Pro"), fontProvider = veloGoogleFontProvider, weight = FontWeight.Bold)
+)
+
+val VeloEnglishFamily = VeloReadexFamily
 
 val VeloMonoFamily = FontFamily(
     Font(R.font.jetbrains_mono, FontWeight.Normal),
@@ -313,24 +328,25 @@ data class VeloTypeScale(
 
 fun buildVeloTypeScale(isArabic: Boolean): VeloTypeScale {
     val primaryFamily = if (isArabic) VeloArabicFamily else VeloEnglishFamily
+    val headingFamily = VeloReadexFamily
     val letterSp = if (isArabic) 0.sp else (-0.15).sp
     return VeloTypeScale(
         display = TextStyle(
-            fontFamily = primaryFamily,
+            fontFamily = headingFamily,
             fontWeight = FontWeight.Bold,
             fontSize = 23.sp,
             lineHeight = 30.sp,
             letterSpacing = letterSp
         ),
         headline = TextStyle(
-            fontFamily = primaryFamily,
+            fontFamily = headingFamily,
             fontWeight = FontWeight.Bold,
             fontSize = 20.sp,
             lineHeight = 28.sp,
             letterSpacing = letterSp
         ),
         title = TextStyle(
-            fontFamily = primaryFamily,
+            fontFamily = headingFamily,
             fontWeight = FontWeight.SemiBold,
             fontSize = 15.5.sp,
             lineHeight = 22.sp,
@@ -364,8 +380,8 @@ fun buildVeloTypeScale(isArabic: Boolean): VeloTypeScale {
 object VeloSpacing {
     val xxs = 4.dp
     val xs = 8.dp
-    val sm = 11.dp
-    val md = 18.dp
+    val sm = 12.dp
+    val md = 16.dp
     val lg = 24.dp
     val xl = 32.dp
 }
@@ -374,8 +390,8 @@ object VeloSpacing {
  * Identity pack v4 radii: card = 20dp, button = 16dp, min touch target = 48dp, icon = 24dp.
  */
 object VeloRadii {
-    val sm = 11.dp
-    val md = 18.dp
+    val sm = 12.dp
+    val md = 16.dp
     val lg = 20.dp
     val xl = 26.dp
     val pill = 999.dp

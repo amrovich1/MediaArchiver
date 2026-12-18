@@ -781,7 +781,7 @@ fun <T> VeloSegmentedControl(
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .heightIn(min = 40.dp)
+                        .heightIn(min = 48.dp)
                         .veloPressScale(segInteraction, pressedScale = 0.96f)
                         .clip(RoundedCornerShape(VeloRadii.sm))
                         .clickable(
