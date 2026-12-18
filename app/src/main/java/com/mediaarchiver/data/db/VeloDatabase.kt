@@ -47,7 +47,7 @@ class VeloTypeConverters {
         SiteRuleEntity::class
     ],
     version = 8,
-    exportSchema = true
+    exportSchema = false
 )
 @TypeConverters(VeloTypeConverters::class)
 abstract class VeloDatabase : RoomDatabase() {
