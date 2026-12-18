@@ -406,13 +406,20 @@ fun ProPaywallSheet(
                             interactionSource = ctaInteraction,
                             indication = null,
                             role = Role.Button
-                        ) { onPurchasePlan(selectedPlan) }
+                        ) { if (!entitlement.isProActive) onPurchasePlan(selectedPlan) }
                         .padding(horizontal = VeloSpacing.md, vertical = VeloSpacing.sm)
                         .testTag("pro_subscribe_button"),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = if (isArabic) "اشترك دلوقتي" else "Subscribe now",
+                        text = when {
+                            entitlement.isProActive ->
+                                if (isArabic) "Premium شغال عندك" else "Premium is active"
+                            selectedPlan == ProPlanId.LIFETIME ->
+                                if (isArabic) "اشتري مدى الحياة • ${selectedPlan.egpLabel}" else "Buy Lifetime • ${selectedPlan.egpLabel}"
+                            else ->
+                                if (isArabic) "اشترك دلوقتي • ${selectedPlan.egpLabel}" else "Subscribe now • ${selectedPlan.egpLabel}"
+                        },
                         style = VeloDS.type.body.copy(fontWeight = FontWeight.Bold),
                         color = premiumPalette.onPrimary,
                         maxLines = 1,

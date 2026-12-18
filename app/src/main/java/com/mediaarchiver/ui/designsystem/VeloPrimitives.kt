@@ -78,6 +78,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -534,6 +535,7 @@ fun VeloChip(
                 .clip(RoundedCornerShape(VeloRadii.pill))
                 .background(bg)
                 .border(1.dp, borderColor, RoundedCornerShape(VeloRadii.pill))
+                .semantics { this.selected = selected }
                 .clickable(
                     interactionSource = chipInteraction,
                     indication = null,
@@ -1029,7 +1031,7 @@ fun VeloSkeleton(
 fun VeloEmptyState(
     icon: ImageVector,
     title: String,
-    subtitle: String,
+    subtitle: String? = null,
     modifier: Modifier = Modifier,
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null
@@ -1061,12 +1063,14 @@ fun VeloEmptyState(
             color = colors.textPrimary,
             textAlign = TextAlign.Center
         )
-        Text(
-            text = subtitle,
-            style = VeloDS.type.body,
-            color = colors.textSecondary,
-            textAlign = TextAlign.Center
-        )
+        if (!subtitle.isNullOrBlank()) {
+            Text(
+                text = subtitle,
+                style = VeloDS.type.body,
+                color = colors.textSecondary,
+                textAlign = TextAlign.Center
+            )
+        }
         if (actionLabel != null && onAction != null) {
             Spacer(modifier = Modifier.height(VeloSpacing.xxs))
             VeloButton(

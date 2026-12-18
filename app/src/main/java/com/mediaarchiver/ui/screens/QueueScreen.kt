@@ -203,14 +203,21 @@ fun QueueScreen(
                     ) {
                         VeloEmptyState(
                             icon = VeloIcons.Capture,
-                            title = str(R.string.queue_empty_title),
-                            subtitle = str(R.string.queue_empty_subtitle)
+                            title = when (filter) {
+                                1 -> if (isArabic) "لا تحميلات جارية" else "No active downloads"
+                                2 -> if (isArabic) "لا تحميلات مكتملة بعد" else "No completed downloads yet"
+                                3 -> if (isArabic) "لا تحميلات فاشلة" else "No failed downloads"
+                                else -> str(R.string.queue_empty_title)
+                            },
+                            subtitle = null
                         )
                         VeloButton(
-                            text = if (isArabic) "الصق رابطًا للتحميل" else "Paste a link to download",
+                            text = if (filter != 0) {
+                                if (isArabic) "عرض الكل" else "Show all"
+                            } else if (isArabic) "الصق رابطًا للتحميل" else "Paste a link to download",
                             leadingIcon = VeloIcons.Capture,
                             accentColor = downloadsPalette.primary,
-                            onClick = onOpenHome,
+                            onClick = { if (filter != 0) filter = 0 else onOpenHome() },
                             modifier = Modifier.testTag("queue_empty_paste_cta")
                         )
                     }

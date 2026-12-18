@@ -324,7 +324,15 @@ fun VeloAdaptiveRail(
                     .heightIn(min = 56.dp)
                     .veloPressScale(interactionSource, pressedScale = 0.95f)
                     .clip(RoundedCornerShape(VeloRadii.md))
-                    .background(bg)
+                    .then(
+                        if (selected && item.gradientStart != null && item.gradientEnd != null) {
+                            Modifier.background(
+                                androidx.compose.ui.graphics.Brush.linearGradient(
+                                    listOf(item.gradientStart, item.gradientEnd)
+                                )
+                            )
+                        } else Modifier.background(bg)
+                    )
                     .then(
                         if (selected) Modifier.border(
                             0.75.dp,

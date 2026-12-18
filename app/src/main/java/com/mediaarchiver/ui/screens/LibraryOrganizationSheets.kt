@@ -640,6 +640,8 @@ internal fun TrashBinSheet(
 ) {
     val colors = VeloDS.colors
     val now = remember(visible, tasks.size) { System.currentTimeMillis() }
+    var confirmEmptyTrash by remember { mutableStateOf(false) }
+    var purgeTask by remember { mutableStateOf<DownloadTaskEntity?>(null) }
 
     VeloBottomSheet(visible = visible, onDismiss = onDismiss) {
         Column(
@@ -670,7 +672,7 @@ internal fun TrashBinSheet(
                         text = str(R.string.trash_empty_action),
                         leadingIcon = VeloIcons.DeleteSweep,
                         variant = VeloButtonVariant.Destructive,
-                        onClick = onEmptyTrash,
+                        onClick = { confirmEmptyTrash = true },
                         modifier = Modifier.testTag("trash_empty_button")
                     )
                 }
@@ -726,11 +728,11 @@ internal fun TrashBinSheet(
                                     Icon(
                                         imageVector = VeloIcons.Restore,
                                         contentDescription = str(R.string.trash_restore_action),
-                                        tint = colors.accent
+                                        tint = VeloDS.sections.library.primary
                                     )
                                 }
                                 IconButton(
-                                    onClick = { onDeletePermanently(task) },
+                                    onClick = { purgeTask = task },
                                     modifier = Modifier.testTag("trash_purge_${task.id}")
                                 ) {
                                     Icon(
@@ -753,6 +755,42 @@ internal fun TrashBinSheet(
                 onClick = onDismiss
             )
         }
+    }
+    VeloDialog(
+        visible = confirmEmptyTrash,
+        onDismiss = { confirmEmptyTrash = false },
+        title = str(R.string.trash_empty_action),
+        confirmLabel = str(R.string.trash_empty_action),
+        dismissLabel = str(R.string.action_cancel),
+        destructive = true,
+        onConfirm = {
+            confirmEmptyTrash = false
+            onEmptyTrash()
+        }
+    ) {
+        Text(
+            text = str(R.string.trash_delete_forever),
+            style = VeloDS.type.body,
+            color = colors.textSecondary
+        )
+    }
+    VeloDialog(
+        visible = purgeTask != null,
+        onDismiss = { purgeTask = null },
+        title = str(R.string.trash_delete_forever),
+        confirmLabel = str(R.string.trash_delete_forever),
+        dismissLabel = str(R.string.action_cancel),
+        destructive = true,
+        onConfirm = {
+            purgeTask?.let { onDeletePermanently(it) }
+            purgeTask = null
+        }
+    ) {
+        Text(
+            text = purgeTask?.title.orEmpty(),
+            style = VeloDS.type.body,
+            color = colors.textSecondary
+        )
     }
 }
 
