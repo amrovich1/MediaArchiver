@@ -118,20 +118,20 @@ internal fun SettingsPremiumFoldableCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 88.dp)
+                    .heightIn(min = 114.dp)
                     .padding(horizontal = VeloSpacing.md, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Box(
                     modifier = Modifier
-                        .size(44.dp)
+                        .size(50.dp)
                         .clip(RoundedCornerShape(14.dp))
                         .background(premiumPalette.onPrimary.copy(alpha = 0.88f)),
                     contentAlignment = Alignment.Center
                 ) {
                     VeloAssetSlots.PremiumCrown(
-                        size = 24.dp,
+                        size = 28.dp,
                         tint = premiumPalette.gradientStart
                     )
                 }
@@ -141,7 +141,7 @@ internal fun SettingsPremiumFoldableCard(
                     text = "Velo Premium",
                     style = VeloDS.type.title.copy(
                         fontWeight = FontWeight.Bold,
-                        fontSize = 17.sp
+                        fontSize = 20.sp
                     ),
                     color = premiumPalette.onPrimary,
                     maxLines = 1,
@@ -277,7 +277,7 @@ internal fun SettingsFoldableGroupCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 64.dp)
+                .heightIn(min = 66.dp)
                 .veloPressScale(interaction, pressedScale = 0.985f)
                 .clickable(
                     interactionSource = interaction,
@@ -313,15 +313,6 @@ internal fun SettingsFoldableGroupCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                if (!liveValue.isNullOrBlank()) {
-                    Text(
-                        text = liveValue,
-                        style = VeloDS.type.caption,
-                        color = palette.labelColor(colors.isDark),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
             }
 
             Icon(

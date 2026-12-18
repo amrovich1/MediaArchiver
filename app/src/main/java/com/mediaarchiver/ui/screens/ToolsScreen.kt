@@ -125,44 +125,6 @@ fun ToolsScreen(
                 }
             }
 
-            if (!isProActive) {
-                val promoInteraction = remember { MutableInteractionSource() }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .veloPressScale(promoInteraction)
-                        .clip(RoundedCornerShape(VeloRadii.lg))
-                        .veloGoldSweep(cornerRadius = VeloRadii.lg)
-                        .clickable(
-                            interactionSource = promoInteraction,
-                            indication = null,
-                            role = Role.Button,
-                            onClick = onOpenPaywall
-                        )
-                        .padding(VeloSpacing.md)
-                        .testTag("tools_unlock_premium_banner"),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = "Velo Premium",
-                        style = VeloDS.type.title.copy(fontWeight = FontWeight.Bold),
-                        color = premiumPalette.onPrimary,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Text(
-                        text = if (isArabic) "عرض الخطط" else "View plans",
-                        style = VeloDS.type.caption.copy(fontWeight = FontWeight.Bold),
-                        color = premiumPalette.onPrimary,
-                        maxLines = 1,
-                        softWrap = false
-                    )
-                }
-            }
-
             // Tool cards: every single card launches a real working feature
             ToolActionCard(
                 title = if (isArabic) "استوديو التحويل" else "Conversion Studio",
@@ -304,7 +266,7 @@ private fun ToolActionCard(
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = accentColor,
+                tint = Color.White,
                 modifier = Modifier.size(22.dp)
             )
         }
@@ -317,20 +279,6 @@ private fun ToolActionCard(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f)
         )
-        Box(
-            modifier = Modifier
-                .clip(RoundedCornerShape(VeloRadii.pill))
-                .background(badgeColor.copy(alpha = 0.14f))
-                .padding(horizontal = 9.dp, vertical = 4.dp)
-        ) {
-            Text(
-                text = badgeText,
-                style = VeloDS.type.caption.copy(fontWeight = FontWeight.Bold),
-                color = badgeColor,
-                maxLines = 1,
-                softWrap = false
-            )
-        }
         Icon(
             imageVector = VeloIcons.ChevronRight,
             contentDescription = null,

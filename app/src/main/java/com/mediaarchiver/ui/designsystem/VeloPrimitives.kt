@@ -199,7 +199,7 @@ fun VeloBentoCard(
     tone: VeloCardTone = VeloCardTone.Default,
     cornerRadius: Dp = VeloRadii.lg,
     contentPadding: PaddingValues = PaddingValues(VeloSpacing.md),
-    neonBorder: Boolean = true,
+    neonBorder: Boolean = false,
     neonColor: Color? = null,
     borderWidth: Dp = 1.15.dp,
     glowIntensity: Float? = null,

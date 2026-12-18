@@ -140,9 +140,9 @@ fun Modifier.veloGoldSweep(
         p
     }
 
-    val goldBaseStart = Color(0xFFF6D365)
-    val goldBaseMid = Color(0xFFD4A017)
-    val goldBaseEnd = Color(0xFFB8860B)
+    val goldBaseStart = Color(0xFFF6C453)
+    val goldBaseMid = Color(0xFFE3A81C)
+    val goldBaseEnd = Color(0xFF8A5A00)
     val goldPeak = Color(0xFFFFF2B2)
 
     this.drawWithContent {

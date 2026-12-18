@@ -197,7 +197,7 @@ fun resolveVeloTokens(
 @Composable
 fun VeloTheme(
     language: AppLanguage = AppLanguage.ARABIC,
-    themeMode: ThemeMode = ThemeMode.SOFT_DARK,
+    themeMode: ThemeMode = ThemeMode.SYSTEM,
     reduceMotionPref: Boolean = false,
     motionLevel: String = "full",
     hapticsEnabled: Boolean = true,

@@ -81,13 +81,13 @@ fun VeloLogo(
         p
     }
 
-    val tileStart = if (isGold) Color(0xFFF6D365) else Color(0xFF00CDBE)
-    val tileMid = if (isGold) Color(0xFFD4A017) else Color(0xFF00B8A9)
-    val tileEnd = if (isGold) Color(0xFFB8860B) else Color(0xFF008F80)
+    val tileStart = if (isGold) Color(0xFFF6C453) else Color(0xFF00D9C0)
+    val tileMid = if (isGold) Color(0xFFD99A16) else Color(0xFF009E8F)
+    val tileEnd = if (isGold) Color(0xFF8A5A00) else Color(0xFF0277BD)
     val shinePeak = if (isGold) Color(0xFFFFF4BD) else Color(0xFFCBFFF9)
 
-    val primaryMark = if (isGold) Color(0xFF3A2A00) else Color(0xFFFFFFFF)
-    val secondaryArm = if (isGold) Color(0xFF5D4300) else Color(0xFFD8FFF9)
+    val primaryMark = if (isGold) Color(0xFF3B1D02) else Color(0xFFFFFFFF)
+    val secondaryArm = if (isGold) Color(0xFF6B3A08) else Color(0xFFB8F3E8)
 
     // Never mirror the logo itself in RTL
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
@@ -140,49 +140,42 @@ fun VeloLogo(
                     )
                 }
 
-                // 1) Distinct arrow shaft above the V (clear vertical gap before V vertex)
-                val sw = (w * 0.10f).coerceAtLeast(1.8f)
-                drawLine(
-                    color = primaryMark.copy(alpha = 0.94f),
-                    start = Offset(w * 0.50f, h * 0.14f),
-                    end = Offset(w * 0.50f, h * 0.30f),
-                    strokeWidth = sw * 0.82f,
-                    cap = StrokeCap.Round
+                // Identity 64-grid filled faceted V (arms meet at one vertex), shaft above, tray below
+                fun gx(v: Float) = w * v / 64f
+                fun gy(v: Float) = h * v / 64f
+                drawRoundRect(
+                    color = primaryMark,
+                    topLeft = Offset(gx(29f), gy(5f)),
+                    size = Size(gx(6f), gy(7f)),
+                    cornerRadius = CornerRadius(gx(2f), gy(2f))
                 )
-
-                // 2) Two-tone V forming the download-arrow head (separate left & right arms)
                 val leftArm = Path().apply {
-                    moveTo(w * 0.20f, h * 0.30f)
-                    lineTo(w * 0.47f, h * 0.68f)
+                    moveTo(gx(12f), gy(14f)); lineTo(gx(21f), gy(14f))
+                    lineTo(gx(32f), gy(34f)); lineTo(gx(32f), gy(47f)); close()
                 }
                 val rightArm = Path().apply {
-                    moveTo(w * 0.80f, h * 0.30f)
-                    lineTo(w * 0.53f, h * 0.68f)
+                    moveTo(gx(52f), gy(14f)); lineTo(gx(43f), gy(14f))
+                    lineTo(gx(32f), gy(34f)); lineTo(gx(32f), gy(47f)); close()
                 }
-                drawPath(
-                    path = leftArm,
-                    color = primaryMark,
-                    style = Stroke(width = sw * 1.28f, cap = StrokeCap.Round, join = StrokeJoin.Round)
-                )
-                drawPath(
-                    path = rightArm,
-                    color = secondaryArm,
-                    style = Stroke(width = sw * 1.28f, cap = StrokeCap.Round, join = StrokeJoin.Round)
-                )
-
-                // 3) Distinct save tray/base cleanly below the V (no overlap)
+                drawPath(leftArm, primaryMark)
+                drawPath(rightArm, secondaryArm)
                 val trayPath = Path().apply {
-                    moveTo(w * 0.21f, h * 0.72f)
-                    lineTo(w * 0.21f, h * 0.79f)
-                    quadraticTo(w * 0.21f, h * 0.83f, w * 0.26f, h * 0.83f)
-                    lineTo(w * 0.74f, h * 0.83f)
-                    quadraticTo(w * 0.79f, h * 0.83f, w * 0.79f, h * 0.79f)
-                    lineTo(w * 0.79f, h * 0.72f)
+                    moveTo(gx(16f), gy(50f)); lineTo(gx(16f), gy(56f))
+                    quadraticTo(gx(16f), gy(59f), gx(19f), gy(59f))
+                    lineTo(gx(45f), gy(59f))
+                    quadraticTo(gx(48f), gy(59f), gx(48f), gy(56f))
+                    lineTo(gx(48f), gy(50f))
                 }
                 drawPath(
-                    path = trayPath,
-                    color = primaryMark.copy(alpha = 0.92f),
-                    style = Stroke(width = sw * 0.88f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+                    trayPath, primaryMark.copy(alpha = 0.95f),
+                    style = Stroke(width = gx(3.4f), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                )
+                drawRoundRect(
+                    color = Color.White.copy(alpha = 0.28f),
+                    topLeft = Offset(gx(1.2f), gy(1.2f)),
+                    size = Size(w - gx(2.4f), h - gy(2.4f)),
+                    cornerRadius = CornerRadius(r, r),
+                    style = Stroke(width = gx(1.1f))
                 )
             }
         }

@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -94,6 +95,9 @@ fun CaptureScreen(
     onNavigateToAccounts: () -> Unit = {},
     onOpenBrowser: (String) -> Unit = {},
     onOpenGlobalSearch: () -> Unit = {},
+    onOpenDownloads: () -> Unit = {},
+    onOpenLibrary: () -> Unit = {},
+    onOpenTools: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val clipboard = LocalClipboardManager.current
@@ -415,6 +419,22 @@ fun CaptureScreen(
                                 )
                             }
                         }
+                    }
+                }
+
+                if (state.urlInput.isBlank() && state.inspect is InspectUi.Idle) {
+                    Text(
+                        text = if (isArabicUi) "ابدأ بسرعة" else "Quick start",
+                        style = VeloDS.type.title.copy(fontWeight = FontWeight.Bold),
+                        color = colors.textPrimary
+                    )
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(VeloSpacing.sm)) {
+                        HomeQuickCard(if (isArabicUi) "تحميلاتي" else "Downloads", VeloIcons.Queue, VeloDS.sections.downloads, if (activeCount > 0) activeCount.toString() else null, onOpenDownloads, Modifier.weight(1f))
+                        HomeQuickCard(if (isArabicUi) "مكتبتي" else "Library", VeloIcons.Library, VeloDS.sections.library, null, onOpenLibrary, Modifier.weight(1f))
+                    }
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(VeloSpacing.sm)) {
+                        HomeQuickCard(if (isArabicUi) "متصفح Velo" else "Velo Browser", VeloIcons.Public, VeloDS.sections.browser, null, { onOpenBrowser("https://google.com") }, Modifier.weight(1f))
+                        HomeQuickCard(if (isArabicUi) "الأدوات" else "Tools", VeloIcons.Fix, VeloDS.sections.tools, null, onOpenTools, Modifier.weight(1f))
                     }
                 }
 
@@ -1025,4 +1045,34 @@ fun CaptureScreen(
         onDismissSnifferPrompt = viewModel::dismissSnifferPrompt,
         onForceDirect = viewModel::forceDirectDownload
     )
+}
+
+@Composable
+private fun HomeQuickCard(
+    title: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    palette: com.mediaarchiver.ui.designsystem.VeloSectionPalette,
+    liveValue: String?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val interaction = remember { MutableInteractionSource() }
+    Column(
+        modifier = modifier
+            .heightIn(min = 104.dp)
+            .veloPressScale(interaction, pressedScale = 0.97f)
+            .clip(RoundedCornerShape(20.dp))
+            .background(palette.gradient())
+            .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick)
+            .padding(VeloSpacing.md),
+        verticalArrangement = Arrangement.SpaceBetween
+    ) {
+        Icon(imageVector = icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(28.dp))
+        Column {
+            Text(text = title, style = VeloDS.type.title.copy(fontWeight = FontWeight.Bold), color = Color.White, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+            if (!liveValue.isNullOrBlank()) {
+                Text(text = liveValue, style = VeloDS.type.monoTabular, color = Color.White.copy(alpha = 0.9f), maxLines = 1)
+            }
+        }
+    }
 }

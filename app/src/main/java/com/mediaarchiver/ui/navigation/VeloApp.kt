@@ -269,7 +269,10 @@ fun VeloApp(
                 testTag = tab.tag,
                 accentColor = section.primary,
                 softColor = section.soft(colors.isDark),
-                labelColor = section.labelColor(colors.isDark)
+                labelColor = section.labelColor(colors.isDark),
+                gradientStart = section.gradientStart,
+                gradientEnd = section.gradientEnd,
+                onGradient = section.onPrimary
             )
         }
 
@@ -459,7 +462,10 @@ fun VeloApp(
                                                     )
                                                 )
                                             },
-                                            onOpenGlobalSearch = { showGlobalSearch = true }
+                                            onOpenGlobalSearch = { showGlobalSearch = true },
+                                            onOpenDownloads = { navigateTo(VeloRoute.Queue) },
+                                            onOpenLibrary = { navigateTo(VeloRoute.Library) },
+                                            onOpenTools = { navigateTo(VeloRoute.Tools) }
                                         )
                                     }
                                     composable<VeloRoute.Queue> {

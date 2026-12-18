@@ -91,16 +91,16 @@ fun SettingsScreen(
     var activeSectionName by rememberSaveable { mutableStateOf<String?>(null) }
 
     // ALL Settings groups & Premium card start CLOSED/COLLAPSED by default
-    var premiumExpanded by rememberSaveable { mutableStateOf(false) }
-    var accountsExpanded by rememberSaveable { mutableStateOf(false) }
-    var appearanceExpanded by rememberSaveable { mutableStateOf(false) }
-    var downloadsExpanded by rememberSaveable { mutableStateOf(false) }
-    var downloadsAdvExpanded by rememberSaveable { mutableStateOf(false) }
-    var notificationsExpanded by rememberSaveable { mutableStateOf(false) }
-    var storageExpanded by rememberSaveable { mutableStateOf(false) }
-    var privacyExpanded by rememberSaveable { mutableStateOf(false) }
-    var privacyAdvExpanded by rememberSaveable { mutableStateOf(false) }
-    var aboutExpanded by rememberSaveable { mutableStateOf(false) }
+    var premiumExpanded by remember { mutableStateOf(false) }
+    var accountsExpanded by remember { mutableStateOf(false) }
+    var appearanceExpanded by remember { mutableStateOf(false) }
+    var downloadsExpanded by remember { mutableStateOf(false) }
+    var downloadsAdvExpanded by remember { mutableStateOf(false) }
+    var notificationsExpanded by remember { mutableStateOf(false) }
+    var storageExpanded by remember { mutableStateOf(false) }
+    var privacyExpanded by remember { mutableStateOf(false) }
+    var privacyAdvExpanded by remember { mutableStateOf(false) }
+    var aboutExpanded by remember { mutableStateOf(false) }
 
     val driveConsentLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartIntentSenderForResult()
@@ -248,7 +248,8 @@ fun SettingsScreen(
         "حول", "إصدار", "تحديث", "تراخيص", "خصوصية", "دعم", "تقييم"
     )
 
-    val hasAnyMatch = matchAccounts || matchAppearance || matchDownloads || matchNotifications ||
+    val matchPremium = matches("premium", "pro", "code", "discount", "redeem", "اشتراك", "كود", "خصم", "بريميوم")
+    val hasAnyMatch = matchPremium || matchAccounts || matchAppearance || matchDownloads || matchNotifications ||
         matchStorage || matchPrivacy || matchAbout
 
     val currentThemeLabel = when (prefs.themeMode) {
@@ -265,6 +266,7 @@ fun SettingsScreen(
     }
     val primaryAbi = Build.SUPPORTED_ABIS.firstOrNull().orEmpty().ifBlank { "arm64-v8a" }
 
+    val slideSign = if (isArabic) -1 else 1
     Box(
         modifier = modifier.fillMaxSize(),
         contentAlignment = Alignment.TopCenter
@@ -274,14 +276,14 @@ fun SettingsScreen(
             transitionSpec = {
                 if (targetState != null) {
                     (fadeIn(VeloMotion.shortTween(reduceMotion)) +
-                        slideInHorizontally(VeloMotion.shortTween(reduceMotion)) { it / 8 }) togetherWith
+                        slideInHorizontally(VeloMotion.shortTween(reduceMotion)) { slideSign * it / 8 }) togetherWith
                         (fadeOut(VeloMotion.shortTween(reduceMotion)) +
-                            slideOutHorizontally(VeloMotion.shortTween(reduceMotion)) { -it / 10 })
+                            slideOutHorizontally(VeloMotion.shortTween(reduceMotion)) { -slideSign * it / 10 })
                 } else {
                     (fadeIn(VeloMotion.shortTween(reduceMotion)) +
-                        slideInHorizontally(VeloMotion.shortTween(reduceMotion)) { -it / 10 }) togetherWith
+                        slideInHorizontally(VeloMotion.shortTween(reduceMotion)) { -slideSign * it / 10 }) togetherWith
                         (fadeOut(VeloMotion.shortTween(reduceMotion)) +
-                            slideOutHorizontally(VeloMotion.shortTween(reduceMotion)) { it / 8 })
+                            slideOutHorizontally(VeloMotion.shortTween(reduceMotion)) { slideSign * it / 8 })
                 }
             },
             label = "settings_subpage_nav"
@@ -315,7 +317,7 @@ fun SettingsScreen(
                     }
 
                     // FIRST Card (scrolls normally — NOT sticky): Solid pure-gold Premium tab, closed by default + peek strip
-                    SettingsPremiumFoldableCard(
+                    if (matchPremium) SettingsPremiumFoldableCard(
                         entitlement = entitlement,
                         expanded = premiumExpanded,
                         isArabic = isArabic,
@@ -351,7 +353,7 @@ fun SettingsScreen(
                             title = if (isArabic) "حسابي والحسابات" else "Accounts",
                             icon = VeloIcons.Public,
                             palette = VeloDS.sections.accounts,
-                            expanded = accountsExpanded || isSearching,
+                            expanded = accountsExpanded,
                             onToggle = { accountsExpanded = !accountsExpanded },
                             liveValue = prefs.driveAccountEmail.takeIf { it.isNotBlank() },
                             headerTag = "section_accounts"
@@ -377,7 +379,7 @@ fun SettingsScreen(
                             title = appearanceTitle,
                             icon = VeloIcons.Palette,
                             palette = VeloDS.sections.settings,
-                            expanded = appearanceExpanded || isSearching,
+                            expanded = appearanceExpanded,
                             onToggle = { appearanceExpanded = !appearanceExpanded },
                             liveValue = "$currentThemeLabel • $currentLanguageLabel",
                             headerTag = "section_appearance"
@@ -431,7 +433,7 @@ fun SettingsScreen(
                             title = downloadsTitle,
                             icon = VeloIcons.Capture,
                             palette = VeloDS.sections.downloads,
-                            expanded = downloadsExpanded || isSearching,
+                            expanded = downloadsExpanded,
                             onToggle = { downloadsExpanded = !downloadsExpanded },
                             liveValue = modeSummary,
                             headerTag = "section_downloads"
@@ -481,7 +483,7 @@ fun SettingsScreen(
 
                             // Nested Advanced settings inside Downloads (closed by default)
                             SettingsNestedAdvancedAccordion(
-                                expanded = downloadsAdvExpanded || isSearching,
+                                expanded = downloadsAdvExpanded,
                                 isArabic = isArabic,
                                 onToggle = { downloadsAdvExpanded = !downloadsAdvExpanded },
                                 accentColor = VeloDS.sections.downloads.labelColor(colors.isDark)
@@ -519,7 +521,7 @@ fun SettingsScreen(
                             title = if (isArabic) "الإشعارات" else "Notifications",
                             icon = VeloIcons.Notifications,
                             palette = VeloDS.sections.tools,
-                            expanded = notificationsExpanded || isSearching,
+                            expanded = notificationsExpanded,
                             onToggle = { notificationsExpanded = !notificationsExpanded },
                             headerTag = "section_notifications"
                         ) {
@@ -550,7 +552,7 @@ fun SettingsScreen(
                             title = storageTitle,
                             icon = VeloIcons.Storage,
                             palette = VeloDS.sections.library,
-                            expanded = storageExpanded || isSearching,
+                            expanded = storageExpanded,
                             onToggle = { storageExpanded = !storageExpanded },
                             liveValue = if (prefs.driveLastBackupMs > 0L) "Drive OK" else "Local",
                             headerTag = "section_storage"
@@ -604,7 +606,7 @@ fun SettingsScreen(
                             title = if (isArabic) "المتصفح والخصوصية" else "Browser & Privacy",
                             icon = VeloIcons.Privacy,
                             palette = VeloDS.sections.browser,
-                            expanded = privacyExpanded || isSearching,
+                            expanded = privacyExpanded,
                             onToggle = { privacyExpanded = !privacyExpanded },
                             liveValue = if (uiState.hasCookies) str(R.string.settings_cookies_loaded_short) else null,
                             headerTag = "section_privacy"
@@ -629,7 +631,7 @@ fun SettingsScreen(
                             )
 
                             SettingsNestedAdvancedAccordion(
-                                expanded = privacyAdvExpanded || isSearching,
+                                expanded = privacyAdvExpanded,
                                 isArabic = isArabic,
                                 onToggle = { privacyAdvExpanded = !privacyAdvExpanded },
                                 accentColor = VeloDS.sections.browser.labelColor(colors.isDark)
@@ -664,7 +666,7 @@ fun SettingsScreen(
                             title = aboutTitle,
                             icon = VeloIcons.Info,
                             palette = VeloDS.sections.settings,
-                            expanded = aboutExpanded || isSearching,
+                            expanded = aboutExpanded,
                             onToggle = { aboutExpanded = !aboutExpanded },
                             liveValue = "v${BuildConfig.VERSION_NAME} ($flavorLabel) • $primaryAbi",
                             headerTag = "section_about"

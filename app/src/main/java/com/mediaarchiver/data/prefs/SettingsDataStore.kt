@@ -41,8 +41,9 @@ enum class ThemeMode {
 
     companion object {
         fun fromStored(raw: String?): ThemeMode {
-            if (raw.isNullOrBlank() || raw == "CALM_DARK") return SOFT_DARK
-            return runCatching { valueOf(raw) }.getOrDefault(SOFT_DARK)
+            if (raw.isNullOrBlank()) return SYSTEM
+            if (raw == "CALM_DARK") return SOFT_DARK
+            return runCatching { valueOf(raw) }.getOrDefault(SYSTEM)
         }
     }
 }
@@ -75,7 +76,7 @@ data class RecentCaptureLink(
 @Serializable
 data class PreferencesBackupSnapshot(
     val language: String = AppLanguage.SYSTEM.name,
-    val themeMode: String = ThemeMode.SOFT_DARK.name,
+    val themeMode: String = ThemeMode.SYSTEM.name,
     val reduceMotion: Boolean = false,
     val maxConcurrentDownloads: Int = 3,
     val defaultMediaType: String = MediaType.VIDEO.name,
@@ -118,7 +119,7 @@ data class PreferencesBackupSnapshot(
 
 data class UserPreferences(
     val language: AppLanguage = defaultDeviceAppLanguage(),
-    val themeMode: ThemeMode = ThemeMode.SOFT_DARK,
+    val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val reduceMotion: Boolean = false,
     val hasCompletedOnboarding: Boolean = false,
     val maxConcurrentDownloads: Int = 3,
