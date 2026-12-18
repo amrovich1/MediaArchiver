@@ -493,7 +493,10 @@ fun VeloBrowserScreen(
                                 .weight(1f)
                                 .clip(RoundedCornerShape(VeloRadii.sm))
                                 .combinedClickable(
-                                    onClick = {},
+                                    onClick = {
+                                        refreshDiagnosticsData()
+                                        showDiagnosticsSheet = true
+                                    },
                                     onLongClick = {
                                         refreshDiagnosticsData()
                                         showDiagnosticsSheet = true
@@ -519,8 +522,13 @@ fun VeloBrowserScreen(
                         }
 
                         VeloChip(
-                            label = if (adBlockEnabled) "AdBlock ($blockedAdsCount)" else "Ads On",
+                            label = if (localizedContext.resources.configuration.locales[0]?.language == "ar") {
+                                if (adBlockEnabled) "حجب الإعلانات ($blockedAdsCount)" else "الإعلانات شغالة"
+                            } else {
+                                if (adBlockEnabled) "Ad blocking ($blockedAdsCount)" else "Ads on"
+                            },
                             selected = adBlockEnabled,
+                            accentColor = VeloDS.sections.browser.primary,
                             numeric = true,
                             onClick = { adBlockEnabled = !adBlockEnabled },
                             modifier = Modifier.testTag("browser_adblock_toggle")
@@ -529,6 +537,7 @@ fun VeloBrowserScreen(
                         VeloChip(
                             label = if (desktopMode) str(R.string.browser_mode_desktop) else str(R.string.browser_mode_mobile),
                             selected = desktopMode,
+                            accentColor = VeloDS.sections.browser.primary,
                             onClick = {
                                 desktopMode = !desktopMode
                                 primaryWebView?.let { wv ->

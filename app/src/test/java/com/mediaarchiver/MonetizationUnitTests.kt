@@ -51,12 +51,13 @@ class MonetizationUnitTests {
         assertEquals("$1.99", ProPlanId.MONTHLY.usdLabel)
         assertEquals(3, ProPlanId.MONTHLY.trialDays)
         assertEquals(50, ProPlanId.MONTHLY.launchOfferPct)
-        assertTrue(ProPlanId.MONTHLY.isBestValue)
+        assertFalse(ProPlanId.MONTHLY.isBestValue)
 
         assertEquals("299 EGP", ProPlanId.YEARLY.egpLabel)
         assertEquals("75 SAR", ProPlanId.YEARLY.sarLabel)
         assertEquals("$11.99", ProPlanId.YEARLY.usdLabel)
         assertEquals(3, ProPlanId.YEARLY.trialDays)
+        assertTrue(ProPlanId.YEARLY.isBestValue)
 
         assertEquals("599 EGP", ProPlanId.LIFETIME.egpLabel)
         assertEquals("149 SAR", ProPlanId.LIFETIME.sarLabel)
@@ -65,7 +66,7 @@ class MonetizationUnitTests {
 
         val uiCatalog = ProCatalogDefaults.buildDefaultProducts()
         assertEquals(4, uiCatalog.size)
-        assertTrue(uiCatalog.first { it.plan == ProPlanId.MONTHLY }.offerBadgeEn.contains("3-day free trial"))
+        assertTrue(uiCatalog.first { it.plan == ProPlanId.YEARLY }.offerBadgeEn.contains("Best value"))
         assertTrue(uiCatalog.first { it.plan == ProPlanId.LIFETIME }.offerBadgeAr.contains("50%"))
     }
 
