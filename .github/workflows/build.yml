@@ -76,7 +76,9 @@ jobs:
         run: gradle :app:testPlayDebugUnitTest :app:testFullDebugUnitTest --stacktrace
 
       - name: Build Play Release AAB & Full Release Split APKs
-        run: gradle bundlePlayRelease assembleFullRelease --stacktrace
+        run: |
+            gradle bundlePlayRelease --stacktrace
+          gradle             assembleFullRelease --stacktrace
 
       - name: Prepare Artifacts
         run: |
