@@ -78,7 +78,7 @@ jobs:
       - name: Build Play Release AAB & Full Release Split APKs
         run: |
             gradle bundlePlayRelease --stacktrace
-          gradle             assembleFullRelease --stacktrace
+            gradle             assembleFullRelease --stacktrace
 
       - name: Prepare Artifacts
         run: |
