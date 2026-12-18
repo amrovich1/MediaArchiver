@@ -38,7 +38,7 @@ object EntitlementCodeVerifier {
 
     // Default P-256 SPKI Public Key (rotate via tools/generate_code.py --keygen before public Full distribution)
     const val DEFAULT_PUBLIC_KEY_SPKI_B64 =
-        "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEku1W5ZNNUaWBODXxfSw8EfLejuIyG+0431rOll0p5O3EANXY+qW5XzyYPZjicd9AEZxD1jJh9HKZ5Xb+9KMBbA=="
+        "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEXnmL9YnXCFZR7dd09Cl/4HBZ6BCYZbkam4SSM1f1Rl2JzoHIB++723mU4DAHs11FCl7U9OQrJKlULp9qfReniw=="
 
     fun verify(
         rawCode: String,
