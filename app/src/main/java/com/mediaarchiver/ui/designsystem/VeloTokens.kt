@@ -292,8 +292,7 @@ val VeloArabicFamily = FontFamily(
 private val veloGoogleFontProvider = GoogleFont.Provider(
     providerAuthority = "com.google.android.gms.fonts",
     providerPackage = "com.google.android.gms",
-    certificates = androidx.compose.ui.text.googlefonts.R.array.com_google_android_gms_fonts_certs_prod,
-    systemCertificates = androidx.compose.ui.text.googlefonts.R.array.com_google_android_gms_fonts_certs_dev
+    certificates = androidx.compose.ui.text.googlefonts.R.array.com_google_android_gms_fonts_certs_prod
 )
 
 @OptIn(ExperimentalTextApi::class)
@@ -400,7 +399,7 @@ object VeloRadii {
 object VeloSizes {
     val touchTargetMin = 48.dp
     val iconStandard = 24.dp
-    val screenPadding = 18.dp
+    val screenPadding = 16.dp
 }
 
 val LocalVeloColors = staticCompositionLocalOf { VeloSoftDarkTokens }
