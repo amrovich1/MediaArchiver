@@ -57,10 +57,12 @@ class VeloApplication : Application() {
             Log.e("VeloApplication", "Failed to schedule SubscriptionWorker", t)
         }
 
-        try {
-            EngineUpdateWorker.schedulePeriodic(this)
-        } catch (t: Throwable) {
-            Log.e("VeloApplication", "Failed to schedule EngineUpdateWorker", t)
+        if (BuildConfig.ENABLE_YTDLP) {
+            try {
+                EngineUpdateWorker.schedulePeriodic(this)
+            } catch (t: Throwable) {
+                Log.e("VeloApplication", "Failed to schedule EngineUpdateWorker", t)
+            }
         }
 
         try {

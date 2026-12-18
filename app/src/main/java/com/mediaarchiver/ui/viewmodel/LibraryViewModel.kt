@@ -149,6 +149,9 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
     private val _privateVaultUnlocked = MutableStateFlow(false)
     val privateVaultUnlocked: StateFlow<Boolean> = _privateVaultUnlocked.asStateFlow()
 
+    private val _decoyVaultMode = MutableStateFlow(false)
+    val decoyVaultMode: StateFlow<Boolean> = _decoyVaultMode.asStateFlow()
+
     private val _lastRenameOutcome = MutableStateFlow<com.mediaarchiver.domain.SingleRenameOutcome?>(null)
     val lastRenameOutcome: StateFlow<com.mediaarchiver.domain.SingleRenameOutcome?> = _lastRenameOutcome.asStateFlow()
 
@@ -227,9 +230,14 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         ftsCandidateTasks,
         taskTagsMap,
         _searchQuery,
-        _filterState
-    ) { tasks, tagMap, query, filters ->
-        searchUseCase.filterAndSort(tasks, tagMap, query, filters)
+        _filterState,
+        _decoyVaultMode
+    ) { tasks, tagMap, query, filters, decoyMode ->
+        if (filters.statusFilter == LibraryFilter.PRIVATE_VAULT && decoyMode) {
+            emptyList()
+        } else {
+            searchUseCase.filterAndSort(tasks, tagMap, query, filters)
+        }
     }.stateIn(
         viewModelScope,
         SharingStarted.WhileSubscribed(5000),
@@ -642,6 +650,13 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
 
     fun setPrivateVaultUnlocked(unlocked: Boolean) {
         _privateVaultUnlocked.value = unlocked
+        if (!unlocked) {
+            _decoyVaultMode.value = false
+        }
+    }
+
+    fun setDecoyVaultMode(decoy: Boolean) {
+        _decoyVaultMode.value = decoy
     }
 
     fun togglePrivateVault(task: DownloadTaskEntity, onDone: (Boolean) -> Unit = {}) {

@@ -288,7 +288,7 @@ internal fun SharedTransitionScope.LibraryDetailScreen(
                     style = VeloDS.type.headline,
                     color = colors.textPrimary,
                     modifier = Modifier.sharedElement(
-                        state = rememberSharedContentState(
+                        sharedContentState = rememberSharedContentState(
                             key = LibrarySharedKey(task.id, "title")
                         ),
                         animatedVisibilityScope = animatedVisibilityScope

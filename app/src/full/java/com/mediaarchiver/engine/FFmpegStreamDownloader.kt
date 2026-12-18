@@ -18,7 +18,7 @@ object FFmpegStreamDownloader {
     private val sizeKbRegex = Regex("""size=\s*(\d+)\s*kB""", RegexOption.IGNORE_CASE)
 
     fun resolveFFmpegBinary(ctx: Context): File? {
-        Downloader.ensureInit(ctx)
+        FullYtDlpEngine.ensureInit(ctx)
         val candidates = listOf(
             File(ctx.noBackupFilesDir, "youtubedl-android/packages/ffmpeg/usr/bin/ffmpeg"),
             File(ctx.filesDir, "youtubedl-android/packages/ffmpeg/usr/bin/ffmpeg"),
@@ -73,7 +73,6 @@ object FFmpegStreamDownloader {
             return firstAttempt
         }
 
-        // Fallback retry without -bsf:a aac_adtstoasc for non-ADTS streams (e.g. Opus/MP3/already MP4)
         val firstErr = firstAttempt.exceptionOrNull()?.message.orEmpty()
         if (!audioOnly && destFile.extension.equals("mp4", ignoreCase = true) &&
             streamUrl.contains(".m3u8", ignoreCase = true) &&

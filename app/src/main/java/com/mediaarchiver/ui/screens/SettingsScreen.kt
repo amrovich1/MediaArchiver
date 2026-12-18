@@ -66,6 +66,8 @@ fun SettingsScreen(
     val prefs by viewModel.preferences.collectAsStateWithLifecycle()
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val vaultHealth by viewModel.vaultHealth.collectAsStateWithLifecycle()
+    val entitlement by viewModel.entitlementState.collectAsStateWithLifecycle()
+    val proProducts by viewModel.proProducts.collectAsStateWithLifecycle()
     val localizedContext = LocalLocalizedContext.current
     val colors = VeloDS.colors
     val reduceMotion = VeloDS.reduceMotion
@@ -79,7 +81,12 @@ fun SettingsScreen(
     var showVaultStatsSheet by remember { mutableStateOf(false) }
     var showDriveBackupSheet by remember { mutableStateOf(false) }
     var showDoctorSheet by remember { mutableStateOf(false) }
+    var showProPaywallSheet by remember { mutableStateOf(false) }
+    var showPowerToolsSheet by remember { mutableStateOf(false) }
+    var showPrivacySheet by remember { mutableStateOf(false) }
+    var showLicensesSheet by remember { mutableStateOf(false) }
     var activeSectionName by rememberSaveable { mutableStateOf<String?>(null) }
+    var advancedSettingsMode by rememberSaveable { mutableStateOf(true) }
 
     val driveConsentLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartIntentSenderForResult()
@@ -209,14 +216,19 @@ fun SettingsScreen(
     )
     val showAccounts = matches(
         accountsTitle, str(R.string.accounts_advisory_title), str(R.string.accounts_biometric_title),
-        "accounts", "login", "sign in", "instagram", "facebook", "reddit", "x", "twitter", "tiktok",
+        "accounts", "login", "sign in",
+        *(if (com.mediaarchiver.BuildConfig.ENABLE_SOCIAL_RESOLVERS)
+            arrayOf("instagram", "facebook", "reddit", "x", "twitter", "tiktok")
+        else arrayOf("archive", "dropbox", "drive", "soundcloud")),
         "حسابات", "تسجيل", "دخول", "بصمة"
     )
     val showEngine = matches(
         engineTitle, str(R.string.settings_concurrent), str(R.string.settings_concurrent_fragments),
         str(R.string.settings_direct_segments), str(R.string.settings_chunk_size_label),
-        str(R.string.settings_engine_version), str(R.string.settings_update_engine),
-        "yt-dlp", "ffmpeg", "engine", "fragments", "segments", "direct", "concurrent", "chunk",
+        *(if (com.mediaarchiver.BuildConfig.ENABLE_YTDLP)
+            arrayOf(str(R.string.settings_engine_version), str(R.string.settings_update_engine), "yt-dlp", "ffmpeg")
+        else arrayOf("hls", "dash", "stream")),
+        "engine", "fragments", "segments", "direct", "concurrent", "chunk",
         "محرك", "أجزاء", "تزامن", "مباشر"
     )
     val showStorage = matches(
@@ -234,12 +246,18 @@ fun SettingsScreen(
         "واي فاي", "شبكة", "حجم", "سرعة", "حد", "شحن"
     )
     val showPrivacy = matches(
-        privacyTitle, str(R.string.settings_import_cookies), str(R.string.settings_po_token),
-        str(R.string.settings_visitor_data), "cookies", "youtube", "token", "privacy", "كوكيز", "خصوصية"
+        privacyTitle, str(R.string.settings_import_cookies),
+        *(if (com.mediaarchiver.BuildConfig.ENABLE_YTDLP)
+            arrayOf(str(R.string.settings_po_token), str(R.string.settings_visitor_data), "youtube", "token")
+        else emptyArray()),
+        "cookies", "privacy", "كوكيز", "خصوصية"
     )
     val showAbout = matches(
-        aboutTitle, str(R.string.settings_app_version), str(R.string.settings_check_app_update),
-        "update", "version", "github", "abi", "تحديث", "إصدار", "حول"
+        aboutTitle, str(R.string.settings_app_version),
+        *(if (com.mediaarchiver.BuildConfig.ENABLE_SELF_UPDATER)
+            arrayOf(str(R.string.settings_check_app_update), "update", "github")
+        else emptyArray()),
+        "version", "abi", "تحديث", "إصدار", "حول"
     )
 
     val hasAnyMatch = showAppearance || showDownloads || showProfiles || showAccounts ||
@@ -301,6 +319,43 @@ fun SettingsScreen(
                         onClick = { showDriveBackupSheet = true }
                     )
 
+                    val isArabicLocale = localizedContext.resources.configuration.locales[0]?.language == "ar"
+                    SettingsCategoryCard(
+                        title = if (entitlement.isProActive) {
+                            if (isArabicLocale) "Velo Pro مفعّل" else "Velo Pro Active"
+                        } else {
+                            if (isArabicLocale) "الترقية إلى Velo Pro" else "Upgrade to Velo Pro"
+                        },
+                        subtitle = if (entitlement.isProActive) {
+                            if (entitlement.isLifetime) {
+                                if (isArabicLocale) "عضوية مدى الحياة • جميع المزايا مفتوحة" else "Lifetime membership • All power tools unlocked"
+                            } else {
+                                if (isArabicLocale) "الاشتراك نشط • جميع المزايا مفتوحة" else "Subscription active • All power tools unlocked"
+                            }
+                        } else {
+                            if (isArabicLocale) {
+                                "من 19 جنيه/أسبوع • 49 جنيه/شهر (تجربة 3 أيام) • 599 جنيه مدى الحياة"
+                            } else {
+                                "From 19 EGP/wk • 49 EGP/mo (3-day trial) • 599 EGP Lifetime"
+                            }
+                        },
+                        icon = VeloIcons.Bolt,
+                        sectionTag = "section_velo_pro",
+                        onClick = { showProPaywallSheet = true }
+                    )
+
+                    SettingsCategoryCard(
+                        title = if (isArabicLocale) "أدوات الاستوديو و LAN والربط" else "Power Studio, LAN & Rules",
+                        subtitle = if (isArabicLocale) {
+                            "محول Media3 • إرسال من الكمبيوتر بـ QR • WebDAV • رمز مموه"
+                        } else {
+                            "Media3 Studio • PC LAN Upload & QR • Rules & WebDAV • Decoy PIN"
+                        },
+                        icon = VeloIcons.Smart,
+                        sectionTag = "section_power_tools",
+                        onClick = { showPowerToolsSheet = true }
+                    )
+
                     VeloSearchField(
                         query = uiState.searchQuery,
                         onQueryChange = viewModel::onSearchQueryChange,
@@ -310,6 +365,28 @@ fun SettingsScreen(
                             .fillMaxWidth()
                             .testTag("settings_search_input")
                     )
+
+                    androidx.compose.foundation.layout.Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs)
+                    ) {
+                        com.mediaarchiver.ui.designsystem.VeloChip(
+                            label = if (isArabicLocale) "بسيط (الأساسيات)" else "Simple (Essentials)",
+                            selected = !advancedSettingsMode,
+                            onClick = { advancedSettingsMode = false },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("settings_mode_simple")
+                        )
+                        com.mediaarchiver.ui.designsystem.VeloChip(
+                            label = if (isArabicLocale) "متقدم (كل الأدوات)" else "Advanced (All Tools)",
+                            selected = advancedSettingsMode,
+                            onClick = { advancedSettingsMode = true },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("settings_mode_advanced")
+                        )
+                    }
 
                     if (!hasAnyMatch) {
                         VeloEmptyState(
@@ -347,7 +424,7 @@ fun SettingsScreen(
                         )
                     }
 
-                    if (showProfiles) {
+                    if (showProfiles && (advancedSettingsMode || isSearching)) {
                         SettingsCategoryCard(
                             title = profilesTitle,
                             subtitle = "Video • Audio • Docs • APK • Torrent • HTTP",
@@ -357,7 +434,7 @@ fun SettingsScreen(
                         )
                     }
 
-                    if (showEngine) {
+                    if (showEngine && (advancedSettingsMode || isSearching)) {
                         val verText = uiState.engineVersionText.ifBlank {
                             prefs.engineVersion.ifBlank { str(R.string.settings_engine_unknown) }
                         }
@@ -397,7 +474,7 @@ fun SettingsScreen(
                         )
                     }
 
-                    if (showAccounts) {
+                    if (showAccounts && (advancedSettingsMode || isSearching)) {
                         SettingsCategoryCard(
                             title = accountsTitle,
                             subtitle = str(R.string.settings_accounts_sub),
@@ -407,7 +484,7 @@ fun SettingsScreen(
                         )
                     }
 
-                    if (showPrivacy) {
+                    if (showPrivacy && (advancedSettingsMode || isSearching)) {
                         val cookiesBadge = if (uiState.hasCookies) str(R.string.settings_cookies_loaded_short)
                         else str(R.string.settings_cookies_none_short)
                         SettingsCategoryCard(
@@ -524,7 +601,9 @@ fun SettingsScreen(
                         SettingsSection.ABOUT -> AboutSettingsSubPage(
                             uiState = uiState,
                             viewModel = viewModel,
-                            onOpenDoctor = { showDoctorSheet = true }
+                            onOpenDoctor = { showDoctorSheet = true },
+                            onOpenPrivacyPolicy = { showPrivacySheet = true },
+                            onOpenLicenses = { showLicensesSheet = true }
                         )
                     }
 
@@ -562,6 +641,40 @@ fun SettingsScreen(
             uiState = uiState,
             viewModel = viewModel,
             onDismiss = { showDriveBackupSheet = false }
+        )
+
+        ProPaywallSheet(
+            visible = showProPaywallSheet,
+            entitlement = entitlement,
+            products = proProducts,
+            supportsPlayBilling = viewModel.supportsPlayBilling,
+            onPurchasePlan = { plan -> activity?.let { viewModel.purchaseProPlan(it, plan) } },
+            onRestorePurchases = viewModel::restoreProPurchases,
+            onOpenPlayPromo = { activity?.let { viewModel.openPlayPromoRedemption(it) } },
+            onRedeemSignedCode = viewModel::redeemEntitlementCode,
+            onShowMessage = onShowMessage,
+            onDismiss = { showProPaywallSheet = false }
+        )
+
+        VeloPowerToolsSheet(
+            visible = showPowerToolsSheet,
+            isProActive = entitlement.isProActive,
+            onOpenPaywall = {
+                showPowerToolsSheet = false
+                showProPaywallSheet = true
+            },
+            onShowMessage = onShowMessage,
+            onDismiss = { showPowerToolsSheet = false }
+        )
+
+        PrivacyPolicySheet(
+            visible = showPrivacySheet,
+            onDismiss = { showPrivacySheet = false }
+        )
+
+        OpenSourceLicensesSheet(
+            visible = showLicensesSheet,
+            onDismiss = { showLicensesSheet = false }
         )
 
         DownloadDoctorSheet(

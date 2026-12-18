@@ -23,7 +23,9 @@ class VeloBootReceiver : BroadcastReceiver() {
         val appContext = context.applicationContext
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                EngineUpdateWorker.schedulePeriodic(appContext)
+                if (com.mediaarchiver.BuildConfig.ENABLE_YTDLP) {
+                    EngineUpdateWorker.schedulePeriodic(appContext)
+                }
                 val dao = VeloDatabase.getInstance(appContext).downloadTaskDao()
                 dao.recoverInterruptedDownloads()
                 val activeTasks = dao.getAllActiveQueueTasks()

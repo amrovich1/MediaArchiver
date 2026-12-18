@@ -1,0 +1,20 @@
+# Velo Baseline Profile - AOT hot startup, Compose navigation, DB, and download scheduler paths
+HSPLcom/mediaarchiver/VeloApplication;->onCreate()V
+HSPLcom/mediaarchiver/MainActivity;->onCreate(Landroid/os/Bundle;)V
+HSPLcom/mediaarchiver/di/VeloAppContainer;-><init>(Landroid/content/Context;)V
+HSPLcom/mediaarchiver/data/db/VeloDatabase**;->**(**)**
+HSPLcom/mediaarchiver/data/prefs/SettingsDataStore**;->**(**)**
+HSPLcom/mediaarchiver/engine/LinkRouter**;->**(**)**
+HSPLcom/mediaarchiver/engine/DirectDownloader**;->**(**)**
+HSPLcom/mediaarchiver/engine/DynamicSegmentPlanner**;->**(**)**
+HSPLcom/mediaarchiver/engine/TorrentEngine**;->**(**)**
+HSPLcom/mediaarchiver/DownloadService**;->**(**)**
+HSPLcom/mediaarchiver/transfer/TransferUidtJobService**;->**(**)**
+HSPLcom/mediaarchiver/monetization/EntitlementManager**;->**(**)**
+HSPLcom/mediaarchiver/security/VeloSecurePrefs**;->**(**)**
+HSPLcom/mediaarchiver/ui/navigation/VeloAppKt**;->**(**)**
+HSPLcom/mediaarchiver/ui/screens/CaptureScreenKt**;->**(**)**
+HSPLcom/mediaarchiver/ui/screens/QueueScreenKt**;->**(**)**
+HSPLcom/mediaarchiver/ui/screens/LibraryScreenKt**;->**(**)**
+HSPLcom/mediaarchiver/ui/screens/SettingsScreenKt**;->**(**)**
+HSPLcom/mediaarchiver/ui/designsystem/VeloPrimitivesKt**;->**(**)**

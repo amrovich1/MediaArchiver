@@ -84,6 +84,10 @@ class VeloAppContainer(context: Context) {
         )
     }
 
+    val entitlementManager: com.mediaarchiver.monetization.VeloEntitlementManager by lazy {
+        com.mediaarchiver.monetization.VeloEntitlementManager(appContext)
+    }
+
     companion object {
         @Volatile
         private var fallbackInstance: VeloAppContainer? = null

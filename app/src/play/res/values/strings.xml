@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="supported_platforms_title">Supported Cloud, Feeds &amp; Open Protocols</string>
+    <string name="supported_platforms_more">+ Direct, FTP/SFTP, SMB, WebDAV &amp; Open Torrent</string>
+    <string name="capture_platforms_subtitle">Supported sources include Direct HTTP/S, FTP/SFTP/SMB/WebDAV, Google Drive, Dropbox, OneDrive, Box, Archive.org, Unsplash, SoundCloud (CC), Bandcamp, RSS/Podcasts, and Open Torrents.</string>
+    <string name="settings_update_engine">Download Engine Active</string>
+    <string name="settings_po_token">Session Token</string>
+    <string name="settings_visitor_data">Client Token</string>
+    <string name="settings_po_hint">Optional token for authenticated cloud servers.</string>
+    <string name="settings_concurrent_ram_note">Direct multi-connection downloads run up to this limit (1–20); open HLS/DASH stream tasks auto-cap safely by available RAM.</string>
+    <string name="accounts_advisory_title">Optional Server &amp; Cloud Login</string>
+    <string name="accounts_advisory_body">Public files and open streams do not require sign-in. Add credentials only for private WebDAV, cloud storage, or RSS feeds. Credentials stay encrypted locally via Android Keystore.</string>
+    <string name="accounts_youtube_manual_note">Recommended: sign in or import cookies only if your cloud server requires browser authentication.</string>
+    <string name="browser_google_warning">Some identity providers restrict embedded WebViews. Sign in externally or import cookies.txt if login is blocked.</string>
+    <string name="browser_blob_hint">Adaptive or encrypted stream detected. Only direct files and unencrypted open HLS/DASH manifests can be captured.</string>
+    <string name="browser_play_video_hint">Play open media on the page to detect direct video, audio, or open HLS/DASH links.</string>
+    <string name="browser_download_page_ytdlp">Extract Open Streams on Page</string>
+    <string name="browser_captured_empty_sub">Play an open video or browse a file link on the page to capture direct media or open HLS/DASH streams.</string>
+    <string name="browser_routed_ytdlp">Open HLS / DASH</string>
+    <string name="site_rules_host_label">Domain (e.g. archive.org)</string>
+</resources>

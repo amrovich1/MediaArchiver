@@ -271,27 +271,8 @@ data class ProgressUpdate(
     val segmentFractions: List<Float> = emptyList()
 )
 
-val SUPPORTED_PLATFORMS = listOf(
-    "YouTube",
-    "Telegram",
-    "TikTok",
-    "Instagram",
-    "X / Twitter",
-    "Facebook",
-    "Threads",
-    "Reddit",
-    "Snapchat",
-    "Pinterest",
-    "Twitch",
-    "SoundCloud",
-    "Vimeo",
-    "Bilibili",
-    "Google Drive",
-    "Dropbox",
-    "Imgur",
-    "MediaFire",
-    "GitHub"
-)
+val SUPPORTED_PLATFORMS: List<String>
+    get() = FlavorEngineProvider.backend.supportedPlatforms
 
 fun detectPlatform(url: String, extractorHint: String? = null): String {
     val lower = url.trim().lowercase(Locale.US)

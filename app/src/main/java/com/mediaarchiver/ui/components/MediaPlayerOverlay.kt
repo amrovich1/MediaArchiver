@@ -11,6 +11,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.horizontalScroll
@@ -218,6 +219,8 @@ fun FullPlayerOverlay(
 
     var showSpeedSheet by remember { mutableStateOf(false) }
     var showSleepSheet by remember { mutableStateOf(false) }
+    var showEqualizerSheet by remember { mutableStateOf(false) }
+    var showCastSheet by remember { mutableStateOf(false) }
     var gestureHudLabel by remember { mutableStateOf<String?>(null) }
     var hudSeq by remember { mutableStateOf(0) }
 
@@ -443,6 +446,26 @@ fun FullPlayerOverlay(
                                                     hudSeq++
                                                 }
                                             }
+                                        }
+                                    )
+                                }
+                                .pointerInput(task.id) {
+                                    var accumX = 0f
+                                    detectHorizontalDragGestures(
+                                        onDragStart = { accumX = 0f },
+                                        onHorizontalDrag = { change, dragAmount ->
+                                            change.consume()
+                                            accumX += dragAmount
+                                            val deltaSec = (accumX / 24f).roundToInt()
+                                            if (deltaSec != 0) {
+                                                gestureHudLabel = if (deltaSec > 0) "+${deltaSec}s" else "${deltaSec}s"
+                                                hudSeq++
+                                            }
+                                        },
+                                        onDragEnd = {
+                                            val deltaMs = ((accumX / 24f).roundToInt()) * 1000L
+                                            if (deltaMs != 0L) onSeekBy(deltaMs)
+                                            accumX = 0f
                                         }
                                     )
                                 }
@@ -676,6 +699,24 @@ fun FullPlayerOverlay(
                                     )
                                 }
                             }
+
+                            VeloChip(
+                                label = "EQ",
+                                selected = showEqualizerSheet,
+                                leadingIcon = VeloIcons.Tune,
+                                onClick = { showEqualizerSheet = true },
+                                modifier = Modifier.testTag("player_chip_eq")
+                            )
+
+                            if (!task.outputUri.isNullOrBlank()) {
+                                VeloChip(
+                                    label = "Cast TV",
+                                    selected = showCastSheet,
+                                    leadingIcon = VeloIcons.Public,
+                                    onClick = { showCastSheet = true },
+                                    modifier = Modifier.testTag("player_chip_cast")
+                                )
+                            }
                         }
 
                         Spacer(modifier = Modifier.height(4.dp))
@@ -694,6 +735,23 @@ fun FullPlayerOverlay(
                     activeRemainingMs = state.sleepRemainingMs,
                     onSelectMinutes = onSelectSleepMinutes,
                     onDismiss = { showSleepSheet = false }
+                )
+
+                EqualizerSheet(
+                    visible = showEqualizerSheet,
+                    exoPlayer = exoPlayer,
+                    onDismiss = { showEqualizerSheet = false }
+                )
+
+                CastDevicesSheet(
+                    visible = showCastSheet,
+                    mediaTitle = task.title,
+                    mediaUrl = task.outputUri.orEmpty(),
+                    onStatusMessage = { msg ->
+                        gestureHudLabel = msg
+                        hudSeq++
+                    },
+                    onDismiss = { showCastSheet = false }
                 )
             }
         }

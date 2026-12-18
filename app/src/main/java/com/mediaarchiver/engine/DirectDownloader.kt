@@ -53,6 +53,7 @@ object DirectDownloader {
 
     val httpClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
+            .dns(com.mediaarchiver.security.VeloNetworkSecurity.configurableDns)
             .followRedirects(true)
             .followSslRedirects(true)
             .connectTimeout(20, TimeUnit.SECONDS)
@@ -111,10 +112,8 @@ object DirectDownloader {
         accountDomain: String = ""
     ): String {
         if (skipCookies) return ""
-        // pinimg media belongs to the Pinterest session even though the CDN
-        // host differs; without this the stored cookies never reach it.
         val accountDomain = accountDomain.ifBlank {
-            if (url.contains("pinimg.com", true)) "pinterest.com" else ""
+            FlavorEngineProvider.backend.cookieAliasDomain(url)
         }
         val lookupUrl = if (accountDomain.isNotBlank() && Uri.parse(url).host.orEmpty() != accountDomain) {
             val directFile = VeloSecurePrefs.resolveCookiesFileForUrl(ctx, url, Downloader.cookiesFile(ctx))
@@ -1031,18 +1030,37 @@ class DirectDownloadSession(
         onRestartSingleStream: () -> Unit
     ) {
         val totalBytes = probe.contentLength.coerceAtLeast(0L)
-        val offsets = initialSegments.associate { it.id to AtomicLong(it.currentOffset) }
-        val completedFlags = initialSegments.associate { it.id to AtomicBoolean(it.completed) }
+        val offsets = Collections.synchronizedMap(HashMap<Long, AtomicLong>())
+        val endBytesMap = Collections.synchronizedMap(HashMap<Long, AtomicLong>())
+        val completedFlags = Collections.synchronizedMap(HashMap<Long, AtomicBoolean>())
+        val coordinator = WorkStealingRangeCoordinator()
+        initialSegments.forEach { seg ->
+            val off = AtomicLong(seg.currentOffset)
+            val endAtom = AtomicLong(seg.endByte)
+            val doneAtom = AtomicBoolean(seg.completed)
+            offsets[seg.id] = off
+            endBytesMap[seg.id] = endAtom
+            completedFlags[seg.id] = doneAtom
+            coordinator.registerSlot(
+                id = seg.id,
+                startByte = seg.startByte,
+                endByte = seg.endByte,
+                currentOffset = off,
+                completed = doneAtom
+            )
+        }
+        val activeSlots = Collections.synchronizedList(initialSegments.toMutableList())
         val failureRef = AtomicReference<Throwable?>(null)
         val needsRestart = AtomicBoolean(false)
 
-        fun computeDownloaded(): Long = initialSegments.sumOf { seg ->
+        fun computeDownloaded(): Long = activeSlots.toList().sumOf { seg ->
             val curr = offsets[seg.id]?.get() ?: seg.currentOffset
             (curr - seg.startByte).coerceAtLeast(0L)
         }
 
         fun computeSegmentFractions(): List<Float> = initialSegments.map { seg ->
-            val len = if (seg.endByte >= seg.startByte) (seg.endByte - seg.startByte + 1L) else 0L
+            val effectiveEnd = endBytesMap[seg.id]?.get() ?: seg.endByte
+            val len = if (effectiveEnd >= seg.startByte) (effectiveEnd - seg.startByte + 1L) else 0L
             if (len <= 0L) {
                 if (completedFlags[seg.id]?.get() == true) 1f else 0f
             } else {
@@ -1061,7 +1079,7 @@ class DirectDownloadSession(
                     delay(900L)
                     if (cancelled || paused) continue
 
-                    // Persist every segment's current offset once per tick
+                    // Persist every original Room segment's current offset & potentially shrunk endByte once per tick
                     for (seg in initialSegments) {
                         val curr = offsets[seg.id]?.get() ?: seg.currentOffset
                         val done = completedFlags[seg.id]?.get() ?: seg.completed
@@ -1084,7 +1102,7 @@ class DirectDownloadSession(
                     val frac = if (totalBytes > 0L) {
                         (dl.toDouble() / totalBytes.toDouble()).toFloat().coerceIn(0f, 1f)
                     } else 0f
-                    val activeConn = initialSegments.count { !(completedFlags[it.id]?.get() ?: false) }
+                    val activeConn = activeSlots.toList().count { !(completedFlags[it.id]?.get() ?: false) }
 
                     listener.onProgress(
                         ProgressUpdate(
@@ -1104,23 +1122,54 @@ class DirectDownloadSession(
                 coroutineScope {
                     val jobs = initialSegments
                         .filter { !(completedFlags[it.id]?.get() ?: false) }
-                        .map { seg ->
+                        .map { initialSeg ->
                             async(Dispatchers.IO) {
-                                downloadSingleSegment(
-                                    seg = seg,
-                                    partFile = partFile,
-                                    targetUrl = targetUrl,
-                                    probe = probe,
-                                    cookieHeader = cookieHeader,
-                                    offsetAtom = offsets[seg.id]!!,
-                                    doneAtom = completedFlags[seg.id]!!,
-                                    totalSegmentCount = initialSegments.size,
-                                    onRestartSingleStream = {
-                                        if (needsRestart.compareAndSet(false, true)) {
-                                            abortActiveCalls()
+                                var currentSeg: DownloadSegmentEntity? = initialSeg
+                                while (currentSeg != null && !cancelled && !paused && !waitingForNetwork && !needsRestart.get()) {
+                                    val slot = currentSeg
+                                    val offAtom = offsets[slot.id]!!
+                                    val endAtom = endBytesMap[slot.id]!!
+                                    val doneAtom = completedFlags[slot.id]!!
+                                    downloadSingleSegment(
+                                        seg = slot,
+                                        partFile = partFile,
+                                        targetUrl = targetUrl,
+                                        probe = probe,
+                                        cookieHeader = cookieHeader,
+                                        offsetAtom = offAtom,
+                                        endByteAtom = endAtom,
+                                        doneAtom = doneAtom,
+                                        totalSegmentCount = initialSegments.size,
+                                        onRestartSingleStream = {
+                                            if (needsRestart.compareAndSet(false, true)) {
+                                                abortActiveCalls()
+                                            }
                                         }
+                                    )
+                                    // Try dynamic work-stealing from slower segments if range is supported and >2MB
+                                    currentSeg = if (!cancelled && !paused && !waitingForNetwork && !needsRestart.get() &&
+                                        probe.supportsRange && totalBytes >= 2L * 1024L * 1024L
+                                    ) {
+                                        coordinator.tryStealWork()?.let { stolen ->
+                                            offsets[stolen.id] = stolen.currentOffset
+                                            endBytesMap[stolen.id] = stolen.endByte
+                                            completedFlags[stolen.id] = stolen.completed
+                                            val stolenEntity = DownloadSegmentEntity(
+                                                id = stolen.id,
+                                                taskId = spec.taskId,
+                                                segmentIndex = -1,
+                                                startByte = stolen.startByte,
+                                                endByte = stolen.endByte.get(),
+                                                currentOffset = stolen.startByte,
+                                                completed = false
+                                            )
+                                            activeSlots.add(stolenEntity)
+                                            stolenEntity
+                                        }
+                                    } else {
+                                        null
                                     }
-                                )
+                                }
                             }
                         }
                     jobs.awaitAll()
@@ -1131,7 +1180,6 @@ class DirectDownloadSession(
                 }
             } finally {
                 tickerJob.cancel()
-                // Always flush exact segment offsets to Room on pause, failure, network loss, or completion
                 for (seg in initialSegments) {
                     val curr = offsets[seg.id]?.get() ?: seg.currentOffset
                     val done = completedFlags[seg.id]?.get() ?: seg.completed
@@ -1175,6 +1223,7 @@ class DirectDownloadSession(
         probe: DirectFileInfo,
         cookieHeader: String,
         offsetAtom: AtomicLong,
+        endByteAtom: AtomicLong,
         doneAtom: AtomicBoolean,
         totalSegmentCount: Int,
         onRestartSingleStream: () -> Unit
@@ -1189,7 +1238,8 @@ class DirectDownloadSession(
             if (paused) return
 
             val currentOffset = offsetAtom.get()
-            if (seg.endByte >= 0L && currentOffset > seg.endByte) {
+            val dynamicEnd = endByteAtom.get()
+            if (dynamicEnd >= 0L && currentOffset > dynamicEnd) {
                 doneAtom.set(true)
                 return
             }
@@ -1200,6 +1250,10 @@ class DirectDownloadSession(
             }
 
             val currentUrl = urlsToTry[urlIdx.coerceIn(0, urlsToTry.lastIndex)]
+            val cooldownMs = HostCircuitBreaker.cooldownRemainingMs(currentUrl)
+            if (cooldownMs > 0L) {
+                delay(minOf(cooldownMs, 8_000L))
+            }
             val reqBuilder = Request.Builder()
                 .url(currentUrl)
                 .header("User-Agent", effectiveUserAgent)
@@ -1220,9 +1274,9 @@ class DirectDownloadSession(
                 reqBuilder.header("Cookie", cookieHeader)
             }
 
-            val useRange = probe.supportsRange && seg.endByte >= 0L
+            val useRange = probe.supportsRange && dynamicEnd >= 0L
             if (useRange) {
-                reqBuilder.header("Range", "bytes=$currentOffset-${seg.endByte}")
+                reqBuilder.header("Range", "bytes=$currentOffset-$dynamicEnd")
                 val validator = probe.etag.ifBlank { probe.lastModified }
                 if (validator.isNotBlank() && currentOffset > seg.startByte) {
                     reqBuilder.header("If-Range", validator)
@@ -1250,6 +1304,7 @@ class DirectDownloadSession(
                 }
 
                 if (!response.isSuccessful && code != 206) {
+                    HostCircuitBreaker.recordFailure(currentUrl, code)
                     val isPermanent = code in listOf(401, 403, 404, 410, 451)
                     if (isPermanent && urlIdx + 1 < urlsToTry.size) {
                         urlIdx++
@@ -1264,9 +1319,10 @@ class DirectDownloadSession(
                     continue
                 }
 
+                HostCircuitBreaker.recordSuccess(currentUrl)
                 val body = response.body ?: throw IOException("Empty response body")
                 val input = body.byteStream()
-                val buf = ByteArray(32 * 1024)
+                val buf = ByteArray(DeviceMemoryProfiler.capture(ctx).recommendedBufferBytes)
                 val maxPerSegBps = if (spec.speedLimitKbps > 0) {
                     (spec.speedLimitKbps * 1024.0) / totalSegmentCount.coerceAtLeast(1)
                 } else 0.0
@@ -1280,8 +1336,9 @@ class DirectDownloadSession(
                         if (waitingForNetwork) throw DownloadWaitingNetworkException()
                         if (paused) return
 
-                        val maxAllowed = if (seg.endByte >= 0L) {
-                            minOf(buf.size.toLong(), (seg.endByte - offsetAtom.get()) + 1L).toInt()
+                        val latestEnd = endByteAtom.get()
+                        val maxAllowed = if (latestEnd >= 0L) {
+                            minOf(buf.size.toLong(), (latestEnd - offsetAtom.get()) + 1L).toInt()
                         } else {
                             buf.size
                         }
@@ -1290,6 +1347,7 @@ class DirectDownloadSession(
                         val read = input.read(buf, 0, maxAllowed)
                         if (read <= 0) break
 
+                        GlobalSpeedLimiter.acquire(read)
                         raf.write(buf, 0, read)
                         offsetAtom.addAndGet(read.toLong())
                         writtenThisCall += read
@@ -1305,7 +1363,8 @@ class DirectDownloadSession(
                     }
                 }
 
-                if (seg.endByte < 0L || offsetAtom.get() > seg.endByte) {
+                val finalEnd = endByteAtom.get()
+                if (finalEnd < 0L || offsetAtom.get() > finalEnd) {
                     doneAtom.set(true)
                     return
                 } else if (!paused && !cancelled && !waitingForNetwork) {

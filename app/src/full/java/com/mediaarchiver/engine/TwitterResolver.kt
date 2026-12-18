@@ -69,10 +69,6 @@ object TwitterResolver {
         return STATUS_ID_REGEX.find(path)?.groupValues?.getOrNull(1)?.takeIf { it.isNotBlank() }
     }
 
-    /**
-     * Exact react-tweet token computation:
-     * ((Number(id) / 1e15) * Math.PI).toString(36).replace(/(0+|\.)/g, '')
-     */
     fun computeSyndicationToken(tweetId: String): String {
         val numericId = tweetId.trim().toDoubleOrNull() ?: return randomAlphaNumericToken()
         if (numericId <= 0.0) return randomAlphaNumericToken()
@@ -113,7 +109,6 @@ object TwitterResolver {
         val tweetId = extractTweetId(url) ?: return null
         val primaryToken = computeSyndicationToken(tweetId)
 
-        // 1) Try react-tweet syndication with deterministic token
         val syndicationUrl = "https://cdn.syndication.twimg.com/tweet-result?id=$tweetId&token=$primaryToken"
         val body1 = fetchJson(httpClient, syndicationUrl)
         if (!body1.isNullOrBlank()) {
@@ -126,7 +121,6 @@ object TwitterResolver {
         }
         traceLog("Twitter syndication (primary) empty or failed")
 
-        // 2) Fallback: random token on syndication
         val fallbackToken = randomAlphaNumericToken()
         val body2 = fetchJson(httpClient, "https://cdn.syndication.twimg.com/tweet-result?id=$tweetId&token=$fallbackToken")
         if (!body2.isNullOrBlank()) {
@@ -139,7 +133,6 @@ object TwitterResolver {
         }
         traceLog("Twitter syndication (random token) empty or failed")
 
-        // 3) Fallback: fxtwitter public API
         val body3 = fetchJson(httpClient, "https://api.fxtwitter.com/status/$tweetId")
         if (!body3.isNullOrBlank()) {
             logSafeJson("fxtwitter", body3)
@@ -176,7 +169,6 @@ object TwitterResolver {
     fun parseSyndicationOrFxJson(rawJson: String, sourceUrl: String, fallbackTweetId: String = ""): TwitterResolveResult? {
         return runCatching {
             val root = JSONObject(rawJson)
-            // fxtwitter wraps tweet inside "tweet" object
             val tweetObj = root.optJSONObject("tweet") ?: root
             val id = tweetObj.optString("id_str").ifBlank {
                 tweetObj.optString("id").ifBlank { fallbackTweetId }
@@ -197,7 +189,6 @@ object TwitterResolver {
             val variants = ArrayList<TwitterVideoVariant>()
             var thumbUrl = ""
 
-            // Syndication photos[]
             tweetObj.optJSONArray("photos")?.let { arr ->
                 for (i in 0 until arr.length()) {
                     val item = arr.optJSONObject(i) ?: continue
@@ -206,7 +197,6 @@ object TwitterResolver {
                 }
             }
 
-            // Syndication mediaDetails[]
             tweetObj.optJSONArray("mediaDetails")?.let { arr ->
                 for (i in 0 until arr.length()) {
                     val item = arr.optJSONObject(i) ?: continue
@@ -225,7 +215,6 @@ object TwitterResolver {
                 }
             }
 
-            // Syndication top-level video.variants[]
             tweetObj.optJSONObject("video")?.let { vObj ->
                 if (thumbUrl.isBlank()) {
                     thumbUrl = vObj.optString("poster").ifBlank { vObj.optString("thumbnail_url") }
@@ -235,7 +224,6 @@ object TwitterResolver {
                 }
             }
 
-            // fxtwitter media.photos[] and media.videos[]
             tweetObj.optJSONObject("media")?.let { mediaObj ->
                 mediaObj.optJSONArray("photos")?.let { pArr ->
                     for (i in 0 until pArr.length()) {

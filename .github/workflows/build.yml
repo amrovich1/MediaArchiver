@@ -1,4 +1,4 @@
-name: Build Release APKs
+name: Build Velo Play AAB & Full Release APKs
 
 on:
   push:
@@ -9,7 +9,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: build-apk
+  group: build-velo
   cancel-in-progress: true
 
 jobs:
@@ -23,6 +23,12 @@ jobs:
       KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
       GOOGLE_WEB_CLIENT_ID: ${{ secrets.GOOGLE_WEB_CLIENT_ID }}
     steps:
+      - name: Guard target repository
+        run: |
+          if [ "${{ github.repository }}" != "amrovich1/MediaArchiver" ]; then
+            echo "Notice: Running outside amrovich1/MediaArchiver (${{ github.repository }}); release upload skipped unless target matches."
+          fi
+
       - name: Checkout
         uses: actions/checkout@v4
 
@@ -36,12 +42,12 @@ jobs:
         run: |
           SDKMANAGER="/usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager"
           yes | "$SDKMANAGER" --sdk_root=/usr/local/lib/android/sdk --licenses > /dev/null || true
-          yes | "$SDKMANAGER" --sdk_root=/usr/local/lib/android/sdk "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+          yes | "$SDKMANAGER" --sdk_root=/usr/local/lib/android/sdk "platform-tools" "platforms;android-36" "build-tools;36.0.0"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.9'
+          gradle-version: '9.3.1'
 
       - name: Decode signing keystore from GitHub Secrets
         env:
@@ -49,14 +55,14 @@ jobs:
         run: |
           if [ -n "$KEYSTORE_B64" ] && [ -n "$KS_PASS" ]; then
             echo "$KEYSTORE_B64" | base64 -d > app/contentslayer.jks
-            echo "Using custom release keystore from secrets."
+            echo "Using release upload keystore from GitHub Secrets."
             if [ -n "$KEY_ALIAS" ]; then
               keytool -list -v -keystore app/contentslayer.jks -alias "$KEY_ALIAS" -storepass "$KS_PASS" | grep -E "SHA1:|SHA256:" || true
             else
               keytool -list -v -keystore app/contentslayer.jks -storepass "$KS_PASS" | grep -E "Alias name:|SHA1:|SHA256:" || true
             fi
           else
-            echo "No custom keystore secrets provided. Falling back to default built-in signing config."
+            echo "WARNING: No release keystore secrets provided; release artifacts will be unsigned."
           fi
           if [ ! -f "debug.keystore" ]; then
             if [ -f "debug.keystore.base64" ]; then
@@ -66,34 +72,38 @@ jobs:
             fi
           fi
 
-      - name: Run Unit Tests (Non-Blocking)
-        continue-on-error: true
-        run: gradle :app:testDebugUnitTest --stacktrace
+      - name: Run Unit Tests (Play & Full)
+        run: gradle :app:testPlayDebugUnitTest :app:testFullDebugUnitTest --stacktrace
 
-      - name: Build Release Split APKs
-        run: gradle assembleRelease --stacktrace
+      - name: Build Play Release AAB & Full Release Split APKs
+        run: gradle bundlePlayRelease assembleFullRelease --stacktrace
 
-      - name: Prepare Split APKs
+      - name: Prepare Artifacts
         run: |
-          cp app/build/outputs/apk/release/*arm64-v8a*.apk Velo-arm64-v8a.apk
-          cp app/build/outputs/apk/release/*armeabi-v7a*.apk Velo-armeabi-v7a.apk
+          AAB_FILE=$(find app/build/outputs/bundle/playRelease -name "*.aab" | head -n 1)
+          if [ -n "$AAB_FILE" ]; then cp "$AAB_FILE" Velo-play-release.aab; fi
+          cp app/build/outputs/apk/full/release/*arm64-v8a*.apk Velo-full-arm64-v8a.apk
+          cp app/build/outputs/apk/full/release/*armeabi-v7a*.apk Velo-full-armeabi-v7a.apk
 
-      - name: Upload APK Artifacts
+      - name: Upload Build Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: Velo-APKs
+          name: Velo-Artifacts
           path: |
-            Velo-arm64-v8a.apk
-            Velo-armeabi-v7a.apk
+            Velo-play-release.aab
+            Velo-full-arm64-v8a.apk
+            Velo-full-armeabi-v7a.apk
           if-no-files-found: error
 
-      - name: Publish GitHub Release for In-App Updates
+      - name: Publish GitHub Release for Full In-App Updates
+        if: github.repository == 'amrovich1/MediaArchiver'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v2.0.${{ github.run_number }}
-          name: Velo v2.0.${{ github.run_number }}
-          body: "Automated Release build #${{ github.run_number }} (R8 minified, arm64-v8a & armeabi-v7a)."
+          tag_name: v2.1.${{ github.run_number }}
+          name: Velo v2.1.${{ github.run_number }}
+          body: "Automated Release build #${{ github.run_number }} (Play AAB + Full R8 arm64-v8a & armeabi-v7a)."
           files: |
-            Velo-arm64-v8a.apk
-            Velo-armeabi-v7a.apk
+            Velo-full-arm64-v8a.apk
+            Velo-full-armeabi-v7a.apk
+            Velo-play-release.aab
           make_latest: true

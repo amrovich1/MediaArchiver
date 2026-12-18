@@ -431,22 +431,24 @@ internal fun EngineSettingsSubPage(
         )
     }
 
-    SettingsItemCard {
-        SettingsKeyValueRow(
-            label = str(R.string.settings_engine_version),
-            value = verText,
-            highlightValue = true
-        )
-        Spacer(modifier = Modifier.height(VeloSpacing.sm))
-        VeloButton(
-            text = if (uiState.isUpdatingEngine) str(R.string.settings_updating_engine)
-            else str(R.string.settings_update_engine),
-            leadingIcon = VeloIcons.Refresh,
-            loading = uiState.isUpdatingEngine,
-            fillWidth = true,
-            onClick = viewModel::updateEngine,
-            modifier = Modifier.testTag("update_engine_button")
-        )
+    if (BuildConfig.ENABLE_YTDLP) {
+        SettingsItemCard {
+            SettingsKeyValueRow(
+                label = str(R.string.settings_engine_version),
+                value = verText,
+                highlightValue = true
+            )
+            Spacer(modifier = Modifier.height(VeloSpacing.sm))
+            VeloButton(
+                text = if (uiState.isUpdatingEngine) str(R.string.settings_updating_engine)
+                else str(R.string.settings_update_engine),
+                leadingIcon = VeloIcons.Refresh,
+                loading = uiState.isUpdatingEngine,
+                fillWidth = true,
+                onClick = viewModel::updateEngine,
+                modifier = Modifier.testTag("update_engine_button")
+            )
+        }
     }
 }
 
@@ -808,46 +810,48 @@ internal fun PrivacySettingsSubPage(
         }
     }
 
-    SettingsItemCard {
-        VeloTextField(
-            value = uiState.poToken,
-            onValueChange = viewModel::onPoTokenChange,
-            label = str(R.string.settings_po_token),
-            placeholder = "web.gvs+...",
-            numeric = true,
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("po_token_input")
-        )
-        Spacer(modifier = Modifier.height(VeloSpacing.sm))
-        VeloTextField(
-            value = uiState.visitorData,
-            onValueChange = viewModel::onVisitorDataChange,
-            label = str(R.string.settings_visitor_data),
-            numeric = true,
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("visitor_data_input")
-        )
-        Spacer(modifier = Modifier.height(VeloSpacing.sm))
-        VeloButton(
-            text = str(R.string.settings_save_advanced),
-            leadingIcon = VeloIcons.Check,
-            variant = VeloButtonVariant.Primary,
-            fillWidth = true,
-            onClick = {
-                viewModel.saveAdvancedTokens(
-                    localizedContext.getString(R.string.settings_advanced_saved)
-                )
-            },
-            modifier = Modifier.testTag("save_advanced_tokens_button")
-        )
-        Spacer(modifier = Modifier.height(VeloSpacing.xs))
-        Text(
-            text = str(R.string.settings_po_hint),
-            style = VeloDS.type.caption,
-            color = colors.textSecondary
-        )
+    if (BuildConfig.ENABLE_YTDLP) {
+        SettingsItemCard {
+            VeloTextField(
+                value = uiState.poToken,
+                onValueChange = viewModel::onPoTokenChange,
+                label = str(R.string.settings_po_token),
+                placeholder = "web.gvs+...",
+                numeric = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("po_token_input")
+            )
+            Spacer(modifier = Modifier.height(VeloSpacing.sm))
+            VeloTextField(
+                value = uiState.visitorData,
+                onValueChange = viewModel::onVisitorDataChange,
+                label = str(R.string.settings_visitor_data),
+                numeric = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("visitor_data_input")
+            )
+            Spacer(modifier = Modifier.height(VeloSpacing.sm))
+            VeloButton(
+                text = str(R.string.settings_save_advanced),
+                leadingIcon = VeloIcons.Check,
+                variant = VeloButtonVariant.Primary,
+                fillWidth = true,
+                onClick = {
+                    viewModel.saveAdvancedTokens(
+                        localizedContext.getString(R.string.settings_advanced_saved)
+                    )
+                },
+                modifier = Modifier.testTag("save_advanced_tokens_button")
+            )
+            Spacer(modifier = Modifier.height(VeloSpacing.xs))
+            Text(
+                text = str(R.string.settings_po_hint),
+                style = VeloDS.type.caption,
+                color = colors.textSecondary
+            )
+        }
     }
 }
 
@@ -855,10 +859,13 @@ internal fun PrivacySettingsSubPage(
 internal fun AboutSettingsSubPage(
     uiState: SettingsUiState,
     viewModel: SettingsViewModel,
-    onOpenDoctor: () -> Unit
+    onOpenDoctor: () -> Unit,
+    onOpenPrivacyPolicy: () -> Unit = {},
+    onOpenLicenses: () -> Unit = {}
 ) {
     val colors = VeloDS.colors
     val activityContext = LocalContext.current
+    val isArabicLocale = LocalLocalizedContext.current.resources.configuration.locales[0]?.language == "ar"
     val primaryAbi = Build.SUPPORTED_ABIS.firstOrNull().orEmpty().ifBlank { "arm64-v8a" }
 
     SettingsItemCard {
@@ -896,86 +903,139 @@ internal fun AboutSettingsSubPage(
                     .testTag("copy_zero_secret_diag_button")
             )
         }
-    }
-
-    SettingsItemCard {
-        when (val update = uiState.appUpdateResult) {
-            is UpdateCheckResult.UpdateAvailable -> {
-                VeloBentoCard(
-                    tone = VeloCardTone.Elevated,
-                    cornerRadius = VeloRadii.md,
-                    contentPadding = PaddingValues(VeloSpacing.sm),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(VeloRadii.pill))
-                                .background(colors.accentSoft)
-                                .padding(horizontal = 8.dp, vertical = 2.dp)
-                        ) {
-                            Text(
-                                text = str(R.string.settings_update_available, update.latestVersion),
-                                style = VeloDS.type.caption.copy(fontWeight = FontWeight.Bold),
-                                color = colors.accent
-                            )
-                        }
+        Spacer(modifier = Modifier.height(VeloSpacing.xs))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs)
+        ) {
+            VeloButton(
+                text = if (isArabicLocale) "سياسة الخصوصية" else "Privacy Policy",
+                leadingIcon = VeloIcons.Privacy,
+                variant = VeloButtonVariant.Ghost,
+                onClick = onOpenPrivacyPolicy,
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("about_privacy_policy_button")
+            )
+            VeloButton(
+                text = if (isArabicLocale) "التراخيص" else "Licenses",
+                leadingIcon = VeloIcons.Info,
+                variant = VeloButtonVariant.Ghost,
+                onClick = onOpenLicenses,
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("about_oss_licenses_button")
+            )
+        }
+        Spacer(modifier = Modifier.height(VeloSpacing.xs))
+        VeloButton(
+            text = if (isArabicLocale) "تصدير تقرير أخطاء معقّم (ZIP)" else "Export Sanitized Bug Report (ZIP)",
+            leadingIcon = VeloIcons.Share,
+            variant = VeloButtonVariant.Secondary,
+            fillWidth = true,
+            onClick = {
+                viewModel.exportSanitizedBugReportZip { zipFile ->
+                    val uri = androidx.core.content.FileProvider.getUriForFile(
+                        activityContext,
+                        "${activityContext.packageName}.fileprovider",
+                        zipFile
+                    )
+                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                        type = "application/zip"
+                        putExtra(Intent.EXTRA_STREAM, uri)
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                     }
-                    if (update.releaseNotes.isNotBlank()) {
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text(
-                            text = update.releaseNotes,
-                            style = VeloDS.type.caption,
-                            color = colors.textSecondary,
-                            maxLines = 3
+                    runCatching {
+                        activityContext.startActivity(
+                            Intent.createChooser(shareIntent, "Bug Report")
                         )
                     }
-                    Spacer(modifier = Modifier.height(8.dp))
-                    VeloButton(
-                        text = str(R.string.settings_update_now),
-                        leadingIcon = VeloIcons.Capture,
-                        variant = VeloButtonVariant.Primary,
-                        fillWidth = true,
-                        onClick = {
-                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(update.downloadUrl))
-                            activityContext.startActivity(intent)
-                        },
-                        modifier = Modifier.testTag("app_update_now_button")
-                    )
                 }
-                Spacer(modifier = Modifier.height(VeloSpacing.sm))
-            }
-            is UpdateCheckResult.UpToDate -> {
-                Text(
-                    text = str(R.string.settings_up_to_date, update.currentVersion),
-                    style = VeloDS.type.caption,
-                    color = colors.success
-                )
-                Spacer(modifier = Modifier.height(VeloSpacing.xs))
-            }
-            is UpdateCheckResult.Error -> {
-                Text(
-                    text = str(R.string.settings_update_check_failed, update.message),
-                    style = VeloDS.type.caption,
-                    color = colors.danger
-                )
-                Spacer(modifier = Modifier.height(VeloSpacing.xs))
-            }
-            null -> Unit
-        }
-
-        VeloButton(
-            text = if (uiState.isCheckingAppUpdate) str(R.string.settings_checking_update)
-            else str(R.string.settings_check_app_update),
-            leadingIcon = VeloIcons.Update,
-            variant = VeloButtonVariant.Secondary,
-            loading = uiState.isCheckingAppUpdate,
-            fillWidth = true,
-            onClick = { viewModel.checkForAppUpdate(silent = false) },
-            modifier = Modifier.testTag("check_app_update_button")
+            },
+            modifier = Modifier.testTag("about_export_bug_zip_button")
         )
+    }
+
+    if (BuildConfig.ENABLE_SELF_UPDATER) {
+        SettingsItemCard {
+            when (val update = uiState.appUpdateResult) {
+                is UpdateCheckResult.UpdateAvailable -> {
+                    VeloBentoCard(
+                        tone = VeloCardTone.Elevated,
+                        cornerRadius = VeloRadii.md,
+                        contentPadding = PaddingValues(VeloSpacing.sm),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(VeloRadii.pill))
+                                    .background(colors.accentSoft)
+                                    .padding(horizontal = 8.dp, vertical = 2.dp)
+                            ) {
+                                Text(
+                                    text = str(R.string.settings_update_available, update.latestVersion),
+                                    style = VeloDS.type.caption.copy(fontWeight = FontWeight.Bold),
+                                    color = colors.accent
+                                )
+                            }
+                        }
+                        if (update.releaseNotes.isNotBlank()) {
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = update.releaseNotes,
+                                style = VeloDS.type.caption,
+                                color = colors.textSecondary,
+                                maxLines = 3
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(8.dp))
+                        VeloButton(
+                            text = str(R.string.settings_update_now),
+                            leadingIcon = VeloIcons.Capture,
+                            variant = VeloButtonVariant.Primary,
+                            fillWidth = true,
+                            onClick = {
+                                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(update.downloadUrl))
+                                activityContext.startActivity(intent)
+                            },
+                            modifier = Modifier.testTag("app_update_now_button")
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(VeloSpacing.sm))
+                }
+                is UpdateCheckResult.UpToDate -> {
+                    Text(
+                        text = str(R.string.settings_up_to_date, update.currentVersion),
+                        style = VeloDS.type.caption,
+                        color = colors.success
+                    )
+                    Spacer(modifier = Modifier.height(VeloSpacing.xs))
+                }
+                is UpdateCheckResult.Error -> {
+                    Text(
+                        text = str(R.string.settings_update_check_failed, update.message),
+                        style = VeloDS.type.caption,
+                        color = colors.danger
+                    )
+                    Spacer(modifier = Modifier.height(VeloSpacing.xs))
+                }
+                null -> Unit
+            }
+
+            VeloButton(
+                text = if (uiState.isCheckingAppUpdate) str(R.string.settings_checking_update)
+                else str(R.string.settings_check_app_update),
+                leadingIcon = VeloIcons.Update,
+                variant = VeloButtonVariant.Secondary,
+                loading = uiState.isCheckingAppUpdate,
+                fillWidth = true,
+                onClick = { viewModel.checkForAppUpdate(silent = false) },
+                modifier = Modifier.testTag("check_app_update_button")
+            )
+        }
     }
 }

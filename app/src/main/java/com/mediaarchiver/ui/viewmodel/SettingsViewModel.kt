@@ -25,13 +25,19 @@ import com.mediaarchiver.data.remote.DriveActionOutcome
 import com.mediaarchiver.data.remote.DriveBackupMetadata
 import com.mediaarchiver.data.remote.DriveErrorCode
 import com.mediaarchiver.di.VeloAppContainer
+import com.mediaarchiver.domain.BugReportExporter
 import com.mediaarchiver.domain.DoctorReport
 import com.mediaarchiver.domain.VaultHealthReport
-import com.mediaarchiver.engine.AppUpdater
 import com.mediaarchiver.engine.Downloader
+import com.mediaarchiver.engine.FlavorEngineProvider
 import com.mediaarchiver.engine.UpdateCheckResult
 import com.mediaarchiver.engine.formatBytes
+import com.mediaarchiver.monetization.CodeRedeemOutcome
+import com.mediaarchiver.monetization.ProEntitlementState
+import com.mediaarchiver.monetization.ProPlanId
+import com.mediaarchiver.monetization.ProProductUi
 import com.mediaarchiver.worker.GoogleDriveBackupWorker
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -98,7 +104,13 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     private val backupRestoreUseCase = container.backupRestoreUseCase
     private val driveManager = container.googleDriveBackupManager
     private val doctorUseCase = container.downloadDoctorUseCase
+    private val entitlementManager = container.entitlementManager
     private val orgDao = container.database.archiveOrganizationDao()
+
+    val entitlementState: StateFlow<ProEntitlementState> = entitlementManager.entitlement
+    val proProducts: StateFlow<List<ProProductUi>> = entitlementManager.products
+    val supportsPlayBilling: Boolean
+        get() = entitlementManager.supportsPlayStoreBilling
 
     private val _vaultHealth = MutableStateFlow(VaultHealthReport())
     val vaultHealth: StateFlow<VaultHealthReport> = _vaultHealth.asStateFlow()
@@ -707,11 +719,11 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         if (_uiState.value.isCheckingAppUpdate) return
         _uiState.update { it.copy(isCheckingAppUpdate = true) }
         viewModelScope.launch {
-            val res = withContext(Dispatchers.IO) { AppUpdater.checkForUpdate() }
+            val res = withContext(Dispatchers.IO) { FlavorEngineProvider.backend.checkForAppUpdate() }
             _uiState.update {
                 it.copy(
                     isCheckingAppUpdate = false,
-                    appUpdateResult = if (silent && res is UpdateCheckResult.Error) it.appUpdateResult else res
+                    appUpdateResult = if (res == null || (silent && res is UpdateCheckResult.Error)) it.appUpdateResult else res
                 )
             }
         }
@@ -793,6 +805,36 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
             _uiState.update {
                 it.copy(diagnosticMessage = clearedTemplate(formatBytes(freed)))
             }
+        }
+    }
+
+    fun purchaseProPlan(activity: Activity, plan: ProPlanId) {
+        entitlementManager.launchPurchase(activity, plan)
+    }
+
+    fun restoreProPurchases() {
+        entitlementManager.restorePurchases()
+    }
+
+    fun openPlayPromoRedemption(activity: Activity) {
+        entitlementManager.openPromoRedemption(activity)
+    }
+
+    fun redeemEntitlementCode(rawCode: String): CodeRedeemOutcome {
+        return entitlementManager.redeemSignedCode(rawCode)
+    }
+
+    fun exportSanitizedBugReportZip(onReady: (File) -> Unit) {
+        viewModelScope.launch {
+            val zipFile = withContext(Dispatchers.IO) {
+                val recentTasks = container.database.downloadTaskDao().getAllTasks().takeLast(25)
+                BugReportExporter.exportSanitizedZip(
+                    ctx = getApplication(),
+                    prefs = preferences.value,
+                    recentTasks = recentTasks
+                )
+            }
+            onReady(zipFile)
         }
     }
 

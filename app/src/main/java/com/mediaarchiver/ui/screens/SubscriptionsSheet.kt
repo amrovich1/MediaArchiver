@@ -113,7 +113,7 @@ internal fun SubscriptionsSheet(
                     value = newUrl,
                     onValueChange = { newUrl = it },
                     label = str(R.string.sub_url_label),
-                    placeholder = "https://youtube.com/@channel/videos",
+                    placeholder = if (com.mediaarchiver.BuildConfig.IS_PLAY_EDITION) "https://feeds.simplecast.com/..." else "https://youtube.com/@channel/videos",
                     leadingIcon = VeloIcons.Link,
                     modifier = Modifier.fillMaxWidth()
                 )

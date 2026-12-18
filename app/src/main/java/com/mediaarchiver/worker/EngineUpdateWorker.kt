@@ -19,6 +19,9 @@ class EngineUpdateWorker(
 ) : CoroutineWorker(appContext, params) {
 
     override suspend fun doWork(): Result {
+        if (!com.mediaarchiver.BuildConfig.ENABLE_YTDLP) {
+            return Result.success()
+        }
         return try {
             val summary = Downloader.updateEngine(applicationContext)
             val version = Downloader.getEngineVersion(applicationContext)
@@ -37,6 +40,7 @@ class EngineUpdateWorker(
         private const val WORK_NAME = "velo_ytdlp_auto_update_24h"
 
         fun schedulePeriodic(context: Context) {
+            if (!com.mediaarchiver.BuildConfig.ENABLE_YTDLP) return
             val constraints = Constraints.Builder()
                 .setRequiredNetworkType(NetworkType.UNMETERED)
                 .build()

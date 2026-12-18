@@ -8,6 +8,7 @@ import com.mediaarchiver.data.db.DownloadTaskEntity
 import com.mediaarchiver.data.db.TaskStatus
 import com.mediaarchiver.data.db.VeloDatabase
 import com.mediaarchiver.system.VeloGlanceWidget
+import com.mediaarchiver.transfer.TransferCoordinator
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
@@ -16,6 +17,9 @@ class DownloadRepository(
     private val context: Context,
     private val dao: DownloadTaskDao = VeloDatabase.getInstance(context).downloadTaskDao()
 ) {
+    val appContext: Context
+        get() = context.applicationContext
+
     val queueTasks: Flow<List<DownloadTaskEntity>> = dao.observeQueueTasks()
     val libraryTasks: Flow<List<DownloadTaskEntity>> = dao.observeLibraryTasks()
     val trashTasks: Flow<List<DownloadTaskEntity>> = dao.observeTrashTasks()
@@ -29,7 +33,7 @@ class DownloadRepository(
             task
         }
         val id = dao.insert(item)
-        DownloadService.wakeQueue(context)
+        TransferCoordinator.scheduleOrWakeQueue(context)
         VeloGlanceWidget.requestUpdate(context)
         return id
     }
@@ -37,7 +41,7 @@ class DownloadRepository(
     suspend fun enqueueBatch(tasks: List<DownloadTaskEntity>) {
         if (tasks.isEmpty()) return
         dao.insertAll(tasks)
-        DownloadService.wakeQueue(context)
+        TransferCoordinator.scheduleOrWakeQueue(context)
         VeloGlanceWidget.requestUpdate(context)
     }
 
@@ -78,7 +82,7 @@ class DownloadRepository(
     suspend fun retryTask(taskId: Long) {
         dao.resetRetryCount(taskId)
         dao.resetForRetry(taskId)
-        DownloadService.wakeQueue(context)
+        TransferCoordinator.scheduleOrWakeQueue(context)
     }
 
     suspend fun retryTaskWithLowerQuality(taskId: Long, fallbackMaxHeight: Int = 480) {
@@ -96,7 +100,7 @@ class DownloadRepository(
                 statusMessage = ""
             )
         )
-        DownloadService.wakeQueue(context)
+        TransferCoordinator.scheduleOrWakeQueue(context)
     }
 
     suspend fun updateTaskSpeedLimit(taskId: Long, limitKbps: Int) {
@@ -105,7 +109,7 @@ class DownloadRepository(
 
     suspend fun updateTaskSchedule(taskId: Long, scheduledAtMs: Long, requireCharging: Boolean) {
         dao.updateSchedule(taskId, scheduledAtMs.coerceAtLeast(0L), requireCharging)
-        DownloadService.wakeQueue(context)
+        TransferCoordinator.scheduleOrWakeQueue(context)
     }
 
     suspend fun moveToTrash(taskId: Long) {
@@ -229,7 +233,7 @@ class DownloadRepository(
             pageSourceUrl = pageUrl,
             trace = refreshed.traceReport
         )
-        DownloadService.wakeQueue(context)
+        TransferCoordinator.scheduleOrWakeQueue(context)
         return true
     }
 
@@ -260,7 +264,7 @@ class DownloadRepository(
             } else {
                 dao.resetForFullReextract(task.id, sourceUrl)
             }
-            DownloadService.wakeQueue(context)
+            TransferCoordinator.scheduleOrWakeQueue(context)
         } else {
             val now = System.currentTimeMillis()
             val fresh = task.copy(

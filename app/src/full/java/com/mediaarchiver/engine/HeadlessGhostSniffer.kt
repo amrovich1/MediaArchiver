@@ -27,11 +27,6 @@ data class GhostSniffResult(
     val traceNote: String
 )
 
-/**
- * Automatic headless WebView sniffer with Mobile UA, network request interception,
- * JS video autoplay + DOM/performance resource scanning, 12-second timeout,
- * ad/small-icon filtering, quality ranking, and deterministic teardown.
- */
 object HeadlessGhostSniffer {
 
     private const val TIMEOUT_MS = 12_000L
@@ -287,7 +282,6 @@ object HeadlessGhostSniffer {
                 )
             }
 
-            // Wait up to timeoutMs (12s); once first valid media arrives, give JS/player a brief settle window for higher quality variants
             withTimeoutOrNull(timeoutMs) {
                 firstMediaSignal.await()
                 delay(POST_FIRST_HIT_SETTLE_MS)
@@ -312,7 +306,6 @@ object HeadlessGhostSniffer {
             }
         }
 
-        // Probe size on top candidates briefly to discard tiny tracking icons and rank MP4 sizes cleanly
         val sorted = candidates.values
             .sortedByDescending { it.score }
             .take(8)
@@ -330,7 +323,6 @@ object HeadlessGhostSniffer {
                 cap to probedSize
             }
             .filter { (cap, size) ->
-                // Discard tiny non-manifest media files (< 32 KB) that slipped past extension filters (e.g. tiny reaction clips/ads)
                 cap.kind == SniffMediaKind.HLS_MANIFEST ||
                     cap.kind == SniffMediaKind.DASH_MANIFEST ||
                     size <= 0L ||

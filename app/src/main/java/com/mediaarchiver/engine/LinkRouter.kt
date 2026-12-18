@@ -72,32 +72,11 @@ object LinkRouter {
         "apk", "apks", "xapk", "exe", "msi", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "epub"
     )
 
-    private val KNOWN_SITE_HOSTS = setOf(
-        "drive.google.com", "docs.google.com",
-        "dropbox.com", "dropboxusercontent.com",
-        "imgur.com", "i.imgur.com",
-        "reddit.com", "redd.it", "v.redd.it",
-        "mediafire.com",
-        "github.com", "raw.githubusercontent.com",
-        "pbs.twimg.com", "video.twimg.com",
-        "pinterest.com", "pin.it", "pinimg.com"
-    )
+    private val KNOWN_SITE_HOSTS: Set<String>
+        get() = FlavorEngineProvider.backend.knownSiteHosts
 
-    private val SKIP_HEAD_PROBE_HOSTS = setOf(
-        "youtube.com", "youtu.be", "youtube-nocookie.com",
-        "tiktok.com", "vm.tiktok.com", "vt.tiktok.com",
-        "instagram.com", "instagr.am",
-        "facebook.com", "fb.watch", "fb.com",
-        "x.com", "twitter.com", "fxtwitter.com", "vxtwitter.com", "t.co",
-        "twitch.tv", "clips.twitch.tv",
-        "reddit.com", "redd.it",
-        "pinterest.com", "pin.it",
-        "bilibili.com", "b23.tv",
-        "vimeo.com",
-        "soundcloud.com",
-        "threads.net",
-        "t.me", "telegram.me"
-    )
+    private val SKIP_HEAD_PROBE_HOSTS: Set<String>
+        get() = FlavorEngineProvider.backend.skipHeadProbeHosts
 
     /**
      * Pure JVM-safe link pre-classification for routing and unit testing.
@@ -112,11 +91,11 @@ object LinkRouter {
         ) {
             return LinkCategory.TORRENT_OR_MAGNET
         }
-        if (lower.startsWith("ftp://")) {
+        if (lower.startsWith("ftp://") || lower.startsWith("sftp://") || lower.startsWith("smb://")) {
             return LinkCategory.FTP
         }
         val host = extractHost(trimmed)
-        if (TwitterResolver.isTwitterHost(trimmed) && TwitterResolver.extractTweetId(trimmed) != null) {
+        if (FlavorEngineProvider.backend.isTwitterLink(trimmed)) {
             return LinkCategory.TWITTER_X
         }
         if (KNOWN_SITE_HOSTS.any { host == it || host.endsWith(".$it") }) {
@@ -226,7 +205,7 @@ object LinkRouter {
             }
         }
 
-        val resolvedUrl = Downloader.resolveInstagramUrl(rawUrl.trim())
+        val resolvedUrl = Downloader.preNormalizeUrl(rawUrl.trim())
         val host = extractHost(resolvedUrl)
         val prefs = runCatching { SettingsDataStore(ctx).preferences.first() }.getOrNull()
         val baseUa = when (prefs?.userAgentPreset) {
@@ -305,6 +284,25 @@ object LinkRouter {
         }
 
         if (initialCategory == LinkCategory.FTP) {
+            val lowerProto = resolvedUrl.lowercase(Locale.US)
+            if (lowerProto.startsWith("sftp://") || lowerProto.startsWith("smb://")) {
+                val protoLabel = if (lowerProto.startsWith("sftp://")) "SFTP" else "SMB"
+                val fileName = resolvedUrl.substringBefore('?').substringAfterLast('/').ifBlank { "${protoLabel}_file" }
+                val direct = DirectFileInfo(
+                    url = resolvedUrl,
+                    finalUrl = resolvedUrl,
+                    fileName = fileName,
+                    mimeType = "application/octet-stream",
+                    contentLength = 0L,
+                    supportsRange = false,
+                    etag = "",
+                    lastModified = "",
+                    platform = protoLabel
+                )
+                record("A:$protoLabel", "OK", fileName, System.currentTimeMillis())
+                persistSuccess(protoLabel.lowercase(Locale.US))
+                return@coroutineScope attachTrace(InspectOutcome.DirectFile(direct))
+            }
             val t0 = System.currentTimeMillis()
             val ftpOutcome = withTimeoutOrNull(STAGE_TIMEOUT_MS) {
                 runCatching { FtpDownloader.inspectFtp(resolvedUrl) }.getOrNull()
@@ -382,6 +380,9 @@ object LinkRouter {
 
         var ytdlpErrorReason = ""
         suspend fun runYtDlpStage(): MediaInfo? {
+            if (!com.mediaarchiver.BuildConfig.ENABLE_YTDLP) {
+                return null
+            }
             val tD = System.currentTimeMillis()
             val ytdlpInfo = withTimeoutOrNull(YTDLP_STAGE_TIMEOUT_MS) {
                 runCatching {
@@ -438,23 +439,19 @@ object LinkRouter {
 
         earlyJob?.cancel()
 
-        // Special safeguard for X/Twitter photo tweets where yt-dlp says "No video could be found in this tweet"
-        if (ytdlpErrorReason.contains("No video could be found in this tweet", ignoreCase = true) ||
-            TwitterResolver.isTwitterHost(resolvedUrl)
-        ) {
-            val tTw = System.currentTimeMillis()
-            val twOutcome = withTimeoutOrNull(STAGE_TIMEOUT_MS) {
-                runCatching { TwitterLinkResolver().resolve(resolvedUrl, resolverCtx) }.getOrNull()
-            }
-            if (twOutcome != null) {
-                record("D2:TwitterPhotoFallback", "OK", "Extracted photo/media", tTw)
-                persistSuccess("twitter_photo")
-                return@coroutineScope attachTrace(twOutcome)
-            }
-            record("D2:TwitterPhotoFallback", "FAIL", "No tweet photo found", tTw)
+        // Flavor-specific Twitter fallback when yt-dlp rejects photo tweets
+        val twOutcome = withTimeoutOrNull(STAGE_TIMEOUT_MS) {
+            runCatching {
+                FlavorEngineProvider.backend.resolveTwitterFallback(resolvedUrl, resolverCtx, ytdlpErrorReason)
+            }.getOrNull()
+        }
+        if (twOutcome != null) {
+            record("D2:SocialFallback", "OK", "Extracted photo/media", System.currentTimeMillis())
+            persistSuccess("twitter_photo")
+            return@coroutineScope attachTrace(twOutcome)
         }
 
-        // Stage E: PageMediaScraper (OpenGraph + JSON-LD + <img> + <video> + <a>) — ALWAYS runs before any cookie prompt!
+        // Stage E: PageMediaScraper (OpenGraph + JSON-LD + <img> + <video> + <a>)
         val tE = System.currentTimeMillis()
         val scraped = withTimeoutOrNull(STAGE_TIMEOUT_MS) {
             runCatching {
@@ -474,10 +471,10 @@ object LinkRouter {
         }
         record("E:PageScraper", "FAIL", "No extractable media tags on page", tE)
 
-        // Stage F: Automatic Headless Ghost Sniffer (12s, mobile UA, JS autoplay + request interception)
+        // Stage F: Automatic Headless Ghost Sniffer (active in full flavor only)
         val tF = System.currentTimeMillis()
-        val ghostResult = runCatching {
-            HeadlessGhostSniffer.sniff(
+        val ghostPair = runCatching {
+            FlavorEngineProvider.backend.headlessSniff(
                 ctx = ctx,
                 targetUrl = resolvedUrl,
                 timeoutMs = 12_000L,
@@ -485,53 +482,16 @@ object LinkRouter {
             )
         }.getOrNull()
 
-        if (ghostResult != null && ghostResult.items.isNotEmpty()) {
-            record("F:GhostSniffer", "OK", ghostResult.traceNote, tF)
+        if (ghostPair != null && ghostPair.second.isNotEmpty()) {
+            val (ghostTitle, options) = ghostPair
+            record("F:GhostSniffer", "OK", "Intercepted ${options.size} candidate(s)", tF)
             persistSuccess("ghost_sniffer")
-            val primary = ghostResult.items.first()
-            val primaryHeaders = LinkedHashMap<String, String>().apply {
-                if (primary.referer.isNotBlank()) put("Referer", primary.referer)
-                if (primary.userAgent.isNotBlank()) put("User-Agent", primary.userAgent)
-                if (primary.cookieHeader.isNotBlank()) put("Cookie", primary.cookieHeader)
-            }
-            val options = ghostResult.items.mapIndexed { idx, item ->
-                val isHls = item.url.substringBefore('?').endsWith(".m3u8", true) ||
-                    item.mimeType.contains("mpegurl", true)
-                val isDash = item.url.substringBefore('?').endsWith(".mpd", true) ||
-                    item.mimeType.contains("dash+xml", true)
-                val guessedHeight = when {
-                    item.url.contains("1080", true) -> 1080
-                    item.url.contains("720", true) -> 720
-                    item.url.contains("480", true) -> 480
-                    item.url.contains("360", true) -> 360
-                    else -> if (isHls || isDash) 720 else 480
-                }
-                val itemHeaders = LinkedHashMap<String, String>().apply {
-                    if (item.referer.isNotBlank()) put("Referer", item.referer)
-                    if (item.userAgent.isNotBlank()) put("User-Agent", item.userAgent)
-                    if (item.cookieHeader.isNotBlank()) put("Cookie", item.cookieHeader)
-                }
-                QualityOption(
-                    height = guessedHeight,
-                    bytes = item.sizeBytes,
-                    streamUrl = item.url,
-                    isHls = isHls || isDash,
-                    isMp4 = !isHls && !isDash,
-                    label = when {
-                        isHls -> "${guessedHeight}p HLS"
-                        isDash -> "${guessedHeight}p DASH"
-                        else -> "${guessedHeight}p MP4"
-                    },
-                    formatId = "ghost_$idx",
-                    refererUrl = item.referer,
-                    headers = itemHeaders
-                )
-            }
+            val primary = options.first()
             return@coroutineScope attachTrace(
                 InspectOutcome.YtDlpMedia(
                     MediaInfo(
                         url = resolvedUrl,
-                        title = ghostResult.pageTitle.ifBlank { detectPlatform(resolvedUrl) },
+                        title = ghostTitle.ifBlank { detectPlatform(resolvedUrl) },
                         uploader = detectPlatform(resolvedUrl),
                         platform = detectPlatform(resolvedUrl),
                         thumbnailUrl = "",
@@ -543,14 +503,14 @@ object LinkRouter {
                         playlistEntries = emptyList(),
                         bestClient = null,
                         bestUsedCookies = !effectiveSkipCookies,
-                        directMediaUrl = primary.url,
-                        refererUrl = primary.referer,
-                        streamHeaders = primaryHeaders
+                        directMediaUrl = primary.streamUrl,
+                        refererUrl = primary.refererUrl,
+                        streamHeaders = primary.headers
                     )
                 )
             )
         }
-        record("F:GhostSniffer", "FAIL", ghostResult?.traceNote ?: "No media intercepted", tF)
+        record("F:GhostSniffer", "FAIL", "No media intercepted", tF)
         persistFailure()
 
         // Stage G: All automatic stages exhausted -> Genuine auth vs WebView Sniffer recommendation

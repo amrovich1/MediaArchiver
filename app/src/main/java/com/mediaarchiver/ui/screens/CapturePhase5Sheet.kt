@@ -378,7 +378,7 @@ internal fun CaptureAdvancedPhase5Sections(
                 FilenameTemplateFormatter.formatFilename(
                     template = taskFilenameTemplate,
                     title = info?.title ?: "Sample",
-                    platform = info?.platform ?: "YouTube",
+                    platform = info?.platform ?: if (com.mediaarchiver.BuildConfig.IS_PLAY_EDITION) "Archive" else "YouTube",
                     channel = info?.uploader ?: "Channel",
                     quality = "1080p",
                     id = info?.mediaId ?: "id"

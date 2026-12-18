@@ -459,7 +459,9 @@ internal fun GoogleDriveBackupSheet(
                                 viewModel.startDriveOperation(it, PendingDriveOperation.DELETE)
                             }
                         },
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("drive_delete_remote_button")
                     )
                     VeloButton(
                         text = str(R.string.drive_sign_out_button),

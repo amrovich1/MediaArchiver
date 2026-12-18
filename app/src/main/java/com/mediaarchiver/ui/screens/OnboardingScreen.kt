@@ -27,6 +27,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -44,10 +45,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import com.mediaarchiver.BuildConfig
 import com.mediaarchiver.R
 import com.mediaarchiver.data.prefs.AppLanguage
 import com.mediaarchiver.data.prefs.ThemeMode
 import com.mediaarchiver.data.prefs.UserPreferences
+import com.mediaarchiver.security.VeloSecurePrefs
 import com.mediaarchiver.ui.components.VeloLogo
 import com.mediaarchiver.ui.designsystem.VeloBentoCard
 import com.mediaarchiver.ui.designsystem.VeloButton
@@ -91,6 +94,14 @@ fun OnboardingScreen(
     ) { granted ->
         notifGranted = granted
     }
+    var privacyAccepted by remember {
+        mutableStateOf(
+            VeloSecurePrefs.isPrivacyConsentAccepted(context) || !BuildConfig.IS_PLAY_EDITION
+        )
+    }
+    var showPrivacySheet by remember { mutableStateOf(false) }
+    val isArabic = prefs.language == AppLanguage.ARABIC ||
+        context.resources.configuration.locales[0]?.language == "ar"
 
     val currentThemeLabel = when (prefs.themeMode) {
         ThemeMode.SOFT_DARK -> str(R.string.theme_soft_dark)
@@ -139,7 +150,15 @@ fun OnboardingScreen(
 
                 VeloButton(
                     text = str(R.string.onboarding_skip),
-                    onClick = onFinish,
+                    onClick = {
+                        if (!BuildConfig.IS_PLAY_EDITION || privacyAccepted) {
+                            VeloSecurePrefs.setPrivacyConsentAccepted(context, privacyAccepted)
+                            onFinish()
+                        } else {
+                            scope.launch { pagerState.animateScrollToPage(2) }
+                            showPrivacySheet = true
+                        }
+                    },
                     variant = VeloButtonVariant.Ghost,
                     modifier = Modifier.testTag("onboarding_skip_button")
                 )
@@ -342,6 +361,41 @@ fun OnboardingScreen(
                                     testTag = "onboarding_remember_switch"
                                 )
                             }
+
+                            VeloBentoCard(tone = VeloCardTone.Elevated, modifier = Modifier.fillMaxWidth()) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Checkbox(
+                                        checked = privacyAccepted,
+                                        onCheckedChange = { privacyAccepted = it },
+                                        modifier = Modifier.testTag("onboarding_privacy_checkbox")
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = if (isArabic) "أوافق على سياسة الخصوصية ومعالجة البيانات محلياً" else "I accept the Privacy Policy & local data processing",
+                                            style = VeloDS.type.body.copy(fontWeight = FontWeight.SemiBold),
+                                            color = colors.textPrimary
+                                        )
+                                        Text(
+                                            text = if (isArabic) "لا إعلانات، لا تتبع، والمزامنة السحابية اختيارية بالكامل." else "Zero ads, zero tracking; Google Drive sync is optional.",
+                                            style = VeloDS.type.caption,
+                                            color = colors.textSecondary
+                                        )
+                                    }
+                                }
+                                Spacer(modifier = Modifier.height(6.dp))
+                                VeloButton(
+                                    text = if (isArabic) "قراءة سياسة الخصوصية" else "Read Privacy Policy",
+                                    leadingIcon = VeloIcons.Privacy,
+                                    variant = VeloButtonVariant.Ghost,
+                                    fillWidth = true,
+                                    onClick = { showPrivacySheet = true },
+                                    modifier = Modifier.testTag("onboarding_read_privacy_button")
+                                )
+                            }
                         }
                     }
                 }
@@ -383,11 +437,14 @@ fun OnboardingScreen(
                         )
                     }
                     val isLast = pagerState.currentPage == 2
+                    val canFinish = !isLast || !BuildConfig.IS_PLAY_EDITION || privacyAccepted
                     VeloButton(
                         text = if (isLast) str(R.string.onboarding_start) else str(R.string.onboarding_next),
                         variant = VeloButtonVariant.Primary,
+                        enabled = canFinish,
                         onClick = {
                             if (isLast) {
+                                VeloSecurePrefs.setPrivacyConsentAccepted(context, privacyAccepted)
                                 onFinish()
                             } else {
                                 scope.launch {
@@ -402,6 +459,15 @@ fun OnboardingScreen(
                 }
             }
         }
+
+        PrivacyPolicySheet(
+            visible = showPrivacySheet,
+            onAccept = {
+                privacyAccepted = true
+                showPrivacySheet = false
+            },
+            onDismiss = { showPrivacySheet = false }
+        )
     }
 }
 

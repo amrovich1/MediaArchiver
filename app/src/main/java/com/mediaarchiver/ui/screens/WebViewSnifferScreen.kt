@@ -152,6 +152,8 @@ fun VeloBrowserScreen(
     var showCapturedSheet by remember { mutableStateOf(false) }
     var showDiagnosticsSheet by remember { mutableStateOf(false) }
     var showPasteCookiesDialog by remember { mutableStateOf(false) }
+    var adBlockEnabled by rememberSaveable { mutableStateOf(true) }
+    var blockedAdsCount by remember { mutableIntStateOf(0) }
 
     var capturedMedia by remember { mutableStateOf<List<CapturedBrowserMedia>>(emptyList()) }
     val capturedByKey = remember { LinkedHashMap<String, CapturedBrowserMedia>() }
@@ -258,16 +260,17 @@ fun VeloBrowserScreen(
                         activityContext.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
                     }.getOrNull()
                 }.orEmpty()
-                val parsed = VeloSecurePrefs.parseAndValidateCookiesInput(content, "youtube.com")
+                val defaultDomain = if (com.mediaarchiver.BuildConfig.ENABLE_SOCIAL_RESOLVERS) "youtube.com" else "archive.org"
+                val parsed = VeloSecurePrefs.parseAndValidateCookiesInput(content, defaultDomain)
                 if (parsed.valid) {
                     val saved = withContext(Dispatchers.IO) {
-                        VeloSecurePrefs.setSiteCookies(activityContext, "youtube.com", parsed.netscapeBody)
+                        VeloSecurePrefs.setSiteCookies(activityContext, defaultDomain, parsed.netscapeBody)
                     }
                     if (saved) {
                         sessionSavedThisVisit = true
-                        onAccountSaved("youtube.com", parsed.count)
+                        onAccountSaved(defaultDomain, parsed.count)
                         onShowMessage(
-                            localizedContext.getString(R.string.browser_login_saved, "youtube.com", parsed.count),
+                            localizedContext.getString(R.string.browser_login_saved, defaultDomain, parsed.count),
                             false
                         )
                     } else {
@@ -516,6 +519,14 @@ fun VeloBrowserScreen(
                         }
 
                         VeloChip(
+                            label = if (adBlockEnabled) "AdBlock ($blockedAdsCount)" else "Ads On",
+                            selected = adBlockEnabled,
+                            numeric = true,
+                            onClick = { adBlockEnabled = !adBlockEnabled },
+                            modifier = Modifier.testTag("browser_adblock_toggle")
+                        )
+
+                        VeloChip(
                             label = if (desktopMode) str(R.string.browser_mode_desktop) else str(R.string.browser_mode_mobile),
                             selected = desktopMode,
                             onClick = {
@@ -569,7 +580,7 @@ fun VeloBrowserScreen(
                             trailingContent = {
                                 IconButton(
                                     onClick = { navigateUrl(urlFieldText) },
-                                    modifier = Modifier.size(36.dp)
+                                    modifier = Modifier.size(48.dp)
                                 ) {
                                     Icon(
                                         imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
@@ -918,6 +929,13 @@ fun VeloBrowserScreen(
                                     request: WebResourceRequest?
                                 ): android.webkit.WebResourceResponse? {
                                     val reqUrl = request?.url?.toString() ?: return null
+                                    if (adBlockEnabled) {
+                                        val pageHost = VeloSecurePrefs.normalizeDomain(currentPageUrlRef.get())
+                                        if (BrowserAdBlockFilter.isBlockedRequest(reqUrl, pageHost)) {
+                                            blockedAdsCount++
+                                            return BrowserAdBlockFilter.emptyBlockedResponse()
+                                        }
+                                    }
                                     if (VeloBrowserEngine.classifySniffUrl(reqUrl) != null) {
                                         candidateBuffer.offer(
                                             RawSniffCandidate(
@@ -1173,13 +1191,14 @@ fun VeloBrowserScreen(
             onDismiss = { showDiagnosticsSheet = false }
         )
 
+        val defaultCookieDomain = if (com.mediaarchiver.BuildConfig.ENABLE_SOCIAL_RESOLVERS) "youtube.com" else "archive.org"
         BrowserPasteCookiesDialog(
             visible = showPasteCookiesDialog,
-            domainHint = effectiveAccountTarget.ifBlank { "youtube.com" },
+            domainHint = effectiveAccountTarget.ifBlank { defaultCookieDomain },
             onSaveCookiesText = { raw ->
                 showPasteCookiesDialog = false
                 scope.launch {
-                    val domain = if (showGoogleWarning) "youtube.com" else effectiveAccountTarget.ifBlank { "youtube.com" }
+                    val domain = if (showGoogleWarning) defaultCookieDomain else effectiveAccountTarget.ifBlank { defaultCookieDomain }
                     val parsed = VeloSecurePrefs.parseAndValidateCookiesInput(raw, domain)
                     if (parsed.valid) {
                         val saved = withContext(Dispatchers.IO) {

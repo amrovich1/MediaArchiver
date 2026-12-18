@@ -65,10 +65,10 @@ object FilenameTemplateFormatter {
         return formatFilename(
             template = template,
             title = sampleTitle,
-            platform = "YouTube",
+            platform = if (com.mediaarchiver.BuildConfig.IS_PLAY_EDITION) "Archive.org" else "YouTube",
             channel = sampleChannel,
             quality = "1080p",
-            id = "dQw4w9WgXcQ",
+            id = "sample_01",
             seq = 1
         ) + ".mp4"
     }

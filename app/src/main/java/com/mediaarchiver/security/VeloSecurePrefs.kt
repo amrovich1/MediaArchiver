@@ -68,6 +68,8 @@ object VeloSecurePrefs {
     private const val KEY_APP_LOCK = "app_lock_enabled"
     private const val KEY_BIOMETRIC_LOCK = "biometric_lock_enabled"
     private const val KEY_ACCOUNTS_BIOMETRIC_LOCK = "accounts_biometric_lock"
+    private const val KEY_DECOY_PIN_HASH = "decoy_pin_hash"
+    private const val KEY_DECOY_PIN_SALT = "decoy_pin_salt"
     private const val KEY_SITE_DOMAINS = "site_cookie_domains"
     private const val SITE_COOKIE_PREFIX = "site_cookie_body_"
     private const val SITE_COOKIE_TIME_PREFIX = "site_cookie_time_"
@@ -75,37 +77,11 @@ object VeloSecurePrefs {
     private const val SITE_COOKIE_VERIFIED_PREFIX = "site_cookie_verified_"
     private const val SITE_COOKIE_UA_PREFIX = "site_cookie_ua_"
 
-    val PLATFORM_ACCOUNT_PRESETS: List<PlatformAccountPreset> = listOf(
-        PlatformAccountPreset("x.com", "Twitter / X", "https://x.com/i/flow/login", "https://x.com/home"),
-        PlatformAccountPreset("instagram.com", "Instagram", "https://www.instagram.com/accounts/login/", "https://www.instagram.com/"),
-        PlatformAccountPreset("facebook.com", "Facebook", "https://m.facebook.com/login/", "https://m.facebook.com/"),
-        PlatformAccountPreset("tiktok.com", "TikTok", "https://www.tiktok.com/login", "https://www.tiktok.com/"),
-        PlatformAccountPreset("reddit.com", "Reddit", "https://www.reddit.com/login/", "https://www.reddit.com/"),
-        PlatformAccountPreset("pinterest.com", "Pinterest", "https://www.pinterest.com/login/", "https://www.pinterest.com/"),
-        PlatformAccountPreset("vimeo.com", "Vimeo", "https://vimeo.com/log_in", "https://vimeo.com/"),
-        PlatformAccountPreset("twitch.tv", "Twitch", "https://www.twitch.tv/login", "https://www.twitch.tv/"),
-        PlatformAccountPreset("bilibili.com", "Bilibili", "https://passport.bilibili.com/login", "https://www.bilibili.com/"),
-        PlatformAccountPreset("soundcloud.com", "SoundCloud", "https://soundcloud.com/signin", "https://soundcloud.com/"),
-        PlatformAccountPreset("t.me", "Telegram", "https://web.telegram.org/", "https://t.me/"),
-        PlatformAccountPreset(
-            domain = "youtube.com",
-            displayName = "YouTube",
-            loginUrl = "https://accounts.google.com/",
-            verifyUrl = "https://www.youtube.com/",
-            supportsEmbeddedLogin = false
-        )
-    )
+    val PLATFORM_ACCOUNT_PRESETS: List<PlatformAccountPreset>
+        get() = com.mediaarchiver.engine.FlavorEngineProvider.backend.accountPresets
 
-    val SUPPORTED_COOKIE_DOMAINS = listOf(
-        "youtube.com",
-        "instagram.com",
-        "tiktok.com",
-        "x.com",
-        "facebook.com",
-        "reddit.com",
-        "pinterest.com",
-        "t.me"
-    )
+    val SUPPORTED_COOKIE_DOMAINS: List<String>
+        get() = com.mediaarchiver.engine.FlavorEngineProvider.backend.supportedCookieDomains
 
     @Volatile
     private var cachedPrefs: SharedPreferences? = null
@@ -216,10 +192,50 @@ object VeloSecurePrefs {
         return sha256(pin.trim(), salt) == expected
     }
 
+    enum class PinVerifyResult { INVALID, PRIMARY, DECOY }
+
+    fun hasDecoyPin(ctx: Context): Boolean =
+        !getPrefs(ctx).getString(KEY_DECOY_PIN_HASH, null).isNullOrBlank()
+
+    fun setDecoyPin(ctx: Context, pin: String): Boolean {
+        val clean = pin.trim()
+        if (clean.length !in 4..6 || !clean.all { it.isDigit() }) return false
+        if (verifyPin(ctx, clean)) return false
+        val saltBytes = ByteArray(16).also { SecureRandom().nextBytes(it) }
+        val salt = Base64.getEncoder().encodeToString(saltBytes)
+        val hash = sha256(clean, salt)
+        getPrefs(ctx).edit()
+            .putString(KEY_DECOY_PIN_SALT, salt)
+            .putString(KEY_DECOY_PIN_HASH, hash)
+            .apply()
+        return true
+    }
+
+    fun clearDecoyPin(ctx: Context) {
+        getPrefs(ctx).edit()
+            .remove(KEY_DECOY_PIN_SALT)
+            .remove(KEY_DECOY_PIN_HASH)
+            .apply()
+    }
+
+    fun verifyPinKind(ctx: Context, pin: String): PinVerifyResult {
+        val clean = pin.trim()
+        if (verifyPin(ctx, clean)) return PinVerifyResult.PRIMARY
+        val prefs = getPrefs(ctx)
+        val decoySalt = prefs.getString(KEY_DECOY_PIN_SALT, null)
+        val decoyExpected = prefs.getString(KEY_DECOY_PIN_HASH, null)
+        if (!decoySalt.isNullOrBlank() && !decoyExpected.isNullOrBlank()) {
+            if (sha256(clean, decoySalt) == decoyExpected) return PinVerifyResult.DECOY
+        }
+        return PinVerifyResult.INVALID
+    }
+
     fun clearLock(ctx: Context) {
         getPrefs(ctx).edit()
             .remove(KEY_PIN_SALT)
             .remove(KEY_PIN_HASH)
+            .remove(KEY_DECOY_PIN_SALT)
+            .remove(KEY_DECOY_PIN_HASH)
             .putBoolean(KEY_APP_LOCK, false)
             .apply()
     }
@@ -391,6 +407,17 @@ object VeloSecurePrefs {
 
     fun canonicalPlatformDomain(rawDomainOrUrl: String): String {
         val d = normalizeDomain(rawDomainOrUrl)
+        if (!com.mediaarchiver.BuildConfig.ENABLE_SOCIAL_RESOLVERS) {
+            return when {
+                d.endsWith(".archive.org") -> "archive.org"
+                d.endsWith(".vimeo.com") -> "vimeo.com"
+                d.endsWith(".soundcloud.com") -> "soundcloud.com"
+                d.endsWith(".github.com") -> "github.com"
+                d.endsWith(".dropbox.com") -> "dropbox.com"
+                d == "docs.google.com" || d.endsWith("drive.google.com") -> "drive.google.com"
+                else -> d
+            }
+        }
         return when {
             d == "twitter.com" || d.endsWith(".twitter.com") || d.endsWith(".x.com") -> "x.com"
             d == "instagr.am" || d.endsWith(".instagram.com") -> "instagram.com"
@@ -411,6 +438,9 @@ object VeloSecurePrefs {
 
     fun isGoogleOrYoutubeUrl(url: String): Boolean {
         val host = runCatching { Uri.parse(url).host.orEmpty().lowercase(Locale.US) }.getOrDefault("")
+        if (!com.mediaarchiver.BuildConfig.ENABLE_SOCIAL_RESOLVERS) {
+            return host == "accounts.google.com"
+        }
         return host == "accounts.google.com" ||
             host.endsWith("youtube.com") ||
             host == "youtu.be" ||
@@ -420,19 +450,24 @@ object VeloSecurePrefs {
     fun hasRequiredSessionCookie(canonicalDomain: String, cookieNames: Set<String>): Boolean {
         if (cookieNames.isEmpty()) return false
         val lowerNames = cookieNames.map { it.lowercase(Locale.US) }.toSet()
+        if (com.mediaarchiver.BuildConfig.ENABLE_SOCIAL_RESOLVERS) {
+            when (canonicalDomain) {
+                "x.com" -> return "auth_token" in lowerNames
+                "instagram.com" -> return "sessionid" in lowerNames
+                "facebook.com" -> return "c_user" in lowerNames && "xs" in lowerNames
+                "tiktok.com" -> return "sessionid" in lowerNames || "sid_tt" in lowerNames || "sessionid_ss" in lowerNames
+                "reddit.com" -> return "reddit_session" in lowerNames || "token_v2" in lowerNames
+                "t.me" -> return "stel_ssid" in lowerNames || "stel_token" in lowerNames || "user_auth" in lowerNames
+                "twitch.tv" -> return "auth-token" in lowerNames
+                "bilibili.com" -> return "sessdata" in lowerNames
+                "pinterest.com" -> return "_pinterest_sess" in lowerNames || "_auth" in lowerNames
+                "youtube.com" -> return "sid" in lowerNames || "__secure-1psid" in lowerNames || "__secure-3psid" in lowerNames || "sapisid" in lowerNames
+            }
+        }
         return when (canonicalDomain) {
-            "x.com" -> "auth_token" in lowerNames
-            "instagram.com" -> "sessionid" in lowerNames
-            "facebook.com" -> "c_user" in lowerNames && "xs" in lowerNames
-            "tiktok.com" -> "sessionid" in lowerNames || "sid_tt" in lowerNames || "sessionid_ss" in lowerNames
-            "reddit.com" -> "reddit_session" in lowerNames || "token_v2" in lowerNames
-            "t.me" -> "stel_ssid" in lowerNames || "stel_token" in lowerNames || "user_auth" in lowerNames
-            "twitch.tv" -> "auth-token" in lowerNames
-            "bilibili.com" -> "sessdata" in lowerNames
-            "pinterest.com" -> "_pinterest_sess" in lowerNames || "_auth" in lowerNames
             "vimeo.com" -> "vimeo" in lowerNames || "vuid" in lowerNames
             "soundcloud.com" -> "oauth_token" in lowerNames
-            "youtube.com" -> "sid" in lowerNames || "__secure-1psid" in lowerNames || "__secure-3psid" in lowerNames || "sapisid" in lowerNames
+            "github.com" -> "user_session" in lowerNames || "logged_in" in lowerNames
             else -> lowerNames.any { name ->
                 name.contains("sess") || name.contains("auth") || name.contains("token") ||
                     name.contains("sid") || name.contains("login") || name.contains("jwt")
@@ -859,7 +894,8 @@ object VeloSecurePrefs {
     }
 
     fun parseAndValidateCookiesInput(rawText: String, targetDomain: String): ParsedCookieImport {
-        val cleanDomain = canonicalPlatformDomain(targetDomain).ifBlank { "youtube.com" }
+        val defaultDomain = if (com.mediaarchiver.BuildConfig.ENABLE_SOCIAL_RESOLVERS) "youtube.com" else "archive.org"
+        val cleanDomain = canonicalPlatformDomain(targetDomain).ifBlank { defaultDomain }
         val trimmed = rawText.trim()
         if (trimmed.isBlank()) return ParsedCookieImport(valid = false, count = 0, netscapeBody = "")
 
@@ -1126,5 +1162,161 @@ object VeloSecurePrefs {
         runCatching {
             siteCookieFile(ctx, domain).writeText(content)
         }
+    }
+
+    // ---------- Pro Entitlements, Signed Code Replay Guard & Privacy Consent ----------
+
+    private const val KEY_PRO_ACTIVE = "pro_entitlement_active"
+    private const val KEY_PRO_SOURCE = "pro_entitlement_source"
+    private const val KEY_PRO_PRODUCT = "pro_entitlement_product"
+    private const val KEY_PRO_EXPIRES_MS = "pro_entitlement_expires_ms"
+    private const val KEY_PRO_DISCOUNT_PCT = "pro_entitlement_discount_pct"
+    private const val KEY_PRO_NOTE = "pro_entitlement_note"
+    private const val KEY_PRO_REDEEMED_CODES = "pro_redeemed_code_ids"
+    private const val KEY_PRIVACY_CONSENT_ACCEPTED = "privacy_consent_accepted_v1"
+
+    fun loadProEntitlement(ctx: Context): com.mediaarchiver.monetization.ProEntitlementState {
+        val prefs = getPrefs(ctx)
+        val active = prefs.getBoolean(KEY_PRO_ACTIVE, false)
+        val src = runCatching {
+            com.mediaarchiver.monetization.EntitlementSource.valueOf(
+                prefs.getString(KEY_PRO_SOURCE, com.mediaarchiver.monetization.EntitlementSource.FREE.name)!!
+            )
+        }.getOrDefault(com.mediaarchiver.monetization.EntitlementSource.FREE)
+        val productId = prefs.getString(KEY_PRO_PRODUCT, "") ?: ""
+        val expiresMs = prefs.getLong(KEY_PRO_EXPIRES_MS, 0L)
+        val discountPct = prefs.getInt(KEY_PRO_DISCOUNT_PCT, 0)
+        val note = prefs.getString(KEY_PRO_NOTE, "") ?: ""
+        val state = com.mediaarchiver.monetization.ProEntitlementState(
+            isProActive = active,
+            source = src,
+            activeProductId = productId,
+            expiresAtMs = expiresMs,
+            discountPct = discountPct,
+            note = note
+        )
+        if (state.isExpiredAt()) {
+            clearProEntitlement(ctx)
+            return com.mediaarchiver.monetization.ProEntitlementState()
+        }
+        return state
+    }
+
+    fun saveProEntitlement(ctx: Context, state: com.mediaarchiver.monetization.ProEntitlementState) {
+        getPrefs(ctx).edit()
+            .putBoolean(KEY_PRO_ACTIVE, state.isProActive)
+            .putString(KEY_PRO_SOURCE, state.source.name)
+            .putString(KEY_PRO_PRODUCT, state.activeProductId)
+            .putLong(KEY_PRO_EXPIRES_MS, state.expiresAtMs)
+            .putInt(KEY_PRO_DISCOUNT_PCT, state.discountPct)
+            .putString(KEY_PRO_NOTE, state.note)
+            .apply()
+    }
+
+    fun clearProEntitlement(ctx: Context) {
+        getPrefs(ctx).edit()
+            .putBoolean(KEY_PRO_ACTIVE, false)
+            .putString(KEY_PRO_SOURCE, com.mediaarchiver.monetization.EntitlementSource.FREE.name)
+            .putString(KEY_PRO_PRODUCT, "")
+            .putLong(KEY_PRO_EXPIRES_MS, 0L)
+            .putInt(KEY_PRO_DISCOUNT_PCT, 0)
+            .putString(KEY_PRO_NOTE, "")
+            .apply()
+    }
+
+    fun isCodeRedeemed(ctx: Context, codeId: String): Boolean {
+        val set = getPrefs(ctx).getStringSet(KEY_PRO_REDEEMED_CODES, emptySet()).orEmpty()
+        return codeId.trim() in set
+    }
+
+    fun markCodeRedeemed(ctx: Context, codeId: String) {
+        val prefs = getPrefs(ctx)
+        val set = prefs.getStringSet(KEY_PRO_REDEEMED_CODES, emptySet())?.toMutableSet() ?: mutableSetOf()
+        set.add(codeId.trim())
+        prefs.edit().putStringSet(KEY_PRO_REDEEMED_CODES, set).apply()
+    }
+
+    fun isPrivacyConsentAccepted(ctx: Context): Boolean =
+        getPrefs(ctx).getBoolean(KEY_PRIVACY_CONSENT_ACCEPTED, false)
+
+    fun setPrivacyConsentAccepted(ctx: Context, accepted: Boolean) {
+        getPrefs(ctx).edit().putBoolean(KEY_PRIVACY_CONSENT_ACCEPTED, accepted).apply()
+    }
+
+    // ---------- Automation Recipes, WebDAV Auto-Sync & Decoy Vault PIN ----------
+
+    private const val KEY_AUTOMATION_RULES_JSON = "automation_rules_json_v1"
+    private const val KEY_WEBDAV_CONFIG_JSON = "webdav_sync_config_json_v1"
+    private const val KEY_VAULT_PIN_SALT = "vault_pin_salt_v1"
+    private const val KEY_VAULT_REAL_PIN_HASH = "vault_real_pin_hash_v1"
+    private const val KEY_VAULT_DECOY_PIN_HASH = "vault_decoy_pin_hash_v1"
+    private val automationJson = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+
+    fun loadAutomationRules(ctx: Context): List<com.mediaarchiver.domain.AutomationRule> {
+        val raw = getPrefs(ctx).getString(KEY_AUTOMATION_RULES_JSON, "") ?: ""
+        return com.mediaarchiver.domain.AutomationRecipesEngine.decodeRules(raw)
+    }
+
+    fun saveAutomationRules(ctx: Context, rules: List<com.mediaarchiver.domain.AutomationRule>) {
+        val encoded = com.mediaarchiver.domain.AutomationRecipesEngine.encodeRules(rules)
+        getPrefs(ctx).edit().putString(KEY_AUTOMATION_RULES_JSON, encoded).apply()
+    }
+
+    fun loadWebDavConfig(ctx: Context): com.mediaarchiver.domain.WebDavSyncConfig {
+        val raw = getPrefs(ctx).getString(KEY_WEBDAV_CONFIG_JSON, "") ?: ""
+        if (raw.isBlank()) return com.mediaarchiver.domain.WebDavSyncConfig()
+        return runCatching {
+            automationJson.decodeFromString<com.mediaarchiver.domain.WebDavSyncConfig>(raw)
+        }.getOrDefault(com.mediaarchiver.domain.WebDavSyncConfig())
+    }
+
+    fun saveWebDavConfig(ctx: Context, config: com.mediaarchiver.domain.WebDavSyncConfig) {
+        val encoded = automationJson.encodeToString(
+            com.mediaarchiver.domain.WebDavSyncConfig.serializer(),
+            config
+        )
+        getPrefs(ctx).edit().putString(KEY_WEBDAV_CONFIG_JSON, encoded).apply()
+    }
+
+    fun hasVaultPinConfigured(ctx: Context): Boolean {
+        val realHash = getPrefs(ctx).getString(KEY_VAULT_REAL_PIN_HASH, "").orEmpty()
+        return realHash.isNotBlank()
+    }
+
+    fun setVaultPins(ctx: Context, realPin: String, decoyPin: String) {
+        val trimmedReal = realPin.trim()
+        val trimmedDecoy = decoyPin.trim()
+        if (trimmedReal.isBlank()) {
+            getPrefs(ctx).edit()
+                .remove(KEY_VAULT_PIN_SALT)
+                .remove(KEY_VAULT_REAL_PIN_HASH)
+                .remove(KEY_VAULT_DECOY_PIN_HASH)
+                .apply()
+            return
+        }
+        val salt = VaultSecurityPlus.generateSaltB64()
+        val realHash = VaultSecurityPlus.hashPin(trimmedReal, salt)
+        val decoyHash = if (trimmedDecoy.isNotBlank() && trimmedDecoy != trimmedReal) {
+            VaultSecurityPlus.hashPin(trimmedDecoy, salt)
+        } else ""
+        getPrefs(ctx).edit()
+            .putString(KEY_VAULT_PIN_SALT, salt)
+            .putString(KEY_VAULT_REAL_PIN_HASH, realHash)
+            .putString(KEY_VAULT_DECOY_PIN_HASH, decoyHash)
+            .apply()
+    }
+
+    fun verifyVaultPin(ctx: Context, enteredPin: String): VaultPinUnlockOutcome {
+        val prefs = getPrefs(ctx)
+        val salt = prefs.getString(KEY_VAULT_PIN_SALT, "").orEmpty()
+        val realHash = prefs.getString(KEY_VAULT_REAL_PIN_HASH, "").orEmpty()
+        val decoyHash = prefs.getString(KEY_VAULT_DECOY_PIN_HASH, "").orEmpty()
+        if (salt.isBlank() || realHash.isBlank()) return VaultPinUnlockOutcome.NOT_CONFIGURED
+        return VaultSecurityPlus.verifyPinAgainstHashes(
+            enteredPin = enteredPin,
+            saltB64 = salt,
+            realHashB64 = realHash,
+            decoyHashB64 = decoyHash
+        )
     }
 }

@@ -444,7 +444,7 @@ internal fun FileProfilesSubPage(
             value = newRuleHost,
             onValueChange = { newRuleHost = it },
             label = str(R.string.site_rules_host_label),
-            placeholder = "pinterest.com",
+            placeholder = if (com.mediaarchiver.BuildConfig.ENABLE_SOCIAL_RESOLVERS) "pinterest.com" else "archive.org",
             modifier = Modifier.fillMaxWidth()
         )
         Spacer(modifier = Modifier.height(VeloSpacing.xs))
@@ -452,7 +452,7 @@ internal fun FileProfilesSubPage(
             value = newRuleSubfolder,
             onValueChange = { newRuleSubfolder = it },
             label = str(R.string.profiles_subfolder_label),
-            placeholder = "Pinterest",
+            placeholder = if (com.mediaarchiver.BuildConfig.ENABLE_SOCIAL_RESOLVERS) "Pinterest" else "Archive.org",
             modifier = Modifier.fillMaxWidth()
         )
         Spacer(modifier = Modifier.height(VeloSpacing.xs))

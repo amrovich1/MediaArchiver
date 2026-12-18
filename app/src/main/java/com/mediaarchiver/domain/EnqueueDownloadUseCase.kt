@@ -325,7 +325,7 @@ class EnqueueDownloadUseCase(
             refererUrl = file.refererUrl,
             supportsRange = file.supportsRange,
             profileCategory = profileCategory.name,
-            resolutionTrace = resolutionTrace,
+            resolutionTrace = appendAutomationTrace(targetUrl, resolutionTrace),
             customHeadersJson = customHeadersJson,
             basicAuthHeader = basicAuthHeader,
             mirrorsJson = mirrorsJson,
@@ -563,7 +563,11 @@ class EnqueueDownloadUseCase(
             profileCategory = DownloadFileCategory.VIDEO.name,
             customHeadersJson = hdrJson,
             pageSourceUrl = cleanPageUrl,
-            resolutionTrace = "• [VeloBrowser] yt-dlp page fallback with live browser context"
+            resolutionTrace = if (com.mediaarchiver.BuildConfig.ENABLE_YTDLP) {
+                "• [VeloBrowser] yt-dlp page fallback with live browser context"
+            } else {
+                "• [VeloBrowser] Open stream extractor with live browser context"
+            }
         )
         repository.enqueue(task, prioritize = true)
         return 1
@@ -724,7 +728,7 @@ class EnqueueDownloadUseCase(
                 mimeType = resolvedMime,
                 refererUrl = resolvedReferer,
                 profileCategory = req.profileCategory.name,
-                resolutionTrace = req.resolutionTrace,
+                resolutionTrace = appendAutomationTrace(resolvedPageSource, req.resolutionTrace),
                 customHeadersJson = finalHeadersJson,
                 basicAuthHeader = req.basicAuthHeader,
                 mirrorsJson = req.mirrorsJson,
@@ -737,5 +741,13 @@ class EnqueueDownloadUseCase(
                 infoJsonPath = if (finalEngine == EngineKind.DIRECT || useResolvedStream) "" else info?.infoJsonPath.orEmpty()
             )
         )
+    }
+
+    private fun appendAutomationTrace(url: String, existingTrace: String): String {
+        val rules = com.mediaarchiver.security.VeloSecurePrefs.loadAutomationRules(repository.appContext)
+        val match = AutomationRecipesEngine.evaluate(url, rules) ?: return existingTrace
+        val note = "• [Automation] ${match.ruleName} -> Velo/${match.targetSubfolder}" +
+            if (match.forceWifiOnly) " (Wi-Fi Only)" else ""
+        return if (existingTrace.isBlank()) note else "$existingTrace\n$note"
     }
 }

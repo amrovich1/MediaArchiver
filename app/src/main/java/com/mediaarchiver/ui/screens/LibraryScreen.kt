@@ -47,6 +47,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -64,6 +65,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -71,6 +74,8 @@ import com.mediaarchiver.R
 import com.mediaarchiver.data.db.DownloadTaskEntity
 import com.mediaarchiver.data.db.EngineKind
 import com.mediaarchiver.security.BiometricAuthHelper
+import com.mediaarchiver.security.VaultPinUnlockOutcome
+import com.mediaarchiver.security.VeloSecurePrefs
 import com.mediaarchiver.ui.designsystem.VeloBentoCard
 import com.mediaarchiver.ui.designsystem.VeloButton
 import com.mediaarchiver.ui.designsystem.VeloButtonVariant
@@ -84,7 +89,9 @@ import com.mediaarchiver.ui.designsystem.VeloMotion
 import com.mediaarchiver.ui.designsystem.VeloRadii
 import com.mediaarchiver.ui.designsystem.VeloSearchField
 import com.mediaarchiver.ui.designsystem.VeloSpacing
+import com.mediaarchiver.ui.designsystem.VeloTextField
 import com.mediaarchiver.ui.designsystem.veloNeonBorder
+import com.mediaarchiver.ui.theme.LocalLocalizedContext
 import com.mediaarchiver.ui.theme.str
 import com.mediaarchiver.ui.viewmodel.DateGroupBucket
 import com.mediaarchiver.ui.viewmodel.LibraryFilter
@@ -142,6 +149,8 @@ fun LibraryScreen(
     var showSaveSmartSearchDialog by remember { mutableStateOf(false) }
     var showVaultStatsSheet by remember { mutableStateOf(false) }
     var showSubscriptionsSheet by remember { mutableStateOf(false) }
+    var showVaultPinPrompt by remember { mutableStateOf(false) }
+    var vaultPinEntry by remember { mutableStateOf("") }
     var showQuickFilters by rememberSaveable { mutableStateOf(false) }
 
     val copiedMsg = str(R.string.copied_to_clipboard)
@@ -169,21 +178,29 @@ fun LibraryScreen(
     val selectionMode = selectedIds.isNotEmpty()
 
     fun selectStatusFilter(target: LibraryFilter) {
-        if (target == LibraryFilter.PRIVATE_VAULT && requireBiometricForVault && !privateVaultUnlocked) {
-            val activity = context.findLibraryFragmentActivity()
-            if (activity != null && BiometricAuthHelper.isAvailable(activity)) {
-                BiometricAuthHelper.authenticate(
-                    activity = activity,
-                    title = biometricTitle,
-                    subtitle = biometricSubtitle,
-                    negativeText = biometricCancel,
-                    onSuccess = {
-                        viewModel.setPrivateVaultUnlocked(true)
-                        viewModel.onFilterChange(LibraryFilter.PRIVATE_VAULT)
-                    },
-                    onError = { err -> onShowMessage(err) }
-                )
+        if (target == LibraryFilter.PRIVATE_VAULT && !privateVaultUnlocked) {
+            if (VeloSecurePrefs.hasVaultPinConfigured(context)) {
+                vaultPinEntry = ""
+                showVaultPinPrompt = true
                 return
+            }
+            if (requireBiometricForVault) {
+                val activity = context.findLibraryFragmentActivity()
+                if (activity != null && BiometricAuthHelper.isAvailable(activity)) {
+                    BiometricAuthHelper.authenticate(
+                        activity = activity,
+                        title = biometricTitle,
+                        subtitle = biometricSubtitle,
+                        negativeText = biometricCancel,
+                        onSuccess = {
+                            viewModel.setDecoyVaultMode(false)
+                            viewModel.setPrivateVaultUnlocked(true)
+                            viewModel.onFilterChange(LibraryFilter.PRIVATE_VAULT)
+                        },
+                        onError = { err -> onShowMessage(err) }
+                    )
+                    return
+                }
             }
         }
         viewModel.onFilterChange(target)
@@ -1050,6 +1067,58 @@ fun LibraryScreen(
                 text = str(R.string.library_clear_confirm_body),
                 style = VeloDS.type.body,
                 color = colors.textSecondary
+            )
+        }
+
+        val isArabicVault = LocalLocalizedContext.current.resources.configuration.locales[0]?.language == "ar"
+        VeloDialog(
+            visible = showVaultPinPrompt,
+            onDismiss = {
+                showVaultPinPrompt = false
+                vaultPinEntry = ""
+            },
+            title = if (isArabicVault) "رمز فتح الخزنة الخاصة" else "Private Vault PIN",
+            confirmLabel = if (isArabicVault) "فتح" else "Unlock",
+            dismissLabel = str(R.string.action_cancel),
+            onConfirm = {
+                when (VeloSecurePrefs.verifyVaultPin(context, vaultPinEntry)) {
+                    VaultPinUnlockOutcome.REAL_VAULT -> {
+                        viewModel.setDecoyVaultMode(false)
+                        viewModel.setPrivateVaultUnlocked(true)
+                        viewModel.onFilterChange(LibraryFilter.PRIVATE_VAULT)
+                        showVaultPinPrompt = false
+                        vaultPinEntry = ""
+                    }
+                    VaultPinUnlockOutcome.DECOY_EMPTY_VAULT -> {
+                        viewModel.setDecoyVaultMode(true)
+                        viewModel.setPrivateVaultUnlocked(true)
+                        viewModel.onFilterChange(LibraryFilter.PRIVATE_VAULT)
+                        showVaultPinPrompt = false
+                        vaultPinEntry = ""
+                    }
+                    VaultPinUnlockOutcome.INVALID_PIN -> {
+                        onShowMessage(if (isArabicVault) "الرمز غير صحيح" else "Incorrect PIN")
+                    }
+                    VaultPinUnlockOutcome.NOT_CONFIGURED -> {
+                        viewModel.setDecoyVaultMode(false)
+                        viewModel.setPrivateVaultUnlocked(true)
+                        viewModel.onFilterChange(LibraryFilter.PRIVATE_VAULT)
+                        showVaultPinPrompt = false
+                        vaultPinEntry = ""
+                    }
+                }
+            }
+        ) {
+            VeloTextField(
+                value = vaultPinEntry,
+                onValueChange = { vaultPinEntry = it.filter(Char::isDigit).take(8) },
+                placeholder = if (isArabicVault) "أدخل رمز PIN" else "Enter PIN",
+                numeric = true,
+                visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("vault_unlock_pin_input")
             )
         }
 

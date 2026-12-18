@@ -49,7 +49,10 @@ import com.mediaarchiver.engine.DownloadSpec
 import com.mediaarchiver.engine.DownloadWaitingNetworkException
 import com.mediaarchiver.engine.Downloader
 import com.mediaarchiver.engine.FtpDownloadSession
+import com.mediaarchiver.engine.GlobalSpeedLimiter
 import com.mediaarchiver.engine.ProgressUpdate
+import com.mediaarchiver.engine.SftpDownloadSession
+import com.mediaarchiver.engine.SmbDownloadSession
 import com.mediaarchiver.engine.TorrentDownloadSession
 import com.mediaarchiver.engine.TorrentEngine
 import com.mediaarchiver.engine.formatBytes
@@ -135,6 +138,7 @@ class DownloadService : Service() {
             dao.recoverInterruptedDownloads()
             settingsStore.preferences.collect { prefs ->
                 currentPrefs = prefs
+                GlobalSpeedLimiter.setGlobalLimitKbps(prefs.globalSpeedLimitKbps)
                 dispatchNextTasks()
             }
         }
@@ -289,7 +293,12 @@ class DownloadService : Service() {
             var earliestFutureMs = Long.MAX_VALUE
             var waitingChargingAny = false
 
+            val automationRules = com.mediaarchiver.security.VeloSecurePrefs.loadAutomationRules(this)
             for (task in candidates) {
+                val autoMatch = com.mediaarchiver.domain.AutomationRecipesEngine.evaluate(
+                    task.pageSourceUrl.ifBlank { task.url },
+                    automationRules
+                )
                 val needsCharging = task.requireCharging || currentPrefs.scheduleChargingOnly
                 when {
                     task.scheduledAtMs > now -> {
@@ -303,6 +312,9 @@ class DownloadService : Service() {
                     needsCharging && !chargingNow -> {
                         waitingChargingAny = true
                         dao.updateStatus(task.id, TaskStatus.QUEUED, getString(R.string.queue_charging_waiting))
+                    }
+                    autoMatch?.forceWifiOnly == true && !isOnWifi() -> {
+                        dao.updateStatus(task.id, TaskStatus.PAUSED, getString(R.string.queue_wifi_waiting))
                     }
                     task.engineKind == EngineKind.TORRENT && currentPrefs.torrentWifiOnly && !isOnWifi() -> {
                         dao.updateStatus(task.id, TaskStatus.PAUSED, getString(R.string.queue_wifi_waiting))
@@ -426,7 +438,10 @@ class DownloadService : Service() {
             supportsRange = task.supportsRange,
             directSegments = profile.segments.coerceIn(1, 16),
             profileCategory = category,
-            profileSubfolder = profile.subfolder,
+            profileSubfolder = com.mediaarchiver.domain.AutomationRecipesEngine.evaluate(
+                task.pageSourceUrl.ifBlank { task.url },
+                com.mediaarchiver.security.VeloSecurePrefs.loadAutomationRules(this)
+            )?.targetSubfolder?.takeIf { it.isNotBlank() } ?: profile.subfolder,
             existsPolicy = profile.existsPolicy,
             openAfterDownload = profile.openAfterDownload,
             customHeaders = parsedHeaders,
@@ -510,8 +525,21 @@ class DownloadService : Service() {
             }
         }
 
-        val session: ActiveDownloadSession = when (spec.engineKind) {
-            EngineKind.DIRECT -> DirectDownloadSession(
+        val lowerUrl = spec.url.trim().lowercase(Locale.US)
+        val session: ActiveDownloadSession = when {
+            lowerUrl.startsWith("sftp://") -> SftpDownloadSession(
+                ctx = applicationContext,
+                spec = spec,
+                isNetworkAvailable = { isNetworkAvailable() && (!currentPrefs.wifiOnly || isOnWifi()) },
+                listener = listener
+            )
+            lowerUrl.startsWith("smb://") -> SmbDownloadSession(
+                ctx = applicationContext,
+                spec = spec,
+                isNetworkAvailable = { isNetworkAvailable() && (!currentPrefs.wifiOnly || isOnWifi()) },
+                listener = listener
+            )
+            spec.engineKind == EngineKind.DIRECT -> DirectDownloadSession(
                 ctx = applicationContext,
                 spec = spec,
                 segmentDao = segmentDao,
@@ -519,13 +547,13 @@ class DownloadService : Service() {
                 isNetworkAvailable = { isNetworkAvailable() && (!currentPrefs.wifiOnly || isOnWifi()) },
                 listener = listener
             )
-            EngineKind.FTP -> FtpDownloadSession(
+            spec.engineKind == EngineKind.FTP -> FtpDownloadSession(
                 ctx = applicationContext,
                 spec = spec,
                 isNetworkAvailable = { isNetworkAvailable() && (!currentPrefs.wifiOnly || isOnWifi()) },
                 listener = listener
             )
-            EngineKind.TORRENT -> TorrentDownloadSession(
+            spec.engineKind == EngineKind.TORRENT -> TorrentDownloadSession(
                 ctx = applicationContext,
                 spec = spec,
                 isNetworkAvailable = { isNetworkAvailable() },
@@ -533,7 +561,7 @@ class DownloadService : Service() {
                 maxActiveTorrents = currentPrefs.torrentMaxActive,
                 listener = listener
             )
-            EngineKind.YTDLP -> DownloadSession(
+            else -> DownloadSession(
                 ctx = applicationContext,
                 spec = spec,
                 listener = listener,
@@ -647,6 +675,13 @@ class DownloadService : Service() {
                 dao.updateChecksumStatus(task.id, saved.checksumStatus)
             }
             recordHostSuccess(task.url)
+            val webDavCfg = com.mediaarchiver.security.VeloSecurePrefs.loadWebDavConfig(applicationContext)
+            if (webDavCfg.enabled && webDavCfg.serverBaseUrl.isNotBlank()) {
+                com.mediaarchiver.domain.WebDavSyncWorker.triggerImmediateSync(
+                    context = applicationContext,
+                    wifiOnly = webDavCfg.wifiOnly
+                )
+            }
             if (spec.openAfterDownload &&
                 saved.contentUri.isNotBlank() &&
                 !VeloUrlSecurity.isExecutableOrPackage(saved.displayPath, spec.mimeType)
@@ -721,6 +756,7 @@ class DownloadService : Service() {
 
                 // Auto-update yt-dlp (Nightly channel) after 2 repeated host failures (6h cooldown)
                 if (!scheduledAutoRetry &&
+                    BuildConfig.ENABLE_YTDLP &&
                     spec.engineKind == EngineKind.YTDLP &&
                     consecutiveHostFailures >= 2 &&
                     latest.retryCount < 2 &&

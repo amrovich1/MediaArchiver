@@ -263,7 +263,7 @@ internal fun SharedTransitionScope.LibraryTaskBentoCard(
                         modifier = Modifier
                             .weight(1f)
                             .sharedElement(
-                                state = rememberSharedContentState(
+                                sharedContentState = rememberSharedContentState(
                                     key = LibrarySharedKey(task.id, "title")
                                 ),
                                 animatedVisibilityScope = animatedVisibilityScope
@@ -618,7 +618,7 @@ internal fun SharedTransitionScope.LibraryGridBentoCard(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.sharedElement(
-                    state = rememberSharedContentState(
+                    sharedContentState = rememberSharedContentState(
                         key = LibrarySharedKey(task.id, "title")
                     ),
                     animatedVisibilityScope = animatedVisibilityScope

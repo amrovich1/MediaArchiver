@@ -157,34 +157,52 @@ class DownloadDoctorUseCase(
             )
         }
 
-        // 5. yt-dlp engine health
-        val engineVer = runCatching { Downloader.getEngineVersion(context) }.getOrNull().orEmpty()
-        if (engineVer.isNotBlank() && prefs?.engineVersion != engineVer) {
-            runCatching { settingsStore.setEngineVersion(engineVer) }
-        }
+        // 5. Engine health
         val failingHosts = runCatching { orgDao.getAllHostReliability() }.getOrDefault(emptyList())
             .count { it.consecutiveFailures >= 2 }
-        checks += when {
-            engineVer.isBlank() -> DoctorCheckItem(
-                id = "engine",
-                title = if (isArabic) "محرك yt-dlp يحتاج تهيئة" else "yt-dlp Needs Update",
-                detail = if (isArabic) "حدّث المحرك لتحسين التوافق" else "Update engine for latest extractors",
-                severity = DoctorSeverity.WARNING,
-                fixType = DoctorFixType.UPDATE_ENGINE
-            )
-            failingHosts > 0 -> DoctorCheckItem(
-                id = "engine",
-                title = if (isArabic) "تحديث المحرك موصى به (v$engineVer)" else "Engine Update Recommended (v$engineVer)",
-                detail = if (isArabic) "$failingHosts مواقع سجّلت أخطاء متكررة • v$engineVer" else "$failingHosts hosts with repeated errors • v$engineVer",
-                severity = DoctorSeverity.WARNING,
-                fixType = DoctorFixType.UPDATE_ENGINE
-            )
-            else -> DoctorCheckItem(
-                id = "engine",
-                title = if (isArabic) "محرك التحميل سليم (v$engineVer)" else "Download Engine Ready (v$engineVer)",
-                detail = "yt-dlp v$engineVer",
-                severity = DoctorSeverity.OK
-            )
+        if (BuildConfig.ENABLE_YTDLP) {
+            val engineVer = runCatching { Downloader.getEngineVersion(context) }.getOrNull().orEmpty()
+            if (engineVer.isNotBlank() && prefs?.engineVersion != engineVer) {
+                runCatching { settingsStore.setEngineVersion(engineVer) }
+            }
+            checks += when {
+                engineVer.isBlank() -> DoctorCheckItem(
+                    id = "engine",
+                    title = if (isArabic) "محرك yt-dlp يحتاج تهيئة" else "yt-dlp Needs Update",
+                    detail = if (isArabic) "حدّث المحرك لتحسين التوافق" else "Update engine for latest extractors",
+                    severity = DoctorSeverity.WARNING,
+                    fixType = DoctorFixType.UPDATE_ENGINE
+                )
+                failingHosts > 0 -> DoctorCheckItem(
+                    id = "engine",
+                    title = if (isArabic) "تحديث المحرك موصى به (v$engineVer)" else "Engine Update Recommended (v$engineVer)",
+                    detail = if (isArabic) "$failingHosts مواقع سجّلت أخطاء متكررة • v$engineVer" else "$failingHosts hosts with repeated errors • v$engineVer",
+                    severity = DoctorSeverity.WARNING,
+                    fixType = DoctorFixType.UPDATE_ENGINE
+                )
+                else -> DoctorCheckItem(
+                    id = "engine",
+                    title = if (isArabic) "محرك التحميل سليم (v$engineVer)" else "Download Engine Ready (v$engineVer)",
+                    detail = "yt-dlp v$engineVer",
+                    severity = DoctorSeverity.OK
+                )
+            }
+        } else {
+            checks += if (failingHosts > 0) {
+                DoctorCheckItem(
+                    id = "engine",
+                    title = if (isArabic) "تنبيه موثوقية الخوادم" else "Host Reliability Notice",
+                    detail = if (isArabic) "$failingHosts خوادم سجّلت أخطاء اتصال متكررة" else "$failingHosts hosts with repeated connection errors",
+                    severity = DoctorSeverity.WARNING
+                )
+            } else {
+                DoctorCheckItem(
+                    id = "engine",
+                    title = if (isArabic) "محرك التحميل المباشر والبث المفتوح سليم" else "Direct & Open Stream Engine Ready",
+                    detail = "HTTP / FTP / Torrent / Open HLS-DASH",
+                    severity = DoctorSeverity.OK
+                )
+            }
         }
 
         // 6. Account sessions
@@ -241,11 +259,16 @@ class DownloadDoctorUseCase(
 
         buildString {
             appendLine("=== Velo Diagnostics (Zero-Secret) ===")
-            appendLine("App: v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
+            appendLine("App: v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) [${BuildConfig.FLAVOR}]")
             appendLine("Device: ${Build.MANUFACTURER} ${Build.MODEL} (SDK ${Build.VERSION.SDK_INT}, ABI=${Build.SUPPORTED_ABIS.firstOrNull().orEmpty()})")
             appendLine("RAM: avail=${memInfo.availMem / (1024 * 1024)}MB / total=${memInfo.totalMem / (1024 * 1024)}MB | lowMem=${memInfo.lowMemory}")
             appendLine("Storage Free: ${formatBytes(statFs?.availableBytes ?: 0L)}")
-            appendLine("Engine: yt-dlp=${prefs?.engineVersion?.ifBlank { "unknown" } ?: "unknown"} | perfMode=${prefs?.performanceMode}")
+            val engineLabel = if (BuildConfig.ENABLE_YTDLP) {
+                "yt-dlp=${prefs?.engineVersion?.ifBlank { "unknown" } ?: "unknown"}"
+            } else {
+                "Play-PureKotlin(Direct+OpenStream+Torrent+FTP)"
+            }
+            appendLine("Engine: $engineLabel | perfMode=${prefs?.performanceMode}")
             appendLine("Concurrency: max=${prefs?.maxConcurrentDownloads}, frags=${prefs?.concurrentFragments}, segs=${prefs?.directSegments}")
             appendLine("Drive Configured: ${BuildConfig.GOOGLE_WEB_CLIENT_ID.isNotBlank()} | Linked: ${!prefs?.driveAccountEmail.isNullOrBlank()}")
             appendLine("Tasks: total=${tasks.size}, queue=${tasks.count { it.status.isActiveQueue }}, completed=${tasks.count { it.status == TaskStatus.COMPLETED && it.deletedAtMs == 0L }}, failed=${tasks.count { it.status == TaskStatus.FAILED }}, trash=${tasks.count { it.deletedAtMs > 0L }}")

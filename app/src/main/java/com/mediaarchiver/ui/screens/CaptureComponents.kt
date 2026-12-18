@@ -299,7 +299,11 @@ internal fun CaptureRecentsCard(
                             color = colors.textPrimary
                         )
                         Text(
-                            text = "YouTube, Instagram, Telegram, TikTok ${str(R.string.supported_platforms_more)}",
+                            text = if (com.mediaarchiver.BuildConfig.IS_PLAY_EDITION) {
+                                "Archive.org, Drive, Dropbox, FTP ${str(R.string.supported_platforms_more)}"
+                            } else {
+                                "YouTube, Instagram, Telegram, TikTok ${str(R.string.supported_platforms_more)}"
+                            },
                             style = VeloDS.type.caption,
                             color = colors.textSecondary,
                             maxLines = 1,

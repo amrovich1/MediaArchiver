@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="supported_platforms_title">المصادر السحابية والبروتوكولات المفتوحة المدعومة</string>
+    <string name="supported_platforms_more">+ التحميل المباشر، FTP/SFTP، SMB، WebDAV، والتورنت المفتوح</string>
+    <string name="capture_platforms_subtitle">يدعم التطبيق الروابط المباشرة HTTP/S، وخوادم FTP/SFTP/SMB/WebDAV، وGoogle Drive وDropbox وOneDrive وBox وArchive.org وUnsplash وSoundCloud (CC) وBandcamp وخلاصات RSS/Podcast والتورنت المفتوح.</string>
+    <string name="settings_update_engine">محرك التحميل نشط</string>
+    <string name="settings_po_token">رمز الجلسة</string>
+    <string name="settings_visitor_data">معرّف الجلسة</string>
+    <string name="settings_po_hint">اختياري للخوادم السحابية التي تتطلب تحققاً إضافياً.</string>
+    <string name="settings_concurrent_ram_note">التحميلات المباشرة متعددة الاتصالات تعمل حتى هذا الحد (1–20)، بينما تتكيّف مهام البث المفتوح HLS/DASH تلقائياً حسب الرام المتاح.</string>
+    <string name="accounts_advisory_title">تسجيل دخول اختياري للخوادم الخاصة</string>
+    <string name="accounts_advisory_body">الملفات العامة والبث المفتوح لا تحتاج لتسجيل دخول. أضف بياناتك فقط لخوادم WebDAV أو السحابة الخاصة. تحفظ الجلسات مشفّرة محلياً عبر Android Keystore.</string>
+    <string name="accounts_youtube_manual_note">يُفضّل تسجيل الدخول أو استيراد الكوكيز فقط إذا طلب الخادم السحابي مصادقة.</string>
+    <string name="browser_google_warning">بعض مزودي الهوية يمنعون تسجيل الدخول من المتصفح المدمج. استورد ملف cookies.txt أو الصق الكوكيز لو تعذّر الدخول.</string>
+    <string name="browser_blob_hint">تم رصد بث تكيّفي أو محمي. يمكن التقاط الملفات المباشرة وبث HLS/DASH المفتوح غير المشفّر فقط.</string>
+    <string name="browser_play_video_hint">شغّل الوسائط المفتوحة داخل الصفحة لالتقاط الروابط المباشرة أو بث HLS/DASH المفتوح.</string>
+    <string name="browser_download_page_ytdlp">استخراج البث المفتوح من الصفحة</string>
+    <string name="browser_captured_empty_sub">شغّل فيديو مفتوح أو افتح رابط ملف في الصفحة لالتقاط الرابط المباشر أو بث HLS/DASH المفتوح.</string>
+    <string name="browser_routed_ytdlp">بث HLS / DASH مفتوح</string>
+    <string name="site_rules_host_label">النطاق (مثل archive.org)</string>
+</resources>

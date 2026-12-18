@@ -271,7 +271,7 @@ private fun CapturedMediaRow(
             verticalAlignment = Alignment.CenterVertically
         ) {
             val sizeLabel = when {
-                isAdaptive -> str(R.string.browser_routed_ytdlp)
+                isAdaptive -> if (com.mediaarchiver.BuildConfig.ENABLE_YTDLP) str(R.string.browser_routed_ytdlp) else str(R.string.browser_routed_ytdlp)
                 entry.probedSizeBytes != null && entry.probedSizeBytes > 0L -> formatBytes(entry.probedSizeBytes)
                 entry.probedSizeBytes != null && entry.probedSizeBytes <= 0L -> str(R.string.browser_size_unknown)
                 else -> str(R.string.browser_check_size)
@@ -432,7 +432,7 @@ internal fun BrowserPasteCookiesDialog(
         VeloTextField(
             value = rawText,
             onValueChange = { rawText = it },
-            placeholder = ".youtube.com\tTRUE\t/\tTRUE\t...",
+            placeholder = if (com.mediaarchiver.BuildConfig.IS_PLAY_EDITION) ".archive.org\tTRUE\t/\tTRUE\t..." else ".youtube.com\tTRUE\t/\tTRUE\t...",
             singleLine = false,
             maxLines = 6,
             modifier = Modifier

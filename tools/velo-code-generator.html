@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Velo Entitlement Code Generator (ECDSA P-256)</title>
+  <style>
+    :root { color-scheme: dark; font-family: system-ui, -apple-system, sans-serif; }
+    body { background: #0f1115; color: #e9edf5; max-width: 720px; margin: 24px auto; padding: 16px; line-height: 1.5; }
+    .card { background: #181c23; border: 1px solid #2b3240; border-radius: 14px; padding: 18px; margin-bottom: 16px; }
+    label { display: block; font-size: 13px; color: #9fb0c8; margin-top: 10px; }
+    input, textarea, select { width: 100%; box-sizing: border-box; background: #101318; color: #e9edf5; border: 1px solid #30394a; border-radius: 8px; padding: 10px; margin-top: 4px; font-family: ui-monospace, monospace; }
+    button { background: #14b8a6; color: #06211e; font-weight: 700; border: 0; border-radius: 8px; padding: 10px 16px; cursor: pointer; margin-top: 12px; }
+    button.sec { background: #262e3d; color: #e9edf5; }
+    pre { background: #0b0d10; padding: 12px; border-radius: 8px; overflow-x: auto; user-select: all; border: 1px solid #262e3d; }
+  </style>
+</head>
+<body>
+  <h1>Velo Signed Entitlement Code Generator</h1>
+  <p>Offline browser tool using WebCrypto <strong>ECDSA P-256 (SHA-256)</strong>. Keep your private key offline — only paste the X.509 SPKI Base64 public key into <code>EntitlementCodeVerifier.kt</code>.</p>
+
+  <div class="card">
+    <h3>1. Keypair Setup</h3>
+    <button onclick="generateKeys()">Generate New P-256 Keypair</button>
+    <label>Public Key (X.509 SPKI Base64 — safe for APK)</label>
+    <textarea id="pubSpki" rows="2" placeholder="Paste or generate SPKI public key"></textarea>
+    <label>Private Key (PKCS#8 Base64 — KEEP SECRET)</label>
+    <textarea id="privPkcs8" rows="3" placeholder="Paste your PKCS#8 private key Base64"></textarea>
+  </div>
+
+  <div class="card">
+    <h3>2. Issue Signed Code (1%–100% Discount / Custom Duration or Lifetime)</h3>
+    <label>Unique Code ID</label>
+    <input id="codeId" value="VELO-VIP-001" />
+    <label>Discount Percent (1–100; 100 unlocks Velo Pro directly)</label>
+    <input id="pct" type="number" min="1" max="100" value="100" />
+    <label>Duration Days (0 = Lifetime)</label>
+    <input id="days" type="number" min="0" value="0" />
+    <label>Redemption Deadline Days (0 = No Deadline)</label>
+    <input id="expDays" type="number" min="0" value="30" />
+    <label>Note (Optional)</label>
+    <input id="note" value="Velo Pro VIP" />
+    <button onclick="signEntitlement()">Sign VELO1 Code</button>
+    <label>Generated Signed Code</label>
+    <pre id="output">—</pre>
+  </div>
+
+  <script>
+    function toB64(buf) {
+      const bytes = new Uint8Array(buf);
+      let s = '';
+      for (const b of bytes) s += String.fromCharCode(b);
+      return btoa(s);
+    }
+    function toB64Url(buf) {
+      return toB64(buf).replace(/\+/g, '-').replace(/\//g, '_');
+    }
+    function fromB64(str) {
+      const bin = atob(str.trim());
+      const out = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+      return out.buffer;
+    }
+    // Convert IEEE P1363 (r||s 64 bytes) from WebCrypto ECDSA into X9.62 DER signature for Java SHA256withECDSA
+    function p1363ToDer(sigBuf) {
+      const raw = new Uint8Array(sigBuf);
+      const r = trimInt(raw.slice(0, 32));
+      const s = trimInt(raw.slice(32, 64));
+      const totalLen = 2 + r.length + 2 + s.length;
+      const der = new Uint8Array(2 + totalLen);
+      let i = 0;
+      der[i++] = 0x30;
+      der[i++] = totalLen;
+      der[i++] = 0x02;
+      der[i++] = r.length;
+      der.set(r, i); i += r.length;
+      der[i++] = 0x02;
+      der[i++] = s.length;
+      der.set(s, i);
+      return der.buffer;
+    }
+    function trimInt(bytes) {
+      let start = 0;
+      while (start < bytes.length - 1 && bytes[start] === 0) start++;
+      let sliced = bytes.slice(start);
+      if (sliced[0] & 0x80) {
+        const padded = new Uint8Array(sliced.length + 1);
+        padded[0] = 0;
+        padded.set(sliced, 1);
+        return padded;
+      }
+      return sliced;
+    }
+    async function generateKeys() {
+      const kp = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+      const spki = await crypto.subtle.exportKey('spki', kp.publicKey);
+      const pkcs8 = await crypto.subtle.exportKey('pkcs8', kp.privateKey);
+      document.getElementById('pubSpki').value = toB64(spki);
+      document.getElementById('privPkcs8').value = toB64(pkcs8);
+    }
+    async function signEntitlement() {
+      try {
+        const pkcs8B64 = document.getElementById('privPkcs8').value.trim();
+        const key = await crypto.subtle.importKey('pkcs8', fromB64(pkcs8B64), { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
+        const payload = {
+          id: document.getElementById('codeId').value.trim(),
+          pct: parseInt(document.getElementById('pct').value, 10),
+          days: parseInt(document.getElementById('days').value, 10),
+          tier: 'pro'
+        };
+        const expDays = parseInt(document.getElementById('expDays').value, 10);
+        if (expDays > 0) payload.exp = Math.floor(Date.now() / 1000) + expDays * 86400;
+        const note = document.getElementById('note').value.trim();
+        if (note) payload.note = note.slice(0, 80);
+
+        const payloadB64 = toB64Url(new TextEncoder().encode(JSON.stringify(payload)));
+        const msg = new TextEncoder().encode(`VELO1.${payloadB64}`);
+        const p1363Sig = await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, key, msg);
+        const derSig = p1363ToDer(p1363Sig);
+        document.getElementById('output').textContent = `VELO1.${payloadB64}.${toB64Url(derSig)}`;
+      } catch (e) {
+        document.getElementById('output').textContent = 'Error: ' + e.message;
+      }
+    }
+  </script>
+</body>
+</html>
