@@ -174,6 +174,7 @@ internal fun SubscriptionsSheet(
                     text = str(R.string.sub_subscribe_btn),
                     leadingIcon = VeloIcons.Check,
                     variant = VeloButtonVariant.Primary,
+                    accentColor = VeloDS.sections.library.primary,
                     enabled = newUrl.isNotBlank(),
                     fillWidth = true,
                     onClick = {

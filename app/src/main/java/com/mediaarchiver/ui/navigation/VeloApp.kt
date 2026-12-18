@@ -522,6 +522,10 @@ fun VeloApp(
                                                 settingsViewModel.openSection(SettingsSection.PROFILES)
                                                 navigateTo(VeloRoute.Settings)
                                             },
+                                            onOpenAccounts = {
+                                                settingsViewModel.openSection(SettingsSection.ACCOUNTS)
+                                                navigateTo(VeloRoute.Settings)
+                                            },
                                             onShowMessage = { msg -> toastState.show(msg) }
                                         )
                                     }

@@ -64,6 +64,7 @@ import com.mediaarchiver.ui.designsystem.VeloSegmentItem
 import com.mediaarchiver.ui.designsystem.VeloSegmentedControl
 import com.mediaarchiver.ui.designsystem.VeloSpacing
 import com.mediaarchiver.ui.designsystem.VeloTextField
+import com.mediaarchiver.ui.theme.LocalLocalizedContext
 import com.mediaarchiver.ui.theme.str
 import com.mediaarchiver.ui.viewmodel.PendingDriveOperation
 import com.mediaarchiver.ui.viewmodel.SettingsSection
@@ -159,6 +160,7 @@ internal fun GoogleDriveBackupSheet(
     val context = LocalContext.current
     val activity = context.findActivityOrNull()
     val isSignedIn = prefs.driveAccountEmail.isNotBlank()
+    val isArabic = LocalLocalizedContext.current.resources.configuration.locales[0]?.language == "ar"
 
     var cookiePassphrase by remember(visible) { mutableStateOf("") }
     var restoreMode by remember(visible, prefs.driveRestoreMode) { mutableStateOf(prefs.driveRestoreMode) }
@@ -183,7 +185,7 @@ internal fun GoogleDriveBackupSheet(
             verticalArrangement = Arrangement.spacedBy(VeloSpacing.sm)
         ) {
             Text(
-                text = str(R.string.drive_sheet_title),
+                text = if (!isSignedIn) (if (isArabic) "سجّل دخولك بجوجل" else "Sign in with Google") else str(R.string.drive_sheet_title),
                 style = VeloDS.type.headline,
                 color = colors.textPrimary
             )
@@ -220,14 +222,29 @@ internal fun GoogleDriveBackupSheet(
             }
 
             if (!isSignedIn) {
+                Text(text = if (isArabic) "اختياري تمامًا — التطبيق شغال من غيره. بس بيفرق في:" else "Completely optional — the app works without it. It helps with:", style = VeloDS.type.body, color = colors.textSecondary)
+                listOf(
+                    if (isArabic) "اشتراكك محفوظ — Premium يفضل معاك لو غيّرت الموبايل أو مسحت التطبيق." else "Your subscription stays with you if you change phones or reinstall.",
+                    if (isArabic) "تحميلاتك معاك — سجلّك ومكتبتك يرجعوا زي ما هما على أي جهاز." else "Your downloads and library come back on any device.",
+                    if (isArabic) "من غير كلمة سر جديدة — ضغطة واحدة بحساب جوجل اللي عندك أصلًا." else "No new password — one tap with your existing Google account."
+                ).forEach { line ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(imageVector = VeloIcons.Check, contentDescription = null, tint = VeloDS.sections.accounts.primary, modifier = Modifier.size(18.dp))
+                        Text(text = line, style = VeloDS.type.body, color = colors.textPrimary)
+                    }
+                }
+            }
+
+            if (!isSignedIn) {
                 VeloButton(
-                    text = str(R.string.drive_sign_in_button),
+                    text = if (isArabic) "المتابعة بحساب جوجل" else "Continue with Google",
                     leadingIcon = VeloIcons.Public,
                     loading = uiState.isDriveBusy,
                     fillWidth = true,
                     onClick = { activity?.let { viewModel.signInGoogle(it) } },
                     modifier = Modifier.testTag("drive_sign_in_button")
                 )
+                Text(text = if (isArabic) "مش بنشوف كلمة سرك، وتقدر تسجّل خروج في أي وقت من الإعدادات." else "We never see your password, and you can sign out anytime in Settings.", style = VeloDS.type.caption, color = colors.textSecondary)
             } else {
                 VeloBentoCard(
                     tone = VeloCardTone.Elevated,

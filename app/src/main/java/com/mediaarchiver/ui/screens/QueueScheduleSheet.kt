@@ -165,6 +165,7 @@ internal fun QueueScheduleSheet(
                 text = str(R.string.action_done),
                 leadingIcon = VeloIcons.Check,
                 variant = VeloButtonVariant.Primary,
+                accentColor = VeloDS.sections.downloads.primary,
                 fillWidth = true,
                 onClick = {
                     onSave(task.id, delayMinutes, requireCharging, speedLimitKbps)

@@ -217,11 +217,11 @@ fun VeloBentoCard(
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (onClick != null && pressed && !reduceMotion) 0.985f else 1f,
+        targetValue = if (onClick != null && pressed && !reduceMotion) 0.97f else 1f,
         animationSpec = VeloMotion.interactiveSpring(reduceMotion),
         label = "bento_press"
     )
-    val lightElevation = if (!colors.isDark) 3.dp else 0.dp
+    val lightElevation = 0.dp // identity cards are flat: 1dp hairline, no shadow
     val resolvedGlow = glowIntensity ?: when (tone) {
         VeloCardTone.Low -> 0.65f
         VeloCardTone.Default -> 0.90f
@@ -253,15 +253,16 @@ fun VeloBentoCard(
                     borderWidth = borderWidth,
                     glowIntensity = resolvedGlow
                 )
-            } else if (colors.isAmoled || !colors.isDark) {
-                Modifier.border(0.75.dp, colors.hairline.copy(alpha = 0.65f), shape)
-            } else Modifier
+            } else {
+                Modifier.border(1.dp, colors.hairline, shape)
+            }
         )
         .then(
             if (onClick != null) {
                 Modifier.clickable(
                     interactionSource = interactionSource,
                     indication = null,
+                    role = Role.Button,
                     onClick = onClick
                 )
             } else Modifier
@@ -444,8 +445,8 @@ fun VeloButton(
         VeloButtonVariant.Destructive -> if (enabled) colors.danger else colors.textMuted
     }
     val borderModifier = when (variant) {
-        VeloButtonVariant.Ghost -> Modifier.border(1.dp, colors.hairline, RoundedCornerShape(VeloRadii.md))
-        VeloButtonVariant.Destructive -> Modifier.border(1.dp, colors.danger.copy(alpha = 0.3f), RoundedCornerShape(VeloRadii.md))
+        VeloButtonVariant.Ghost -> Modifier.border(1.dp, colors.hairline, RoundedCornerShape(16.dp))
+        VeloButtonVariant.Destructive -> Modifier.border(1.dp, colors.danger.copy(alpha = 0.3f), RoundedCornerShape(16.dp))
         else -> Modifier
     }
 
@@ -457,7 +458,7 @@ fun VeloButton(
                 scaleX = scale
                 scaleY = scale
             }
-            .clip(RoundedCornerShape(VeloRadii.md))
+            .clip(RoundedCornerShape(16.dp))
             .background(containerColor)
             .then(borderModifier)
             .clickable(
@@ -482,15 +483,15 @@ fun VeloButton(
                 imageVector = leadingIcon,
                 contentDescription = null,
                 tint = contentColor,
-                modifier = Modifier.size(18.dp)
+                modifier = Modifier.size(20.dp)
             )
             Spacer(modifier = Modifier.width(VeloSpacing.xs))
         }
         Text(
             text = text,
-            style = VeloDS.type.body.copy(fontWeight = FontWeight.SemiBold),
+            style = VeloDS.type.body.copy(fontWeight = FontWeight.Bold),
             color = contentColor,
-            maxLines = 1,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis
         )
     }
@@ -511,16 +512,16 @@ fun VeloChip(
     val haptics = rememberVeloHaptics()
     val chipAccent = accentColor ?: colors.accent
     val bg by animateColorAsState(
-        targetValue = if (selected) chipAccent.copy(alpha = if (colors.isDark) 0.22f else 0.14f) else colors.surfaceHigh,
+        targetValue = if (selected) chipAccent else colors.surfaceHigh,
         animationSpec = VeloMotion.shortTween(reduceMotion),
         label = "chip_bg"
     )
     val borderColor by animateColorAsState(
-        targetValue = if (selected) chipAccent.copy(alpha = 0.7f) else colors.hairline.copy(alpha = 0.7f),
+        targetValue = if (selected) chipAccent else colors.hairline,
         animationSpec = VeloMotion.shortTween(reduceMotion),
         label = "chip_border"
     )
-    val textColor = if (selected) chipAccent else colors.textSecondary
+    val textColor = if (selected) Color.White else colors.textSecondary
 
     Box(
         modifier = modifier.minimumInteractiveComponentSize(),
@@ -536,12 +537,12 @@ fun VeloChip(
                 .clickable(
                     interactionSource = chipInteraction,
                     indication = null,
-                    role = Role.Checkbox
+                    role = Role.RadioButton
                 ) {
                     haptics.tap()
                     onClick()
                 }
-                .padding(horizontal = 14.dp, vertical = 9.dp),
+                .padding(horizontal = 14.dp, vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
@@ -579,8 +580,8 @@ fun VeloToggle(
     val trackColor by animateColorAsState(
         targetValue = when {
             !enabled -> colors.surfaceLow
-            checked -> colors.accent
-            else -> colors.surfaceHighest
+            checked -> Color(0xFF0F766E)
+            else -> if (colors.isDark) Color(0xFF475569) else Color(0xFFCBD5E1)
         },
         animationSpec = VeloMotion.shortTween(reduceMotion),
         label = "toggle_track"
@@ -588,15 +589,15 @@ fun VeloToggle(
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val thumbOffset by animateDpAsState(
         targetValue = when {
-            checked && isRtl -> (-24).dp
-            checked -> 24.dp
-            isRtl -> (-4).dp
-            else -> 4.dp
+            checked && isRtl -> (-23).dp
+            checked -> 23.dp
+            isRtl -> (-3).dp
+            else -> 3.dp
         },
         animationSpec = VeloMotion.interactiveSpring(reduceMotion),
         label = "toggle_thumb"
     )
-    val thumbColor = if (checked) colors.onAccent else colors.textSecondary
+    val thumbColor = Color.White
 
     Box(
         modifier = modifier
@@ -622,7 +623,7 @@ fun VeloToggle(
                 .background(trackColor)
                 .border(
                     1.dp,
-                    if (checked) colors.accent else colors.hairline,
+                    if (checked) Color(0xFF0F766E) else colors.hairline,
                     RoundedCornerShape(VeloRadii.pill)
                 ),
             contentAlignment = Alignment.CenterStart
@@ -630,7 +631,7 @@ fun VeloToggle(
             Box(
                 modifier = Modifier
                     .offset(x = thumbOffset)
-                    .size(20.dp)
+                    .size(22.dp)
                     .clip(CircleShape)
                     .background(thumbColor)
             )
@@ -812,125 +813,60 @@ fun <T> VeloSegmentedControl(
 fun VeloLinearProgress(
     progress: Float?,
     modifier: Modifier = Modifier,
-    height: Dp = 5.dp,
+    height: Dp = 8.dp,
     color: Color = VeloDS.colors.accent
 ) {
     val colors = VeloDS.colors
     val reduceMotion = VeloDS.reduceMotion
-    val neonHighlight = remember(color, colors.isDark) {
-        lerp(color, Color.White, if (colors.isDark) 0.62f else 0.35f)
-    }
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val animatedProgress by animateFloatAsState(
         targetValue = (progress ?: 0f).coerceIn(0f, 1f),
         animationSpec = VeloMotion.shortTween(reduceMotion),
         label = "linear_progress"
     )
-
-    val phase = if (reduceMotion) {
+    val phase = if (reduceMotion || progress != null) {
         0.5f
     } else {
-        val infinite = rememberInfiniteTransition(label = "neon_progress_anim")
+        val infinite = rememberInfiniteTransition(label = "progress_anim")
         val sweep by infinite.animateFloat(
             initialValue = 0f,
             targetValue = 1f,
             animationSpec = infiniteRepeatable(
-                animation = tween(
-                    durationMillis = if (progress == null) 1250 else 1800,
-                    easing = if (progress == null) FastOutSlowInEasing else LinearEasing
-                ),
+                animation = tween(durationMillis = 1250, easing = FastOutSlowInEasing),
                 repeatMode = RepeatMode.Restart
             ),
-            label = "neon_sweep"
+            label = "progress_sweep"
         )
         sweep
     }
-
+    val track = if (colors.isDark) Color(0xFF2B3D61) else Color(0xFFE2E8F0)
     Box(
         modifier = modifier
             .fillMaxWidth()
             .height(height)
             .clip(RoundedCornerShape(VeloRadii.pill))
-            .background(colors.surfaceHighest)
-            .border(0.5.dp, color.copy(alpha = 0.22f), RoundedCornerShape(VeloRadii.pill))
+            .background(track)
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
             val radius = CornerRadius(size.height / 2f, size.height / 2f)
             if (progress != null) {
                 val w = (size.width * animatedProgress).coerceIn(0f, size.width)
                 if (w > 0f) {
-                    // Ambient neon bloom under active fill
+                    // Identity: flat section colour, fills from inline-start
+                    // (right in RTL, left in LTR). No neon bloom or tip orb.
                     drawRoundRect(
-                        color = color.copy(alpha = 0.34f),
-                        size = Size((w + 6f).coerceAtMost(size.width), size.height),
-                        cornerRadius = radius
-                    )
-                    // Travelling neon shimmer inside active bar
-                    val shimmerX = -size.width * 0.35f + (w + size.width * 0.7f) * phase
-                    val shimmerW = (size.width * 0.28f).coerceAtLeast(24f)
-                    drawRoundRect(
-                        brush = Brush.linearGradient(
-                            colors = listOf(color, neonHighlight, color),
-                            start = Offset(shimmerX - shimmerW, 0f),
-                            end = Offset(shimmerX + shimmerW, 0f)
-                        ),
+                        color = color,
+                        topLeft = Offset(if (isRtl) size.width - w else 0f, 0f),
                         size = Size(w, size.height),
                         cornerRadius = radius
                     )
-                    // Bright glowing tip orb
-                    if (animatedProgress in 0.02f..0.99f) {
-                        val tipCenter = Offset(w, size.height * 0.5f)
-                        drawCircle(
-                            brush = Brush.radialGradient(
-                                colors = listOf(
-                                    neonHighlight.copy(alpha = 0.95f),
-                                    color.copy(alpha = 0.45f),
-                                    Color.Transparent
-                                ),
-                                center = tipCenter,
-                                radius = size.height * 1.45f
-                            ),
-                            radius = size.height * 1.45f,
-                            center = tipCenter
-                        )
-                    }
                 }
             } else {
-                // Smooth lag-free indeterminate neon pulse gliding seamlessly across the full track
                 val barW = size.width * 0.38f
-                val startX = if (reduceMotion) {
-                    size.width * 0.31f
-                } else {
-                    -barW + (size.width + barW) * phase
-                }
-                // Soft wide neon trail
+                val startX = if (reduceMotion) size.width * 0.31f
+                    else -barW + (size.width + barW) * phase
                 drawRoundRect(
-                    brush = Brush.horizontalGradient(
-                        colors = listOf(
-                            Color.Transparent,
-                            color.copy(alpha = 0.38f),
-                            color.copy(alpha = 0.38f),
-                            Color.Transparent
-                        ),
-                        startX = startX - barW * 0.25f,
-                        endX = startX + barW * 1.25f
-                    ),
-                    topLeft = Offset(startX - barW * 0.18f, 0f),
-                    size = Size(barW * 1.36f, size.height),
-                    cornerRadius = radius
-                )
-                // Crisp glowing neon core comet
-                drawRoundRect(
-                    brush = Brush.horizontalGradient(
-                        colors = listOf(
-                            color.copy(alpha = 0.15f),
-                            color,
-                            neonHighlight,
-                            color,
-                            color.copy(alpha = 0.15f)
-                        ),
-                        startX = startX,
-                        endX = startX + barW
-                    ),
+                    color = color,
                     topLeft = Offset(startX, 0f),
                     size = Size(barW, size.height),
                     cornerRadius = radius

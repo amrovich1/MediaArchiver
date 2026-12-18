@@ -119,61 +119,55 @@ internal fun SettingsPremiumFoldableCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 114.dp)
-                    .padding(horizontal = VeloSpacing.md, vertical = 14.dp),
+                    .padding(horizontal = 16.dp, vertical = 18.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Box(
                     modifier = Modifier
                         .size(50.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(premiumPalette.onPrimary.copy(alpha = 0.88f)),
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(Color(0xFF451A03)),
                     contentAlignment = Alignment.Center
                 ) {
                     VeloAssetSlots.PremiumCrown(
                         size = 28.dp,
-                        tint = premiumPalette.gradientStart
+                        tint = Color(0xFFFDE68A)
                     )
                 }
 
-                // Strictly single-line "Velo Premium"
-                Text(
-                    text = "Velo Premium",
-                    style = VeloDS.type.title.copy(
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 20.sp
-                    ),
-                    color = premiumPalette.onPrimary,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
-
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(VeloRadii.pill))
-                        .background(Color(0xFFFFF4C7).copy(alpha = 0.88f))
-                        .padding(horizontal = 10.dp, vertical = 5.dp)
-                ) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
-                        text = statusText,
-                        style = VeloDS.type.caption.copy(
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 11.5.sp
-                        ),
+                        text = "Velo Premium",
+                        style = VeloDS.type.title.copy(fontWeight = FontWeight.Bold, fontSize = 20.sp),
                         color = premiumPalette.onPrimary,
                         maxLines = 1,
-                        softWrap = false
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
                     )
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(VeloRadii.pill))
+                            .background(Color(0xFFFFF3C4))
+                            .border(1.dp, Color(0xFFB97E10), RoundedCornerShape(VeloRadii.pill))
+                            .padding(horizontal = 12.dp, vertical = 2.dp)
+                    ) {
+                        Text(
+                            text = statusText,
+                            style = VeloDS.type.caption.copy(fontWeight = FontWeight.Bold, fontSize = 12.sp),
+                            color = premiumPalette.onPrimary,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
                 }
 
                 Icon(
                     imageVector = VeloIcons.ExpandMore,
                     contentDescription = null,
-                    tint = premiumPalette.onPrimary,
+                    tint = Color(0xFF6B3410),
                     modifier = Modifier
-                        .size(20.dp)
+                        .size(22.dp)
                         .graphicsLayer { rotationZ = chevronRotation }
                 )
             }
@@ -186,49 +180,45 @@ internal fun SettingsPremiumFoldableCard(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(premiumPalette.onPrimary.copy(alpha = 0.10f))
-                        .padding(horizontal = VeloSpacing.md, vertical = VeloSpacing.sm),
-                    verticalArrangement = Arrangement.spacedBy(VeloSpacing.xs)
+                        .padding(horizontal = 12.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(9.dp)
                 ) {
-                    Text(
-                        text = if (isArabic) {
-                            "أسبوعي 19 • شهري 49 • سنوي 299 • مدى الحياة 599 جنيه"
-                        } else {
-                            "Weekly 19 • Monthly 49 • Yearly 299 • Lifetime 599 EGP"
-                        },
-                        style = VeloDS.type.monoTabular.copy(fontWeight = FontWeight.SemiBold),
-                        color = premiumPalette.onPrimary
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Box(
+                    listOf(
+                        if (isArabic) "حالة اشتراك Premium" else "Premium subscription status",
+                        if (isArabic) "تفعيل كود الخصم" else "Redeem a discount code"
+                    ).forEachIndexed { index, label ->
+                        Row(
                             modifier = Modifier
-                                .weight(1f)
+                                .fillMaxWidth()
                                 .heightIn(min = 48.dp)
-                                .clip(RoundedCornerShape(VeloRadii.md))
-                                .background(premiumPalette.onPrimary)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(Color(0xFFFFF8DC))
+                                .border(1.dp, Color(0xFFB97E10), RoundedCornerShape(14.dp))
                                 .clickable(
                                     interactionSource = remember { MutableInteractionSource() },
                                     indication = null,
                                     role = Role.Button,
                                     onClick = onOpenPaywall
                                 )
-                                .padding(horizontal = 12.dp, vertical = 10.dp)
-                                .testTag("settings_premium_open_paywall_button"),
-                            contentAlignment = Alignment.Center
+                                .padding(horizontal = 13.dp, vertical = 10.dp)
+                                .testTag(
+                                    if (index == 0) "settings_premium_status_row"
+                                    else "settings_premium_redeem_row"
+                                ),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text(
-                                text = if (entitlement.isProActive) {
-                                    if (isArabic) "إدارة المميزات / الكود" else "Manage / Redeem Code"
-                                } else {
-                                    if (isArabic) "عرض الخطط وتفعيل" else "View Plans & Unlock"
-                                },
-                                style = VeloDS.type.caption.copy(fontWeight = FontWeight.Bold),
-                                color = premiumPalette.gradientStart,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                text = label,
+                                style = VeloDS.type.body.copy(fontWeight = FontWeight.Bold),
+                                color = Color(0xFF451A03),
+                                maxLines = 1
+                            )
+                            Icon(
+                                imageVector = VeloIcons.ChevronRight,
+                                contentDescription = null,
+                                tint = Color(0xFF6B3410),
+                                modifier = Modifier.size(20.dp)
                             )
                         }
                     }
@@ -697,8 +687,8 @@ internal fun SettingsNestedAdvancedAccordion(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(VeloRadii.md))
-            .background(colors.surfaceHigh.copy(alpha = 0.55f))
-            .border(0.75.dp, accentColor.copy(alpha = 0.25f), RoundedCornerShape(VeloRadii.md))
+            .background(colors.surfaceLow)
+            .border(1.dp, Color(0xFFA78BFA).copy(alpha = 0.65f), RoundedCornerShape(18.dp))
     ) {
         Row(
             modifier = Modifier
@@ -715,11 +705,12 @@ internal fun SettingsNestedAdvancedAccordion(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Text(
-                text = if (isArabic) "خيارات متقدمة" else "Advanced",
-                style = VeloDS.type.caption.copy(fontWeight = FontWeight.Bold),
-                color = accentColor
-            )
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(modifier = Modifier.clip(RoundedCornerShape(VeloRadii.pill)).background(Color(0xFF7C3AED)).padding(horizontal = 8.dp, vertical = 3.dp)) {
+                    Text(text = if (isArabic) "متقدم" else "Advanced", style = VeloDS.type.caption.copy(fontWeight = FontWeight.Bold, fontSize = 11.sp), color = Color.White, maxLines = 1, softWrap = false)
+                }
+                Text(text = if (isArabic) "إعدادات متقدمة" else "Advanced settings", style = VeloDS.type.body.copy(fontWeight = FontWeight.SemiBold), color = colors.textPrimary, maxLines = 1)
+            }
             Icon(
                 imageVector = VeloIcons.ExpandMore,
                 contentDescription = null,

@@ -87,8 +87,11 @@ data class LibrarySection(
     val items: List<DownloadTaskEntity>
 )
 
+enum class LibraryMediaType { ALL, VIDEO, AUDIO, IMAGE, FILE }
+
 data class LibraryFilterState(
     val statusFilter: LibraryFilter = LibraryFilter.ALL,
+    val mediaType: LibraryMediaType = LibraryMediaType.ALL,
     val selectedPlatform: String? = null,
     val playlistOnly: Boolean = false,
     val favoriteOnly: Boolean = false,
@@ -102,6 +105,7 @@ data class LibraryFilterState(
     val activeFilterCount: Int
         get() = listOf(
             statusFilter != LibraryFilter.ALL,
+            mediaType != LibraryMediaType.ALL,
             selectedPlatform != null,
             playlistOnly,
             favoriteOnly,
@@ -236,7 +240,20 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         if (filters.statusFilter == LibraryFilter.PRIVATE_VAULT && decoyMode) {
             emptyList()
         } else {
-            searchUseCase.filterAndSort(tasks, tagMap, query, filters)
+            searchUseCase.filterAndSort(tasks, tagMap, query, filters).filter { task ->
+                when (filters.mediaType) {
+                    LibraryMediaType.ALL -> true
+                    LibraryMediaType.VIDEO -> task.mimeType.startsWith("video/") ||
+                        (!task.isAudioOnly && task.mimeType.isBlank())
+                    LibraryMediaType.AUDIO -> task.isAudioOnly || task.mimeType.startsWith("audio/")
+                    LibraryMediaType.IMAGE -> task.mimeType.startsWith("image/")
+                    LibraryMediaType.FILE -> !task.isAudioOnly &&
+                        !task.mimeType.startsWith("video/") &&
+                        !task.mimeType.startsWith("audio/") &&
+                        !task.mimeType.startsWith("image/") &&
+                        task.mimeType.isNotBlank()
+                }
+            }
         }
     }.stateIn(
         viewModelScope,
@@ -325,6 +342,12 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
 
     fun onSearchQueryChange(query: String) {
         _searchQuery.value = query
+    }
+
+    fun onMediaTypeChange(type: LibraryMediaType) {
+        _filterState.value = _filterState.value.copy(
+            mediaType = if (_filterState.value.mediaType == type) LibraryMediaType.ALL else type
+        )
     }
 
     fun onFilterChange(filter: LibraryFilter) {

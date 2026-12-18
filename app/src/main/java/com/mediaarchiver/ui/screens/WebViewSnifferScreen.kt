@@ -667,6 +667,7 @@ fun VeloBrowserScreen(
                             VeloButton(
                                 text = str(R.string.browser_save_now),
                                 variant = VeloButtonVariant.Primary,
+                                accentColor = VeloDS.sections.browser.primary,
                                 onClick = { saveSessionCookies(explicitTrigger = true) },
                                 modifier = Modifier.testTag("browser_auto_save_session_button")
                             )
@@ -754,6 +755,7 @@ fun VeloBrowserScreen(
                             text = str(R.string.browser_done_login),
                             leadingIcon = VeloIcons.Check,
                             variant = VeloButtonVariant.Primary,
+                            accentColor = VeloDS.sections.browser.primary,
                             onClick = { saveSessionCookies(explicitTrigger = true) },
                             modifier = Modifier
                                 .weight(1f)
@@ -1116,6 +1118,7 @@ fun VeloBrowserScreen(
                                 text = str(R.string.browser_retry),
                                 leadingIcon = VeloIcons.Refresh,
                                 variant = VeloButtonVariant.Primary,
+                                accentColor = VeloDS.sections.browser.primary,
                                 fillWidth = true,
                                 onClick = {
                                     mainFrameError = null

@@ -409,7 +409,9 @@ fun SettingsScreen(
                                 title = if (isArabic) "اهتزاز اللمس (Haptics)" else "Touch Haptics",
                                 checked = prefs.hapticsEnabled,
                                 isArabic = isArabic,
-                                onCheckedChange = viewModel::setHapticsEnabled
+                                onCheckedChange = viewModel::setHapticsEnabled,
+                                infoBenefit = if (isArabic) "اهتزاز خفيف يؤكد كل لمسة." else "A light vibration confirms each tap.",
+                                infoUseCase = if (isArabic) "اقفله لو الاهتزاز بيضايقك أو عايز توفر بطارية." else "Turn it off if vibration bothers you or to save battery."
                             )
                             SettingsDrillInRow(
                                 title = if (isArabic) "اللغة والمظهر التفصيلي" else "Language & Theme Modes",
@@ -529,19 +531,15 @@ fun SettingsScreen(
                                 title = if (isArabic) "إشعار اكتمال التحميل" else "Download finished alert",
                                 checked = prefs.notifyFinished,
                                 isArabic = isArabic,
-                                onCheckedChange = viewModel::setNotifyFinished
+                                onCheckedChange = viewModel::setNotifyFinished,
+                                infoBenefit = if (isArabic) "ينبهك أول ما التحميل يخلص." else "Alerts you as soon as a download finishes."
                             )
                             SettingsSimpleToggleRow(
                                 title = if (isArabic) "إشعار فشل أو تعثر التحميل" else "Download failed alert",
                                 checked = prefs.notifyFailed,
                                 isArabic = isArabic,
-                                onCheckedChange = viewModel::setNotifyFailed
-                            )
-                            SettingsSimpleToggleRow(
-                                title = if (isArabic) "الاهتزاز عند التفاعل" else "Vibration / Haptics",
-                                checked = prefs.hapticsEnabled,
-                                isArabic = isArabic,
-                                onCheckedChange = viewModel::setHapticsEnabled
+                                onCheckedChange = viewModel::setNotifyFailed,
+                                infoBenefit = if (isArabic) "ينبهك لو تحميل فشل عشان تعيد المحاولة بسرعة." else "Alerts you if a download fails so you can retry quickly."
                             )
                         }
                     }
@@ -615,19 +613,25 @@ fun SettingsScreen(
                                 title = if (isArabic) "إخفاء التطبيق من التطبيقات الحديثة" else "Hide in Recents",
                                 checked = prefs.hideInRecents,
                                 isArabic = isArabic,
-                                onCheckedChange = viewModel::setHideInRecents
+                                onCheckedChange = viewModel::setHideInRecents,
+                                infoBenefit = if (isArabic) "يخفي معاينة Velo من شاشة التطبيقات الحديثة." else "Hides Velo preview in the recents screen.",
+                                infoRisk = if (isArabic) "ممكن يصعّب الرجوع السريع للتطبيق من التطبيقات الحديثة." else "Returning from recents may be less convenient."
                             )
                             SettingsSimpleToggleRow(
                                 title = str(R.string.accounts_biometric_title),
                                 checked = prefs.privateVaultBiometricLock,
                                 isArabic = isArabic,
-                                onCheckedChange = viewModel::setPrivateVaultBiometricLock
+                                onCheckedChange = viewModel::setPrivateVaultBiometricLock,
+                                infoBenefit = if (isArabic) "يحمي الخزنة الخاصة ببصمتك." else "Protects the private vault with your fingerprint.",
+                                infoRisk = if (isArabic) "لو البصمة مش متاحة هتحتاج رمز الخزنة." else "If fingerprint is unavailable you will need the vault PIN."
                             )
                             SettingsSimpleToggleRow(
                                 title = if (isArabic) "وضع التصفح الخفي افتراضياً" else "Incognito by default",
                                 checked = prefs.incognitoModeDefault,
                                 isArabic = isArabic,
-                                onCheckedChange = viewModel::setIncognitoModeDefault
+                                onCheckedChange = viewModel::setIncognitoModeDefault,
+                                infoBenefit = if (isArabic) "يفتح متصفح Velo من غير حفظ سجل التصفح." else "Opens Velo browser without saving browsing history.",
+                                infoRisk = if (isArabic) "ممكن تحتاج تسجل دخولك في المواقع كل مرة." else "You may need to sign in to sites again."
                             )
 
                             SettingsNestedAdvancedAccordion(
@@ -653,6 +657,8 @@ fun SettingsScreen(
                                     icon = VeloIcons.Privacy,
                                     tint = VeloDS.sections.browser.primary,
                                     isArabic = isArabic,
+                                    infoBenefit = if (isArabic) "رمز سري للخزنة ورمز مموه يفتح مكتبة عادية." else "A vault PIN plus a decoy PIN that opens a normal library.",
+                                    infoRisk = if (isArabic) "لو نسيت الرمز ممكن تفقد الوصول للخزنة." else "Forgetting the PIN can lock you out of the vault.",
                                     onClick = { powerToolsTab = PowerToolsTab.DECOY_PIN }
                                 )
                             }

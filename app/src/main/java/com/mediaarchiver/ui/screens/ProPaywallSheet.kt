@@ -107,23 +107,15 @@ fun ProPaywallSheet(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(VeloRadii.lg))
-                    .veloGoldSweep(cornerRadius = VeloRadii.lg)
-                    .padding(VeloSpacing.md)
+                    .clip(RoundedCornerShape(24.dp))
+                    .veloGoldSweep(cornerRadius = 24.dp)
+                    .padding(20.dp)
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(VeloSpacing.sm)
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(48.dp)
-                            .clip(RoundedCornerShape(VeloRadii.md))
-                            .background(premiumPalette.onPrimary.copy(alpha = 0.14f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        VeloAssetSlots.PremiumCrown(size = 28.dp, tint = premiumPalette.onPrimary)
-                    }
+                    VeloAssetSlots.PremiumCrown(size = 34.dp, tint = premiumPalette.onPrimary)
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = "Velo Premium",
@@ -319,29 +311,27 @@ fun ProPaywallSheet(
                     ProPlanId.WEEKLY -> if (isArabic) "أسبوعي" else "Weekly"
                     ProPlanId.MONTHLY -> if (isArabic) "شهري" else "Monthly"
                     ProPlanId.YEARLY -> if (isArabic) "سنوي" else "Yearly"
-                    ProPlanId.LIFETIME -> if (isArabic) "مدى الحياة — دفعة واحدة" else "Lifetime — One-time"
+                    ProPlanId.LIFETIME -> if (isArabic) "مدى الحياة" else "Lifetime"
                 }
-                val regionalSub = "${plan.egpLabel} • ${plan.sarLabel} • ${plan.usdLabel}"
-                val offerBadge = if (isArabic) item.offerBadgeAr else item.offerBadgeEn
                 val interaction = remember { MutableInteractionSource() }
 
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .veloPressScale(interaction, pressedScale = 0.985f)
-                        .clip(RoundedCornerShape(VeloRadii.lg))
-                        .background(if (selected) premiumPalette.soft(colors.isDark) else colors.surface)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(if (isYearlyHighlight) androidx.compose.ui.graphics.Color(0xFFFFFBEB) else if (selected) premiumPalette.soft(colors.isDark) else colors.surface)
                         .border(
-                            width = if (selected) 1.5.dp else 1.dp,
-                            color = if (selected) premiumPalette.primary else colors.hairline.copy(alpha = 0.75f),
-                            shape = RoundedCornerShape(VeloRadii.lg)
+                            width = 1.5.dp,
+                            color = if (isYearlyHighlight || selected) androidx.compose.ui.graphics.Color(0xFFF59E0B) else androidx.compose.ui.graphics.Color(0xFFFDE68A),
+                            shape = RoundedCornerShape(16.dp)
                         )
                         .clickable(
                             interactionSource = interaction,
                             indication = null,
                             role = Role.RadioButton
                         ) { selectedPlan = plan }
-                        .padding(VeloSpacing.sm)
+                        .padding(horizontal = 16.dp, vertical = 12.dp)
                         .testTag("pro_plan_card_${plan.name.lowercase()}")
                 ) {
                     Row(
@@ -359,7 +349,7 @@ fun ProPaywallSheet(
                                 Text(
                                     text = title,
                                     style = VeloDS.type.title,
-                                    color = if (selected) premiumTextColor else colors.textPrimary,
+                                    color = if (isYearlyHighlight) androidx.compose.ui.graphics.Color(0xFF451A03) else if (selected) premiumTextColor else colors.textPrimary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -371,7 +361,7 @@ fun ProPaywallSheet(
                                             .padding(horizontal = 8.dp, vertical = 2.dp)
                                     ) {
                                         Text(
-                                            text = if (isArabic) "الأفضل قيمة" else "BEST VALUE",
+                                            text = if (isArabic) "الأوفر" else "BEST VALUE",
                                             style = VeloDS.type.caption.copy(fontWeight = FontWeight.Bold),
                                             color = premiumPalette.onPrimary,
                                             maxLines = 1,
@@ -381,21 +371,21 @@ fun ProPaywallSheet(
                                 }
                             }
                             Text(
-                                text = offerBadge,
+                                text = when (plan) {
+                                    ProPlanId.WEEKLY -> if (isArabic) "تجربة أسبوع كامل" else "A full week"
+                                    ProPlanId.MONTHLY -> if (isArabic) "شهر كامل" else "A full month"
+                                    ProPlanId.YEARLY -> if (isArabic) "سنة كاملة بأقل سعر" else "A full year, lowest price"
+                                    ProPlanId.LIFETIME -> if (isArabic) "مرة واحدة، للأبد" else "Once, forever"
+                                },
                                 style = VeloDS.type.caption,
-                                color = colors.textSecondary
-                            )
-                            Text(
-                                text = regionalSub,
-                                style = VeloDS.type.monoTabular,
-                                color = colors.textMuted
+                                color = if (isYearlyHighlight) androidx.compose.ui.graphics.Color(0xFF92400E) else colors.textSecondary
                             )
                         }
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = if (item.isAvailableFromStore) item.formattedPrice else plan.egpLabel,
                             style = VeloDS.type.title.copy(fontWeight = FontWeight.Bold),
-                            color = if (selected) premiumTextColor else colors.textPrimary,
+                            color = androidx.compose.ui.graphics.Color(0xFFB45309),
                             maxLines = 1,
                             softWrap = false
                         )
@@ -422,7 +412,7 @@ fun ProPaywallSheet(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = if (isArabic) "اشترك / افتح Velo Premium" else "Continue with Google Play",
+                        text = if (isArabic) "اشترك دلوقتي" else "Subscribe now",
                         style = VeloDS.type.body.copy(fontWeight = FontWeight.Bold),
                         color = premiumPalette.onPrimary,
                         maxLines = 1,

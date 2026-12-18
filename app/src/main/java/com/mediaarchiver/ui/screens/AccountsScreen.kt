@@ -283,6 +283,7 @@ internal fun AccountsSettingsSubPage(
                         text = if (item.status == AccountStatus.SIGNED_OUT) str(R.string.account_sign_in) else str(R.string.account_relogin),
                         leadingIcon = VeloIcons.Public,
                         variant = VeloButtonVariant.Primary,
+                        accentColor = VeloDS.sections.accounts.primary,
                         onClick = { onOpenBrowser(item.loginUrl, item.domain) },
                         modifier = Modifier
                             .weight(1f)

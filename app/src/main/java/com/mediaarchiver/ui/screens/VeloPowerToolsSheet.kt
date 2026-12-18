@@ -85,6 +85,7 @@ enum class PowerToolsTab {
 fun VeloPowerToolsSheet(
     visible: Boolean,
     initialTab: PowerToolsTab = PowerToolsTab.STUDIO,
+    initialStudioPreset: StudioConversionPreset = StudioConversionPreset.AUDIO_AAC,
     isProActive: Boolean,
     onOpenPaywall: () -> Unit,
     onShowMessage: (String) -> Unit,
@@ -101,7 +102,7 @@ fun VeloPowerToolsSheet(
     // Studio state
     var pickedStudioUri by remember { mutableStateOf<Uri?>(null) }
     var pickedStudioName by remember { mutableStateOf("") }
-    var studioPreset by remember { mutableStateOf(StudioConversionPreset.AUDIO_AAC) }
+    var studioPreset by remember(visible, initialStudioPreset) { mutableStateOf(initialStudioPreset) }
     var studioRunning by remember { mutableStateOf(false) }
     var studioProgress by remember { mutableFloatStateOf(0f) }
 
@@ -295,6 +296,7 @@ fun VeloPowerToolsSheet(
                             },
                             leadingIcon = VeloIcons.Convert,
                             variant = VeloButtonVariant.Primary,
+                            accentColor = VeloDS.sections.tools.primary,
                             fillWidth = true,
                             enabled = !studioRunning && pickedStudioUri != null,
                             onClick = {
@@ -543,6 +545,7 @@ fun VeloPowerToolsSheet(
                             text = if (isArabic) "إضافة قاعدة" else "Add Automation Rule",
                             leadingIcon = VeloIcons.Add,
                             variant = VeloButtonVariant.Primary,
+                            accentColor = VeloDS.sections.tools.primary,
                             fillWidth = true,
                             onClick = {
                                 if (!isProActive && rules.size >= 1) {
@@ -667,6 +670,7 @@ fun VeloPowerToolsSheet(
                             text = if (isArabic) "حفظ ومزامنة الآن" else "Save & Sync Now",
                             leadingIcon = VeloIcons.BackupExport,
                             variant = VeloButtonVariant.Primary,
+                            accentColor = VeloDS.sections.tools.primary,
                             fillWidth = true,
                             onClick = {
                                 if (!isProActive) {
@@ -751,6 +755,7 @@ fun VeloPowerToolsSheet(
                                 text = if (isArabic) "حفظ الرمز" else "Save PINs",
                                 leadingIcon = VeloIcons.Privacy,
                                 variant = VeloButtonVariant.Primary,
+                                accentColor = VeloDS.sections.tools.primary,
                                 onClick = {
                                     if (!isProActive) {
                                         onOpenPaywall()

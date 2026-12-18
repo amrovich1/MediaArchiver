@@ -72,7 +72,6 @@ import com.mediaarchiver.ui.designsystem.VeloIcons
 import com.mediaarchiver.ui.designsystem.VeloRadii
 import com.mediaarchiver.ui.designsystem.VeloSpacing
 import com.mediaarchiver.ui.designsystem.VeloTextField
-import com.mediaarchiver.ui.designsystem.veloNeonBorder
 import com.mediaarchiver.ui.theme.str
 import com.mediaarchiver.ui.viewmodel.DateFilterPreset
 import com.mediaarchiver.ui.viewmodel.DateUnit
@@ -151,17 +150,8 @@ internal fun SharedTransitionScope.LibraryTaskBentoCard(
         modifier = modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(if (selected) colors.accentSoft else colors.surface)
-            .veloNeonBorder(
-                cornerRadius = VeloRadii.lg,
-                glowColor = when {
-                    selected -> colors.accent
-                    isFailed -> colors.danger
-                    else -> null
-                },
-                borderWidth = if (selected) 1.5.dp else 1.1.dp,
-                glowIntensity = if (selected) 1.25f else 0.85f
-            )
+            .background(if (selected) VeloDS.sections.library.soft(colors.isDark) else colors.surface)
+            .border(if (selected) 1.5.dp else 1.dp, if (selected) VeloDS.sections.library.primary else colors.hairline, shape)
             .combinedClickable(
                 onClick = { if (selectionMode) onLongPress() else onTap() },
                 onLongClick = {
@@ -481,17 +471,8 @@ internal fun SharedTransitionScope.LibraryGridBentoCard(
         modifier = modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(if (selected) colors.accentSoft else colors.surface)
-            .veloNeonBorder(
-                cornerRadius = VeloRadii.lg,
-                glowColor = when {
-                    selected -> colors.accent
-                    isFailed -> colors.danger
-                    else -> null
-                },
-                borderWidth = if (selected) 1.5.dp else 1.1.dp,
-                glowIntensity = if (selected) 1.25f else 0.85f
-            )
+            .background(if (selected) VeloDS.sections.library.soft(colors.isDark) else colors.surface)
+            .border(if (selected) 1.5.dp else 1.dp, if (selected) VeloDS.sections.library.primary else colors.hairline, shape)
             .combinedClickable(
                 onClick = { if (selectionMode) onLongPress() else onTap() },
                 onLongClick = {
@@ -987,6 +968,7 @@ internal fun LibraryFiltersSheet(
             text = str(R.string.action_apply_filters),
             leadingIcon = VeloIcons.Check,
             variant = VeloButtonVariant.Primary,
+            accentColor = VeloDS.sections.library.primary,
             fillWidth = true,
             onClick = onDismiss,
             modifier = Modifier.testTag("filters_sheet_apply_button")

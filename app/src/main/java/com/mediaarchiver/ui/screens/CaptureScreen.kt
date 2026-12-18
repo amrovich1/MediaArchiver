@@ -175,7 +175,7 @@ fun CaptureScreen(
                 VeloBrandHeader(
                     isActiveDownloading = isActiveDownloading,
                     activeCount = activeCount,
-                    greetingText = if (isArabicUi) "أهلاً بيك" else "Welcome back",
+                    greetingText = if (isArabicUi) "أهلًا بيك" else "Welcome back",
                     modifier = Modifier.fillMaxWidth(),
                     trailingContent = {
                         VeloGoogleRingPill(
@@ -198,11 +198,18 @@ fun CaptureScreen(
                         Text(
                             text = if (isArabicUi) "عايز تحمّل إيه النهاردة؟" else "What do you want to download?",
                             style = VeloDS.type.display.copy(
-                                fontSize = if (isArabicUi) 22.sp else 20.sp,
+                                fontSize = 23.sp,
                                 lineHeight = 29.sp
                             ),
                             color = colors.textPrimary,
                             maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = if (isArabicUi) "الصق الرابط وخلاص، الباقي علينا" else "Paste the link, we handle the rest",
+                            style = VeloDS.type.body,
+                            color = colors.textSecondary,
+                            maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
@@ -222,8 +229,8 @@ fun CaptureScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(VeloRadii.lg))
-                        .background(homePalette.gradient())
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(androidx.compose.ui.graphics.Color(0xFF009E8F), androidx.compose.ui.graphics.Color(0xFF00B4D8))))
                         .padding(VeloSpacing.md),
                     verticalArrangement = Arrangement.spacedBy(VeloSpacing.sm)
                 ) {
@@ -234,14 +241,19 @@ fun CaptureScreen(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                    Text(
+                        text = if (isArabicUi) "انسخ رابط أي فيديو أو صورة والصقه، واحنا نهتم بالباقي." else "Copy any video or image link and paste it here.",
+                        style = VeloDS.type.caption,
+                        color = Color.White.copy(alpha = 0.92f)
+                    )
 
                     // White pill input container with accessible 48dp Paste button (shows toast if empty)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(VeloRadii.md))
+                            .clip(RoundedCornerShape(14.dp))
                             .background(Color.White)
-                            .padding(start = 12.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+                            .padding(6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
@@ -253,7 +265,7 @@ fun CaptureScreen(
                                 Text(
                                     text = if (isArabicUi) "https://..." else "https://...",
                                     style = VeloDS.type.monoTabular,
-                                    color = Color(0xFF7E8796),
+                                    color = Color(0xFF94A3B8),
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -303,8 +315,8 @@ fun CaptureScreen(
                             modifier = Modifier
                                 .minimumInteractiveComponentSize()
                                 .veloPressScale(pasteInteraction)
-                                .clip(RoundedCornerShape(VeloRadii.sm))
-                                .background(homePalette.gradientEnd)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(Color(0xFF0F766E))
                                 .clickable(
                                     interactionSource = pasteInteraction,
                                     indication = null,
@@ -321,7 +333,7 @@ fun CaptureScreen(
                                         viewModel.onUrlChanged(pasted)
                                     }
                                 }
-                                .padding(horizontal = 12.dp, vertical = 10.dp)
+                                .padding(horizontal = 16.dp, vertical = 8.dp)
                                 .testTag("paste_url_button"),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(5.dp)
@@ -333,7 +345,7 @@ fun CaptureScreen(
                                 modifier = Modifier.size(17.dp)
                             )
                             Text(
-                                text = if (isArabicUi) "لصق" else "Paste",
+                                text = if (isArabicUi) "الصق" else "Paste",
                                 style = VeloDS.type.caption.copy(fontWeight = FontWeight.Bold),
                                 color = Color.White,
                                 maxLines = 1,
@@ -342,47 +354,14 @@ fun CaptureScreen(
                         }
                     }
 
-                    // Action chips inside hero card (Browser Sniffer + Force Direct)
-                    Row(
+                    if (state.urlInput.isNotBlank() &&
+                        state.inspect !is InspectUi.DirectReady &&
+                        state.inspect !is InspectUi.TorrentReady
+                    ) Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        val snifferInteraction = remember { MutableInteractionSource() }
-                        Row(
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .veloPressScale(snifferInteraction)
-                                .clip(RoundedCornerShape(VeloRadii.pill))
-                                .background(Color.White.copy(alpha = 0.20f))
-                                .clickable(
-                                    interactionSource = snifferInteraction,
-                                    indication = null,
-                                    role = Role.Button
-                                ) {
-                                    viewModel.dismissSnifferPrompt()
-                                    onOpenBrowser(com.mediaarchiver.engine.cleanUrl(state.urlInput) ?: "https://google.com")
-                                }
-                                .padding(horizontal = 12.dp, vertical = 8.dp)
-                                .testTag("open_webview_sniffer_button"),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
-                        ) {
-                            Icon(
-                                imageVector = VeloIcons.Public,
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Text(
-                                text = str(R.string.action_webview_sniffer),
-                                style = VeloDS.type.caption.copy(fontWeight = FontWeight.SemiBold),
-                                color = Color.White,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-
                         if (state.urlInput.isNotBlank() &&
                             state.inspect !is InspectUi.DirectReady &&
                             state.inspect !is InspectUi.TorrentReady
@@ -428,24 +407,16 @@ fun CaptureScreen(
                         style = VeloDS.type.title.copy(fontWeight = FontWeight.Bold),
                         color = colors.textPrimary
                     )
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(VeloSpacing.sm)) {
-                        HomeQuickCard(if (isArabicUi) "تحميلاتي" else "Downloads", VeloIcons.Queue, VeloDS.sections.downloads, if (activeCount > 0) activeCount.toString() else null, onOpenDownloads, Modifier.weight(1f))
-                        HomeQuickCard(if (isArabicUi) "مكتبتي" else "Library", VeloIcons.Library, VeloDS.sections.library, null, onOpenLibrary, Modifier.weight(1f))
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        HomeQuickCard(if (isArabicUi) "تحميلاتي" else "Downloads", VeloIcons.Queue, VeloDS.sections.downloads, if (activeCount > 0) (if (isArabicUi) "$activeCount شغالين دلوقتي" else "$activeCount active now") else null, onOpenDownloads, Modifier.weight(1f))
+                        HomeQuickCard(if (isArabicUi) "مكتبتي" else "Library", VeloIcons.Library, VeloDS.sections.library, if (isArabicUi) "كل ملفاتك هنا" else "All your files", onOpenLibrary, Modifier.weight(1f))
                     }
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(VeloSpacing.sm)) {
-                        HomeQuickCard(if (isArabicUi) "متصفح Velo" else "Velo Browser", VeloIcons.Public, VeloDS.sections.browser, null, { onOpenBrowser("https://google.com") }, Modifier.weight(1f))
-                        HomeQuickCard(if (isArabicUi) "الأدوات" else "Tools", VeloIcons.Fix, VeloDS.sections.tools, null, onOpenTools, Modifier.weight(1f))
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        HomeQuickCard(if (isArabicUi) "المتصفح" else "Browser", VeloIcons.Public, VeloDS.sections.browser, if (isArabicUi) "تصفّح وحمّل" else "Browse & download", { onOpenBrowser("https://google.com") }, Modifier.weight(1f))
+                        HomeQuickCard(if (isArabicUi) "الأدوات" else "Tools", VeloIcons.Fix, VeloDS.sections.tools, if (isArabicUi) "قصّ، حوّل، وضغط" else "Trim, convert, compress", onOpenTools, Modifier.weight(1f))
                     }
                 }
 
-                if (state.urlInput.isBlank() && state.inspect is InspectUi.Idle) {
-                    ProfileQuickSelectorRow(
-                        profiles = state.presetProfiles,
-                        selectedProfileId = state.selectedProfileId,
-                        isArabic = isArabicUi,
-                        onSelect = viewModel::selectPresetProfile
-                    )
-                }
 
                 if (state.urlInput.isNotBlank()) {
                     VeloBentoCard(
@@ -1064,10 +1035,10 @@ private fun HomeQuickCard(
             .clip(RoundedCornerShape(20.dp))
             .background(palette.gradient())
             .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick)
-            .padding(VeloSpacing.md),
+            .padding(16.dp),
         verticalArrangement = Arrangement.SpaceBetween
     ) {
-        Icon(imageVector = icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(28.dp))
+        Icon(imageVector = icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(30.dp))
         Column {
             Text(text = title, style = VeloDS.type.title.copy(fontWeight = FontWeight.Bold), color = Color.White, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
             if (!liveValue.isNullOrBlank()) {

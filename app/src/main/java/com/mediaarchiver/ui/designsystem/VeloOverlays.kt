@@ -85,7 +85,7 @@ fun VeloBottomSheet(
                     .background(colors.surface)
                     .border(
                         width = 0.9.dp,
-                        color = colors.accent.copy(alpha = 0.28f),
+                        color = colors.hairline,
                         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
                     )
                     .clickable(

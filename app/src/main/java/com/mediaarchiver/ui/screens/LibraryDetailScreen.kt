@@ -71,7 +71,6 @@ import com.mediaarchiver.ui.designsystem.VeloIcons
 import com.mediaarchiver.ui.designsystem.VeloRadii
 import com.mediaarchiver.ui.designsystem.VeloSpacing
 import com.mediaarchiver.ui.designsystem.VeloTextField
-import com.mediaarchiver.ui.designsystem.veloNeonBorder
 import com.mediaarchiver.ui.theme.str
 import java.text.DateFormat
 import java.util.Date
@@ -162,7 +161,7 @@ internal fun SharedTransitionScope.LibraryDetailScreen(
                         Icon(
                             imageVector = if (task.isFavorite) VeloIcons.Favorite else VeloIcons.FavoriteBorder,
                             contentDescription = str(R.string.filter_favorites),
-                            tint = if (task.isFavorite) colors.accent else colors.textSecondary
+                            tint = if (task.isFavorite) VeloDS.sections.library.primary else colors.textSecondary
                         )
                     }
                     IconButton(
@@ -172,7 +171,7 @@ internal fun SharedTransitionScope.LibraryDetailScreen(
                         Icon(
                             imageVector = VeloIcons.Privacy,
                             contentDescription = str(R.string.private_vault_toggle),
-                            tint = if (task.isPrivateVault) colors.accent else colors.textSecondary
+                            tint = if (task.isPrivateVault) VeloDS.sections.library.primary else colors.textSecondary
                         )
                     }
                     if (!isFailed && !task.outputUri.isNullOrBlank()) {
@@ -225,7 +224,6 @@ internal fun SharedTransitionScope.LibraryDetailScreen(
                     .aspectRatio(16f / 9f)
                     .clip(RoundedCornerShape(VeloRadii.xl))
                     .background(colors.surfaceHigh)
-                    .veloNeonBorder(cornerRadius = VeloRadii.xl, glowIntensity = 1.0f)
                     .clickable(enabled = !isFailed) { onPlayVideoOrAudio() },
                 contentAlignment = Alignment.Center
             ) {
@@ -240,7 +238,7 @@ internal fun SharedTransitionScope.LibraryDetailScreen(
                     Icon(
                         imageVector = if (task.isAudioOnly) VeloIcons.Audio else VeloIcons.Video,
                         contentDescription = null,
-                        tint = if (isFailed) colors.danger else colors.accent,
+                        tint = if (isFailed) colors.danger else VeloDS.sections.library.primary,
                         modifier = Modifier.size(48.dp)
                     )
                 }
@@ -311,7 +309,7 @@ internal fun SharedTransitionScope.LibraryDetailScreen(
                         if (task.fileSizeBytes > 0L) formatBytes(task.fileSizeBytes) else null
                     ).joinToString(" • "),
                     style = VeloDS.type.monoTabular,
-                    color = colors.accent
+                    color = VeloDS.sections.library.primary
                 )
 
                 if (task.checksumStatus.isNotBlank()) {
@@ -323,7 +321,7 @@ internal fun SharedTransitionScope.LibraryDetailScreen(
                             .clip(RoundedCornerShape(VeloRadii.pill))
                             .background(
                                 when {
-                                    isVerified -> colors.accentSoft
+                                    isVerified -> VeloDS.sections.accounts.soft(colors.isDark)
                                     isMismatch -> colors.dangerSoft
                                     else -> colors.surfaceHigh
                                 }
@@ -338,7 +336,7 @@ internal fun SharedTransitionScope.LibraryDetailScreen(
                             },
                             style = VeloDS.type.caption.copy(fontWeight = FontWeight.SemiBold),
                             color = when {
-                                isVerified -> colors.accent
+                                isVerified -> VeloDS.states.success
                                 isMismatch -> colors.danger
                                 else -> colors.textSecondary
                             }
@@ -353,6 +351,7 @@ internal fun SharedTransitionScope.LibraryDetailScreen(
                         text = if (isNonAvDirect) str(R.string.action_open_file) else str(R.string.action_play),
                         leadingIcon = if (isNonAvDirect) VeloIcons.Folder else VeloIcons.Play,
                         variant = VeloButtonVariant.Primary,
+                        accentColor = VeloDS.sections.library.primary,
                         fillWidth = true,
                         onClick = onPlayVideoOrAudio,
                         modifier = Modifier.testTag("detail_play_button")
@@ -528,7 +527,7 @@ internal fun SharedTransitionScope.LibraryDetailScreen(
                     Text(
                         text = str(R.string.org_manage_btn),
                         style = VeloDS.type.caption.copy(fontWeight = FontWeight.SemiBold),
-                        color = colors.accent,
+                        color = VeloDS.sections.library.primary,
                         modifier = Modifier
                             .clip(RoundedCornerShape(VeloRadii.sm))
                             .clickable(onClick = onOpenOrgManager)
@@ -641,7 +640,7 @@ internal fun SharedTransitionScope.LibraryDetailScreen(
                         Icon(
                             imageVector = VeloIcons.Copy,
                             contentDescription = str(R.string.action_copy_url),
-                            tint = colors.accent
+                            tint = VeloDS.sections.library.primary
                         )
                     }
                 }

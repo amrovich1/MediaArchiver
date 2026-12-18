@@ -43,6 +43,7 @@ import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.WorkspacePremium
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Label
@@ -125,6 +126,7 @@ object VeloIcons {
     val Share = Icons.Rounded.Share
     val Video = Icons.Rounded.VideoFile
     val Audio = Icons.Rounded.AudioFile
+    val Image = Icons.Rounded.Image
     val Playlist = Icons.Rounded.PlaylistPlay
     val Clip = Icons.Rounded.ContentCut
     val Subtitles = Icons.Rounded.Subtitles

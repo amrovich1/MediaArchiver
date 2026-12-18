@@ -189,6 +189,7 @@ internal fun BrowserCapturedMediaSheet(
                     text = str(R.string.browser_download_selected, filteredItems.size),
                     leadingIcon = VeloIcons.Capture,
                     variant = VeloButtonVariant.Primary,
+                    accentColor = VeloDS.sections.browser.primary,
                     onClick = { onDownloadSelected(filteredItems) },
                     modifier = Modifier
                         .weight(1.3f)
@@ -288,6 +289,7 @@ private fun CapturedMediaRow(
                 text = str(R.string.action_download),
                 leadingIcon = VeloIcons.Capture,
                 variant = VeloButtonVariant.Primary,
+                accentColor = VeloDS.sections.browser.primary,
                 onClick = onDownload,
                 modifier = Modifier.weight(1f)
             )
@@ -384,6 +386,7 @@ internal fun BrowserDiagnosticsSheet(
         VeloButton(
             text = str(R.string.action_close),
             variant = VeloButtonVariant.Primary,
+            accentColor = VeloDS.sections.browser.primary,
             fillWidth = true,
             onClick = onDismiss
         )

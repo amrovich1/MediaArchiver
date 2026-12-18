@@ -24,6 +24,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.Transform
@@ -63,6 +65,7 @@ fun ToolsScreen(
     onOpenPaywall: () -> Unit,
     onOpenEngineSettings: () -> Unit,
     onOpenProfilesSettings: () -> Unit,
+    onOpenAccounts: () -> Unit = {},
     onShowMessage: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -75,6 +78,7 @@ fun ToolsScreen(
     val isProActive = entitlement.isProActive
 
     var powerSheetTab by remember { mutableStateOf<PowerToolsTab?>(null) }
+    var studioPreset by remember { mutableStateOf(com.mediaarchiver.studio.StudioConversionPreset.AUDIO_AAC) }
 
     Box(
         modifier = modifier.fillMaxSize(),
@@ -101,8 +105,8 @@ fun ToolsScreen(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(44.dp)
-                            .clip(RoundedCornerShape(VeloRadii.md))
+                            .size(42.dp)
+                            .clip(androidx.compose.foundation.shape.CircleShape)
                             .background(toolsPalette.gradient()),
                         contentAlignment = Alignment.Center
                     ) {
@@ -121,24 +125,39 @@ fun ToolsScreen(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
+                        Text(
+                            text = if (isArabic) "خدمات إضافية على ملفاتك" else "Extra services for your files",
+                            style = VeloDS.type.caption,
+                            color = colors.textSecondary,
+                            maxLines = 1
+                        )
                     }
                 }
             }
 
             // Tool cards: every single card launches a real working feature
             ToolActionCard(
-                title = if (isArabic) "استوديو التحويل" else "Conversion Studio",
+                title = if (isArabic) "حوّل فيديو لصوت" else "Convert video to audio",
+                subtitle = if (isArabic) "صوت M4A بجودة واضحة" else "Clear-quality M4A audio",
                 badgeText = if (isArabic) "مجاني" else "FREE",
                 badgeColor = VeloDS.states.success,
                 accentColor = toolsPalette.primary,
                 softColor = toolsPalette.soft(colors.isDark),
-                icon = Icons.Rounded.Transform,
+                icon = Icons.Rounded.MusicNote,
                 testTag = "tool_card_studio",
-                onClick = { powerSheetTab = PowerToolsTab.STUDIO }
+                onClick = { studioPreset = com.mediaarchiver.studio.StudioConversionPreset.AUDIO_AAC; powerSheetTab = PowerToolsTab.STUDIO }
+            )
+
+            ToolActionCard(
+                title = if (isArabic) "صغّر حجم ملف" else "Compress a file",
+                subtitle = if (isArabic) "نفس الجودة تقريبًا، حجم أقل" else "Similar quality, smaller size",
+                badgeText = "", badgeColor = toolsPalette.primary, accentColor = toolsPalette.primary, softColor = toolsPalette.soft(colors.isDark), icon = Icons.Rounded.Transform, testTag = "tool_card_compress",
+                onClick = { studioPreset = com.mediaarchiver.studio.StudioConversionPreset.COMPRESS_720P; powerSheetTab = PowerToolsTab.STUDIO }
             )
 
             ToolActionCard(
                 title = if (isArabic) "إرسال من الكمبيوتر" else "Send from PC",
+                subtitle = if (isArabic) "امسح الكود وابعت ملفاتك" else "Scan the code and send your files",
                 badgeText = if (isProActive) {
                     if (isArabic) "مفتوح" else "UNLOCKED"
                 } else "PRO",
@@ -151,7 +170,8 @@ fun ToolsScreen(
             )
 
             ToolActionCard(
-                title = if (isArabic) "الأتمتة وWebDAV" else "Automation & WebDAV",
+                title = if (isArabic) "رتّب تحميلاتك تلقائيًا" else "Organize downloads automatically",
+                subtitle = if (isArabic) "قواعد تنقل ملفاتك لوحدها" else "Rules that file downloads for you",
                 badgeText = if (isProActive) {
                     if (isArabic) "مفتوح" else "UNLOCKED"
                 } else "PRO",
@@ -164,7 +184,8 @@ fun ToolsScreen(
             )
 
             ToolActionCard(
-                title = if (isArabic) "المتصفح الذكي" else "Smart Browser",
+                title = if (isArabic) "متصفح Velo" else "Velo Browser",
+                subtitle = if (isArabic) "افتح أي موقع وحمّل منه مباشرة" else "Open any site and download from it",
                 badgeText = if (isArabic) "مجاني" else "FREE",
                 badgeColor = VeloDS.states.success,
                 accentColor = browserPalette.primary,
@@ -176,6 +197,7 @@ fun ToolsScreen(
 
             ToolActionCard(
                 title = if (isArabic) "قفل الخزنة" else "Vault Lock",
+                subtitle = if (isArabic) "رمز سري إضافي لملفاتك الخاصة" else "An extra secret code for private files",
                 badgeText = if (isProActive) {
                     if (isArabic) "مفتوح" else "UNLOCKED"
                 } else "PRO",
@@ -188,7 +210,8 @@ fun ToolsScreen(
             )
 
             ToolActionCard(
-                title = if (isArabic) "بروتوكولات التحميل" else "Download Protocols",
+                title = if (isArabic) "طريقة التحميل من المواقع" else "How sites are downloaded",
+                subtitle = if (isArabic) "للمستخدمين المتقدمين" else "For advanced users",
                 badgeText = if (isArabic) "إعدادات" else "CONFIG",
                 badgeColor = VeloDS.sections.downloads.labelColor(colors.isDark),
                 accentColor = VeloDS.sections.downloads.primary,
@@ -199,7 +222,8 @@ fun ToolsScreen(
             )
 
             ToolActionCard(
-                title = if (isArabic) "ملفات حسب النوع" else "File-Type Profiles",
+                title = if (isArabic) "حفظ كل نوع في مجلده" else "Save each type in its folder",
+                subtitle = if (isArabic) "فيديو وصوت وصور، كل حاجة في مكانها" else "Video, audio and images, each in place",
                 badgeText = if (isArabic) "مجاني" else "FREE",
                 badgeColor = VeloDS.states.success,
                 accentColor = VeloDS.sections.library.primary,
@@ -209,6 +233,13 @@ fun ToolsScreen(
                 onClick = onOpenProfilesSettings
             )
 
+            ToolActionCard(
+                title = if (isArabic) "حساباتي" else "My accounts",
+                subtitle = if (isArabic) "اربط حساباتك عشان تحمّل المحتوى الخاص بيك" else "Link accounts for your private content",
+                badgeText = "", badgeColor = accountsPalette.primary, accentColor = accountsPalette.primary, softColor = accountsPalette.soft(colors.isDark), icon = Icons.Rounded.Person, testTag = "tool_card_accounts",
+                onClick = onOpenAccounts
+            )
+
             Spacer(modifier = Modifier.height(12.dp))
         }
     }
@@ -216,6 +247,7 @@ fun ToolsScreen(
     VeloPowerToolsSheet(
         visible = powerSheetTab != null,
         initialTab = powerSheetTab ?: PowerToolsTab.STUDIO,
+        initialStudioPreset = studioPreset,
         isProActive = isProActive,
         onOpenPaywall = onOpenPaywall,
         onShowMessage = onShowMessage,
@@ -226,6 +258,7 @@ fun ToolsScreen(
 @Composable
 private fun ToolActionCard(
     title: String,
+    subtitle: String? = null,
     badgeText: String,
     badgeColor: Color,
     accentColor: Color,
@@ -240,45 +273,59 @@ private fun ToolActionCard(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 64.dp)
+            .heightIn(min = 68.dp)
             .veloPressScale(interaction, pressedScale = 0.98f)
-            .clip(RoundedCornerShape(VeloRadii.lg))
+            .clip(RoundedCornerShape(18.dp))
             .background(colors.surface)
-            .border(1.dp, colors.hairline.copy(alpha = 0.72f), RoundedCornerShape(VeloRadii.lg))
+            .border(1.dp, colors.hairline, RoundedCornerShape(18.dp))
             .clickable(
                 interactionSource = interaction,
                 indication = null,
                 role = Role.Button,
                 onClick = onClick
             )
-            .padding(horizontal = VeloSpacing.md, vertical = VeloSpacing.sm)
+            .padding(14.dp)
             .testTag(testTag),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(VeloSpacing.sm)
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Box(
             modifier = Modifier
-                .size(44.dp)
-                .clip(RoundedCornerShape(VeloRadii.md))
-                .background(softColor),
+                .size(46.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(accentColor, androidx.compose.ui.graphics.lerp(accentColor, Color.Black, 0.28f)))),
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
                 tint = Color.White,
-                modifier = Modifier.size(22.dp)
+                modifier = Modifier.size(23.dp)
             )
         }
-        Text(
-            text = title,
-            style = VeloDS.type.title,
-            color = colors.textPrimary,
-            maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f)
-        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(text = title, style = VeloDS.type.title, color = colors.textPrimary, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+            if (!subtitle.isNullOrBlank()) Text(text = subtitle, style = VeloDS.type.caption, color = colors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        if (badgeText.isNotBlank()) {
+            val isProBadge = badgeText == "PRO"
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .then(
+                        if (isProBadge) Modifier.veloGoldSweep(cornerRadius = 999.dp)
+                        else Modifier.background(badgeColor.copy(alpha = 0.14f))
+                    )
+                    .padding(horizontal = 10.dp, vertical = 3.dp)
+            ) {
+                Text(
+                    text = badgeText,
+                    style = VeloDS.type.caption.copy(fontWeight = FontWeight.ExtraBold),
+                    color = if (isProBadge) Color(0xFF451A03) else badgeColor,
+                    maxLines = 1
+                )
+            }
+        }
         Icon(
             imageVector = VeloIcons.ChevronRight,
             contentDescription = null,

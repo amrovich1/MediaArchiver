@@ -1,5 +1,8 @@
 package com.mediaarchiver.ui.screens
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -83,11 +86,16 @@ fun QueueScreen(
                 .padding(horizontal = VeloSpacing.md, vertical = VeloSpacing.sm),
             verticalArrangement = Arrangement.spacedBy(VeloSpacing.sm)
         ) {
-            Text(
-                text = str(R.string.nav_queue),
-                style = VeloDS.type.display,
-                color = colors.textPrimary
-            )
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Box(
+                    modifier = Modifier.size(42.dp).clip(androidx.compose.foundation.shape.CircleShape).background(downloadsPalette.gradient()),
+                    contentAlignment = Alignment.Center
+                ) { Icon(imageVector = VeloIcons.Queue, contentDescription = null, tint = androidx.compose.ui.graphics.Color.White, modifier = Modifier.size(22.dp)) }
+                Column {
+                    Text(text = str(R.string.nav_queue), style = VeloDS.type.display, color = colors.textPrimary, maxLines = 1)
+                    Text(text = if (isArabic) "تابع كل تحميل خطوة بخطوة" else "Follow every download step by step", style = VeloDS.type.caption, color = colors.textSecondary, maxLines = 1)
+                }
+            }
 
             Row(horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs)) {
                 listOf("الكل" to "All", "جاري" to "Active", "مكتمل" to "Done", "فشل" to "Failed").forEachIndexed { i, label ->

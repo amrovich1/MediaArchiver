@@ -254,7 +254,7 @@ fun VeloFloatingDock(
                             Text(
                                 text = item.label,
                                 style = VeloDS.type.caption.copy(
-                                    fontSize = 11.sp,
+                                    fontSize = if (item.id == "premium") 10.sp else 11.sp,
                                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
                                 ),
                                 color = tint,
@@ -364,7 +364,7 @@ fun VeloAdaptiveRail(
                             Text(
                                 text = item.badgeCount.toString(),
                                 style = VeloDS.type.monoTabular.copy(
-                                    fontSize = 11.sp,
+                                    fontSize = if (item.id == "premium") 10.sp else 11.sp,
                                     fontWeight = FontWeight.Bold
                                 ),
                                 color = Color.White
@@ -383,7 +383,7 @@ fun VeloAdaptiveRail(
                 Text(
                     text = item.label,
                     style = VeloDS.type.caption.copy(
-                        fontSize = 11.sp,
+                        fontSize = if (item.id == "premium") 10.sp else 11.sp,
                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
                     ),
                     color = tint,

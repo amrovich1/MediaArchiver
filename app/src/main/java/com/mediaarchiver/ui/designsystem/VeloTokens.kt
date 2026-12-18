@@ -47,7 +47,10 @@ data class VeloSectionTokens(
     val premiumShineHighlight: Color
 ) {
     fun premiumBrush(): Brush = Brush.linearGradient(
-        colors = listOf(premium.gradientStart, premiumGradientMid, premium.gradientEnd)
+        colors = listOf(
+            Color(0xFF8A5A00), Color(0xFFB97E10), Color(0xFFE3A81C),
+            Color(0xFFF6C453), Color(0xFFD99A16)
+        )
     )
 }
 
@@ -70,8 +73,8 @@ data class VeloStateColors(
 val VeloSections = VeloSectionTokens(
     homeCapture = VeloSectionPalette(
         primary = Color(0xFF00B8A9),
-        gradientStart = Color(0xFF00CDBE),
-        gradientEnd = Color(0xFF009E8C),
+        gradientStart = Color(0xFF009E8F),
+        gradientEnd = Color(0xFF00C9B7),
         onPrimary = Color(0xFFFFFFFF),
         softDark = Color(0xFF0E3835),
         softLight = Color(0xFFD9F5F2),
@@ -80,8 +83,8 @@ val VeloSections = VeloSectionTokens(
     ),
     downloads = VeloSectionPalette(
         primary = Color(0xFF2F7CF6),
-        gradientStart = Color(0xFF4DA3FF),
-        gradientEnd = Color(0xFF1D5FD1),
+        gradientStart = Color(0xFF2563EB),
+        gradientEnd = Color(0xFF38BDF8),
         onPrimary = Color(0xFFFFFFFF),
         softDark = Color(0xFF142A4C),
         softLight = Color(0xFFE3EEFF),
@@ -90,8 +93,8 @@ val VeloSections = VeloSectionTokens(
     ),
     library = VeloSectionPalette(
         primary = Color(0xFF7C5CFF),
-        gradientStart = Color(0xFF9B7BFF),
-        gradientEnd = Color(0xFF5B3DF0),
+        gradientStart = Color(0xFF7C3AED),
+        gradientEnd = Color(0xFFC026D3),
         onPrimary = Color(0xFFFFFFFF),
         softDark = Color(0xFF261D4C),
         softLight = Color(0xFFEEE9FF),
@@ -100,8 +103,8 @@ val VeloSections = VeloSectionTokens(
     ),
     tools = VeloSectionPalette(
         primary = Color(0xFFF97316),
-        gradientStart = Color(0xFFFB923C),
-        gradientEnd = Color(0xFFEA580C),
+        gradientStart = Color(0xFFEA580C),
+        gradientEnd = Color(0xFFF59E0B),
         onPrimary = Color(0xFFFFFFFF),
         softDark = Color(0xFF3E2210),
         softLight = Color(0xFFFFEFE3),
@@ -110,8 +113,8 @@ val VeloSections = VeloSectionTokens(
     ),
     accounts = VeloSectionPalette(
         primary = Color(0xFF16A34A),
-        gradientStart = Color(0xFF22C55E),
-        gradientEnd = Color(0xFF15803D),
+        gradientStart = Color(0xFF15803D),
+        gradientEnd = Color(0xFF22C55E),
         onPrimary = Color(0xFFFFFFFF),
         softDark = Color(0xFF103520),
         softLight = Color(0xFFE1F7E9),
@@ -120,8 +123,8 @@ val VeloSections = VeloSectionTokens(
     ),
     browser = VeloSectionPalette(
         primary = Color(0xFF0EA5C6),
-        gradientStart = Color(0xFF38BDF8),
-        gradientEnd = Color(0xFF0284C7),
+        gradientStart = Color(0xFF0284C7),
+        gradientEnd = Color(0xFF22D3EE),
         onPrimary = Color(0xFFFFFFFF),
         softDark = Color(0xFF10303E),
         softLight = Color(0xFFDEF3FA),
@@ -130,8 +133,8 @@ val VeloSections = VeloSectionTokens(
     ),
     settings = VeloSectionPalette(
         primary = Color(0xFF64748B),
-        gradientStart = Color(0xFF94A3B8),
-        gradientEnd = Color(0xFF475569),
+        gradientStart = Color(0xFF334155),
+        gradientEnd = Color(0xFF64748B),
         onPrimary = Color(0xFFFFFFFF),
         softDark = Color(0xFF232C3B),
         softLight = Color(0xFFEAEEF3),
@@ -140,8 +143,8 @@ val VeloSections = VeloSectionTokens(
     ),
     premium = VeloSectionPalette(
         primary = Color(0xFFD99A16),
-        gradientStart = Color(0xFFF6C453),
-        gradientEnd = Color(0xFFB97E10),
+        gradientStart = Color(0xFF8A5A00),
+        gradientEnd = Color(0xFFD99A16),
         onPrimary = Color(0xFF451A03),
         softDark = Color(0xFF3A2D0B),
         softLight = Color(0xFFFDF3D1),
@@ -315,8 +318,8 @@ fun buildVeloTypeScale(isArabic: Boolean): VeloTypeScale {
         display = TextStyle(
             fontFamily = primaryFamily,
             fontWeight = FontWeight.Bold,
-            fontSize = 26.sp,
-            lineHeight = 35.sp,
+            fontSize = 23.sp,
+            lineHeight = 30.sp,
             letterSpacing = letterSp
         ),
         headline = TextStyle(
@@ -329,8 +332,8 @@ fun buildVeloTypeScale(isArabic: Boolean): VeloTypeScale {
         title = TextStyle(
             fontFamily = primaryFamily,
             fontWeight = FontWeight.SemiBold,
-            fontSize = 16.sp,
-            lineHeight = 23.sp,
+            fontSize = 15.5.sp,
+            lineHeight = 22.sp,
             letterSpacing = 0.sp
         ),
         body = TextStyle(
@@ -361,8 +364,8 @@ fun buildVeloTypeScale(isArabic: Boolean): VeloTypeScale {
 object VeloSpacing {
     val xxs = 4.dp
     val xs = 8.dp
-    val sm = 12.dp
-    val md = 16.dp
+    val sm = 11.dp
+    val md = 18.dp
     val lg = 24.dp
     val xl = 32.dp
 }
@@ -371,8 +374,8 @@ object VeloSpacing {
  * Identity pack v4 radii: card = 20dp, button = 16dp, min touch target = 48dp, icon = 24dp.
  */
 object VeloRadii {
-    val sm = 12.dp
-    val md = 16.dp
+    val sm = 11.dp
+    val md = 18.dp
     val lg = 20.dp
     val xl = 26.dp
     val pill = 999.dp
@@ -381,7 +384,7 @@ object VeloRadii {
 object VeloSizes {
     val touchTargetMin = 48.dp
     val iconStandard = 24.dp
-    val screenPadding = 16.dp
+    val screenPadding = 18.dp
 }
 
 val LocalVeloColors = staticCompositionLocalOf { VeloSoftDarkTokens }

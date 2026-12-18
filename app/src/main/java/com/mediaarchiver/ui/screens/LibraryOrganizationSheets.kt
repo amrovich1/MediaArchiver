@@ -212,6 +212,7 @@ internal fun LibraryManageOrgSheet(
             VeloButton(
                 text = str(R.string.action_done),
                 variant = VeloButtonVariant.Primary,
+                accentColor = VeloDS.sections.library.primary,
                 fillWidth = true,
                 onClick = onDismiss
             )
@@ -619,6 +620,7 @@ internal fun VaultStorageStatsSheet(
             VeloButton(
                 text = str(R.string.action_done),
                 variant = VeloButtonVariant.Primary,
+                accentColor = VeloDS.sections.library.primary,
                 fillWidth = true,
                 onClick = onDismiss
             )
@@ -746,6 +748,7 @@ internal fun TrashBinSheet(
             VeloButton(
                 text = str(R.string.action_close),
                 variant = VeloButtonVariant.Primary,
+                accentColor = VeloDS.sections.library.primary,
                 fillWidth = true,
                 onClick = onDismiss
             )
@@ -971,6 +974,7 @@ internal fun BulkRenameSheet(
                     text = str(R.string.bulk_rename_apply),
                     leadingIcon = VeloIcons.Check,
                     variant = VeloButtonVariant.Primary,
+                    accentColor = VeloDS.sections.library.primary,
                     onClick = { onApply(activeRule) },
                     modifier = Modifier
                         .weight(1.2f)

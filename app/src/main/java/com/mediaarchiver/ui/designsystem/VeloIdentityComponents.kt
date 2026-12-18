@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -57,6 +58,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -104,12 +107,24 @@ fun VeloInfoIconButton(
             .then(if (testTag != null) Modifier.testTag(testTag) else Modifier),
         contentAlignment = Alignment.Center
     ) {
-        Icon(
-            imageVector = Icons.Rounded.Info,
-            contentDescription = null,
-            tint = tint.copy(alpha = 0.85f),
-            modifier = Modifier.size(18.dp)
-        )
+        // Identity .set-info: 44dp sky circle, 2dp border, italic serif "i".
+        Box(
+            modifier = Modifier
+                .size(44.dp)
+                .clip(CircleShape)
+                .background(if (colors.isDark) Color(0xFF0C4A6E) else Color(0xFFE0F2FE))
+                .border(2.dp, Color(0xFF38BDF8), CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = "i",
+                color = if (colors.isDark) Color(0xFFBAE6FD) else Color(0xFF0369A1),
+                fontFamily = FontFamily.Serif,
+                fontStyle = FontStyle.Italic,
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = 20.sp
+            )
+        }
     }
 
     if (showSheet) {
@@ -120,7 +135,7 @@ fun VeloInfoIconButton(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = VeloSpacing.md, vertical = VeloSpacing.sm),
+                    .padding(horizontal = 18.dp, vertical = 11.dp),
                 verticalArrangement = Arrangement.spacedBy(VeloSpacing.sm)
             ) {
                 Text(
@@ -129,22 +144,22 @@ fun VeloInfoIconButton(
                     color = VeloDS.colors.textPrimary
                 )
                 InfoExplainRow(
-                    label = if (isArabic) "الفائدة" else "Benefit",
+                    label = if (isArabic) "الفايدة" else "Benefit",
                     body = benefit,
                     accent = VeloDS.states.success
                 )
-                if (!useCase.isNullOrBlank()) {
-                    InfoExplainRow(
-                        label = if (isArabic) "متى تستخدمه؟" else "When to use",
-                        body = useCase,
-                        accent = VeloDS.sections.homeCapture.primary
-                    )
-                }
                 if (!risk.isNullOrBlank()) {
                     InfoExplainRow(
-                        label = if (isArabic) "تنبيه" else "Caution",
+                        label = if (isArabic) "الضرر" else "Harm",
                         body = risk,
                         accent = VeloDS.states.warning
+                    )
+                }
+                if (!useCase.isNullOrBlank()) {
+                    InfoExplainRow(
+                        label = if (isArabic) "استخدمه إمتى" else "Use it when",
+                        body = useCase,
+                        accent = VeloDS.sections.homeCapture.primary
                     )
                 }
                 Spacer(modifier = Modifier.height(VeloSpacing.xs))
@@ -168,10 +183,11 @@ private fun InfoExplainRow(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(VeloRadii.md))
-            .background(colors.surfaceHigh)
-            .border(0.75.dp, accent.copy(alpha = 0.35f), RoundedCornerShape(VeloRadii.md))
-            .padding(VeloSpacing.sm),
+            .clip(RoundedCornerShape(14.dp))
+            .background(
+                Brush.linearGradient(listOf(Color(0xFF0C4A6E), Color(0xFF075985)))
+            )
+            .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         Text(
@@ -181,8 +197,8 @@ private fun InfoExplainRow(
         )
         Text(
             text = body,
-            style = VeloDS.type.body,
-            color = colors.textPrimary
+            style = VeloDS.type.body.copy(fontSize = 13.sp, lineHeight = 22.sp),
+            color = Color(0xFFE0F2FE)
         )
     }
 }
@@ -205,11 +221,15 @@ fun VeloThemeToggleButton(
 
     Box(
         modifier = modifier
-            .minimumInteractiveComponentSize()
+            .size(width = 56.dp, height = 44.dp)
             .veloPressScale(interaction)
-            .clip(CircleShape)
-            .background(colors.surface)
-            .border(1.dp, colors.hairline.copy(alpha = 0.85f), CircleShape)
+            .clip(RoundedCornerShape(VeloRadii.pill))
+            .background(if (isDark) Color(0xFF1C2A47) else colors.surface)
+            .border(
+                1.5.dp,
+                if (isDark) Color(0xFF2B3D61) else colors.hairline,
+                RoundedCornerShape(VeloRadii.pill)
+            )
             .clickable(
                 interactionSource = interaction,
                 indication = null,
@@ -243,8 +263,8 @@ fun VeloThemeToggleButton(
             Icon(
                 imageVector = if (dark) Icons.Rounded.DarkMode else Icons.Rounded.LightMode,
                 contentDescription = null,
-                tint = if (dark) VeloDS.sections.premium.gradientStart else VeloDS.sections.tools.primary,
-                modifier = Modifier.size(22.dp)
+                tint = if (dark) Color(0xFFFDE68A) else Color(0xFFD97706),
+                modifier = Modifier.size(23.dp)
             )
         }
     }
@@ -279,7 +299,7 @@ fun VeloGoogleRingPill(
             initialValue = 0f,
             targetValue = if (isRtl) -360f else 360f,
             animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 5200, easing = LinearEasing),
+                animation = tween(durationMillis = 4500, easing = LinearEasing),
                 repeatMode = RepeatMode.Restart
             ),
             label = "google_ring_angle"
@@ -289,7 +309,7 @@ fun VeloGoogleRingPill(
 
     val g = VeloDS.google
     val ringColors = remember {
-        listOf(g.blue, g.red, g.yellow, g.green, g.blue)
+        listOf(g.red, g.yellow, g.green, g.blue, g.red)
     }
 
     // Outer padding prevents any clipping; pill clips a rotating full-coverage conic circle so corners stay crisp
@@ -297,7 +317,6 @@ fun VeloGoogleRingPill(
         modifier = modifier
             .minimumInteractiveComponentSize()
             .veloPressScale(interaction)
-            .padding(2.dp)
             .clip(RoundedCornerShape(VeloRadii.pill))
             .drawBehind {
                 val center = Offset(size.width / 2f, size.height / 2f)
@@ -314,7 +333,7 @@ fun VeloGoogleRingPill(
                     )
                 }
             }
-            .padding(2.4.dp)
+            .padding(2.5.dp)
             .clip(RoundedCornerShape(VeloRadii.pill))
             .background(colors.surface)
             .clickable(
@@ -325,29 +344,30 @@ fun VeloGoogleRingPill(
                 haptics.tap()
                 onClick()
             }
-            .padding(horizontal = 10.dp, vertical = 7.dp)
+            .padding(horizontal = 13.dp, vertical = 8.dp)
             .testTag(testTag),
         contentAlignment = Alignment.Center
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(7.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            // Identity: G first (inline-start), label after it; mirrors in RTL.
+            RingedGoogleMark(
+                avatarUrl = if (isSignedIn) avatarUrl else "",
+                size = 24.dp
+            )
             Text(
                 text = displayLabel,
                 style = VeloDS.type.caption.copy(
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 12.sp
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 13.5.sp
                 ),
                 color = colors.textPrimary,
                 maxLines = 1,
                 softWrap = false,
-                overflow = TextOverflow.Ellipsis
-            )
-            // Trailing side (opposite text start), mirrors automatically in RTL vs LTR
-            RingedGoogleMark(
-                avatarUrl = if (isSignedIn) avatarUrl else "",
-                size = 24.dp
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.widthIn(max = 96.dp)
             )
         }
     }
@@ -369,11 +389,7 @@ fun RingedGoogleMark(
             .size(size)
             .clip(CircleShape)
             .background(if (colors.isDark) Color(0xFF1D2330) else Color.White)
-            .border(
-                width = 1.6.dp,
-                brush = Brush.sweepGradient(listOf(g.blue, g.red, g.yellow, g.green, g.blue)),
-                shape = CircleShape
-            ),
+            .border(1.dp, Color(0xFFE2E8F0), CircleShape),
         contentAlignment = Alignment.Center
     ) {
         if (avatarUrl.isNotBlank()) {

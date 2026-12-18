@@ -54,11 +54,11 @@ class VeloEntitlementManager(context: Context) {
 
 object ProCatalogDefaults {
     fun buildDefaultProducts(): List<ProProductUi> = ProPlanId.entries.map { plan ->
-        val fallbackSummary = "${plan.egpLabel} • ${plan.sarLabel} • ${plan.usdLabel}"
+        val fallbackSummary = plan.egpLabel
         val (badgeEn, badgeAr) = when (plan) {
             ProPlanId.WEEKLY -> "Flexible 7-day pass" to "اشتراك مرن 7 أيام"
-            ProPlanId.MONTHLY -> "3-day free trial + 50% launch offer • Best Value" to "تجربة 3 أيام مجانية + خصم إطلاق 50% • الأفضل قيمة"
-            ProPlanId.YEARLY -> "3-day free trial • Save 49%" to "تجربة 3 أيام مجانية • وفر 49%"
+            ProPlanId.MONTHLY -> "A full month" to "شهر كامل"
+            ProPlanId.YEARLY -> "Best value" to "الأوفر"
             ProPlanId.LIFETIME -> "One-time purchase • 50% launch offer" to "دفعة واحدة مدى الحياة • عرض إطلاق 50%"
         }
         ProProductUi(

@@ -140,19 +140,23 @@ fun Modifier.veloGoldSweep(
         p
     }
 
-    val goldBaseStart = Color(0xFFF6C453)
+    // Identity five-stop gold base: fixed dark -> light in both languages;
+    // only the shine travel direction follows reading direction.
+    val goldBase = listOf(
+        Color(0xFF8A5A00), Color(0xFFB97E10), Color(0xFFE3A81C),
+        Color(0xFFF6C453), Color(0xFFD99A16)
+    )
     val goldBaseMid = Color(0xFFE3A81C)
-    val goldBaseEnd = Color(0xFF8A5A00)
-    val goldPeak = Color(0xFFFFF2B2)
+    val goldPeak = Color(0xFFFFF8D6)
 
     this.drawWithContent {
         val rPx = cornerRadius.toPx()
         // Always paint solid pure gold background first so edges never show grey/transparent gaps
         drawRoundRect(
             brush = Brush.linearGradient(
-                colors = listOf(goldBaseStart, goldBaseMid, goldBaseEnd),
-                start = if (isRtl) Offset(size.width, 0f) else Offset.Zero,
-                end = if (isRtl) Offset(0f, size.height) else Offset(size.width, size.height)
+                colors = goldBase,
+                start = Offset.Zero,
+                end = Offset(size.width, size.height)
             ),
             cornerRadius = CornerRadius(rPx, rPx)
         )
@@ -178,9 +182,9 @@ fun Modifier.veloGoldSweep(
                 brush = Brush.linearGradient(
                     colorStops = arrayOf(
                         0.00f to goldBaseMid.copy(alpha = 0f),
-                        0.32f to goldBaseStart.copy(alpha = 0.30f),
-                        0.50f to goldPeak.copy(alpha = 0.56f),
-                        0.68f to goldBaseStart.copy(alpha = 0.30f),
+                        0.39f to goldPeak.copy(alpha = 0f),
+                        0.50f to goldPeak.copy(alpha = 0.95f),
+                        0.61f to goldPeak.copy(alpha = 0f),
                         1.00f to goldBaseMid.copy(alpha = 0f)
                     ),
                     start = startPos,

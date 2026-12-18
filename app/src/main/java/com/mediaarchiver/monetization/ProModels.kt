@@ -27,7 +27,7 @@ enum class ProPlanId(
         isSubscription = true,
         trialDays = 3,
         launchOfferPct = 50,
-        isBestValue = true,
+        isBestValue = false,
         egpLabel = "49 EGP",
         sarLabel = "12 SAR",
         usdLabel = "$1.99"
@@ -37,7 +37,7 @@ enum class ProPlanId(
         isSubscription = true,
         trialDays = 3,
         launchOfferPct = 0,
-        isBestValue = false,
+        isBestValue = true,
         egpLabel = "299 EGP",
         sarLabel = "75 SAR",
         usdLabel = "$11.99"

@@ -205,14 +205,16 @@ internal fun QueueTaskBentoCard(
     )
 
     val badgeColor = when (task.status) {
-        TaskStatus.DOWNLOADING -> colors.accent
-        TaskStatus.PAUSED -> colors.warning
+        TaskStatus.DOWNLOADING -> VeloDS.sections.downloads.primary
+        TaskStatus.COMPLETED -> VeloDS.states.success
+        TaskStatus.PAUSED -> VeloDS.sections.tools.primary
         TaskStatus.FAILED -> colors.danger
         else -> colors.textSecondary
     }
     val badgeBg = when (task.status) {
-        TaskStatus.DOWNLOADING -> colors.accentSoft
-        TaskStatus.PAUSED -> colors.surfaceHigh
+        TaskStatus.DOWNLOADING -> VeloDS.sections.downloads.soft(colors.isDark)
+        TaskStatus.COMPLETED -> VeloDS.sections.accounts.soft(colors.isDark)
+        TaskStatus.PAUSED -> VeloDS.sections.tools.soft(colors.isDark)
         TaskStatus.FAILED -> colors.dangerSoft
         else -> colors.surfaceHigh
     }
@@ -220,6 +222,7 @@ internal fun QueueTaskBentoCard(
         TaskStatus.DOWNLOADING -> str(R.string.phase_downloading)
         TaskStatus.PAUSED -> str(R.string.phase_paused)
         TaskStatus.FAILED -> str(R.string.phase_failed)
+        TaskStatus.COMPLETED -> str(R.string.phase_completed)
         else -> str(R.string.phase_queued)
     }
 
@@ -229,7 +232,7 @@ internal fun QueueTaskBentoCard(
         backgroundContent = {
             val direction = dismissState.dismissDirection
             val bgColor = when (direction) {
-                SwipeToDismissBoxValue.StartToEnd -> colors.accentSoft
+                SwipeToDismissBoxValue.StartToEnd -> VeloDS.sections.downloads.soft(colors.isDark)
                 SwipeToDismissBoxValue.EndToStart -> colors.dangerSoft
                 else -> colors.background
             }
@@ -245,7 +248,7 @@ internal fun QueueTaskBentoCard(
                 SwipeToDismissBoxValue.EndToStart -> VeloIcons.Delete
                 else -> null
             }
-            val tint = if (direction == SwipeToDismissBoxValue.EndToStart) colors.danger else colors.accent
+            val tint = if (direction == SwipeToDismissBoxValue.EndToStart) colors.danger else VeloDS.sections.downloads.primary
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -583,7 +586,7 @@ internal fun QueueTaskBentoCard(
                         neonColor = colors.danger,
                         contentPadding = PaddingValues(VeloSpacing.xs),
                         modifier = Modifier
-                            .fillMaxWidth()
+                            .weight(1f)
                             .testTag("queue_error_diag_${task.id}")
                     ) {
                         Text(
@@ -607,6 +610,7 @@ internal fun QueueTaskBentoCard(
                         text = recoveryLabel,
                         leadingIcon = VeloIcons.Fix,
                         variant = VeloButtonVariant.Primary,
+                        accentColor = VeloDS.sections.downloads.primary,
                         onClick = {
                             when (diag.recoveryAction) {
                                 RecoveryAction.RELOGIN_BROWSER -> onOpenBrowser(
@@ -632,6 +636,7 @@ internal fun QueueTaskBentoCard(
                     Spacer(modifier = Modifier.width(6.dp))
                 }
 
+                if (task.status != TaskStatus.COMPLETED) {
                 VeloButton(
                     text = if (task.status == TaskStatus.DOWNLOADING) str(R.string.action_pause)
                     else str(R.string.action_resume),
@@ -660,6 +665,7 @@ internal fun QueueTaskBentoCard(
                         tint = colors.danger,
                         modifier = Modifier.size(18.dp)
                     )
+                }
                 }
             }
         }

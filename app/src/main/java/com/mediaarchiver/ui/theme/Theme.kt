@@ -221,7 +221,7 @@ fun VeloTheme(
     }
 
     val isArabic = targetLocale.language == "ar"
-    val layoutDirection = if (isArabic) LayoutDirection.Rtl else LayoutDirection.Ltr
+    val layoutDirection = if (android.text.TextUtils.getLayoutDirectionFromLocale(targetLocale) == android.view.View.LAYOUT_DIRECTION_RTL) LayoutDirection.Rtl else LayoutDirection.Ltr
     val veloType = remember(isArabic) { buildVeloTypeScale(isArabic) }
     val materialTypography = remember(veloType) { buildMaterialTypography(veloType) }
     val materialColors = remember(tokens) { tokens.toMaterialColorScheme() }
