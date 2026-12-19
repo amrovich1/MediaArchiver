@@ -15,6 +15,10 @@ import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mediaarchiver.R
+import android.content.Context
+import android.util.Base64
+import java.io.File
+import java.security.MessageDigest
 
 /**
  * Exact section token from velo-design-tokens.json v4.
@@ -286,17 +290,52 @@ val VeloArabicFamily = FontFamily(
     Font(R.font.ibm_plex_sans_arabic, FontWeight.Bold)
 )
 
-// Identity pack fonts: Readex Pro (variable font, embedded at build time from
-// google/fonts - see downloadReadexPro in app/build.gradle.kts) for headings and
-// English; IBM Plex Sans Arabic (bundled) for Arabic body.
-@OptIn(ExperimentalTextApi::class)
-val VeloReadexFamily = FontFamily(
-    Font(R.font.readex_pro, FontWeight.Normal, variationSettings = FontVariation.Settings(FontVariation.weight(400))),
-    Font(R.font.readex_pro, FontWeight.Medium, variationSettings = FontVariation.Settings(FontVariation.weight(500))),
-    Font(R.font.readex_pro, FontWeight.SemiBold, variationSettings = FontVariation.Settings(FontVariation.weight(600))),
-    Font(R.font.readex_pro, FontWeight.Bold, variationSettings = FontVariation.Settings(FontVariation.weight(700)))
-)
-val VeloEnglishFamily = VeloReadexFamily
+// Identity pack fonts: Readex Pro (variable font wght 400-700, from google/fonts
+// ofl/readexpro, OFL license in assets/licenses/readex_pro_ofl.txt) for headings
+// and English; IBM Plex Sans Arabic (bundled) for Arabic body. The font file is
+// committed in the repo as res/raw/readex_pro_b64.txt and decoded once at app
+// start (VeloApplication) - no network/download involved.
+object ReadexFontLoader {
+    private const val EXPECTED_SHA256 =
+        "268bba7e1e8f3b14d798b3fb0e40ebaa3fc39308c9ac0020e2faf6df181cc30e"
+    @Volatile private var fontFile: File? = null
+    @Volatile private var cachedFamily: FontFamily? = null
+
+    fun init(context: Context) {
+        runCatching {
+            val dest = File(context.filesDir, "readex_pro.ttf")
+            if (!dest.exists() || sha256(dest.readBytes()) != EXPECTED_SHA256) {
+                val encoded = context.resources.openRawResource(R.raw.readex_pro_b64)
+                    .bufferedReader().use { it.readText() }
+                val bytes = Base64.decode(encoded, Base64.DEFAULT)
+                check(sha256(bytes) == EXPECTED_SHA256) { "Readex Pro font hash mismatch" }
+                dest.writeBytes(bytes)
+            }
+            fontFile = dest
+        }
+    }
+
+    private fun sha256(bytes: ByteArray): String =
+        MessageDigest.getInstance("SHA-256").digest(bytes)
+            .joinToString("") { "%02x".format(it) }
+
+    @OptIn(ExperimentalTextApi::class)
+    fun family(): FontFamily {
+        cachedFamily?.let { return it }
+        val file = fontFile ?: return VeloArabicFamily
+        val family = FontFamily(
+            Font(file = file, weight = FontWeight.Normal, variationSettings = FontVariation.Settings(FontVariation.weight(400))),
+            Font(file = file, weight = FontWeight.Medium, variationSettings = FontVariation.Settings(FontVariation.weight(500))),
+            Font(file = file, weight = FontWeight.SemiBold, variationSettings = FontVariation.Settings(FontVariation.weight(600))),
+            Font(file = file, weight = FontWeight.Bold, variationSettings = FontVariation.Settings(FontVariation.weight(700)))
+        )
+        cachedFamily = family
+        return family
+    }
+}
+
+val VeloReadexFamily: FontFamily get() = ReadexFontLoader.family()
+val VeloEnglishFamily: FontFamily get() = VeloReadexFamily
 
 val VeloMonoFamily = FontFamily(
     Font(R.font.jetbrains_mono, FontWeight.Normal),
@@ -306,7 +345,7 @@ val VeloMonoFamily = FontFamily(
 )
 
 val VeloCairoFamily = VeloArabicFamily
-val VeloJakartaFamily = VeloEnglishFamily
+val VeloJakartaFamily: FontFamily get() = VeloEnglishFamily
 
 @Immutable
 data class VeloTypeScale(

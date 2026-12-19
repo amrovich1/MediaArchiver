@@ -12,54 +12,9 @@ ksp {
 }
 
 
-// Readex Pro identity font: embedded into the APK/AAB at build time from the
-// official google/fonts repository, pinned to a commit and verified by SHA-256
-// so the shipped font is exactly the identity font (variable wght 400-700).
-// The OFL license ships in assets/licenses/readex_pro_ofl.txt.
-val readexResDir = layout.buildDirectory.dir("generated/readexRes")
-val readexAssetsDir = layout.buildDirectory.dir("generated/readexAssets")
-val downloadReadexPro by tasks.registering {
-    val resOut = readexResDir
-    val assetsOut = readexAssetsDir
-    outputs.dir(resOut)
-    outputs.dir(assetsOut)
-    doLast {
-        val base = "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/readexpro/"
-        val files = listOf(
-            Triple(base + "ReadexPro%5BHEXP%2Cwght%5D.ttf",
-                resOut.get().file("font/readex_pro.ttf").asFile,
-                "268bba7e1e8f3b14d798b3fb0e40ebaa3fc39308c9ac0020e2faf6df181cc30e"),
-            Triple(base + "OFL.txt",
-                assetsOut.get().file("licenses/readex_pro_ofl.txt").asFile,
-                "b41267a3903a45955f77b44596e080480c577fb7221df59672d0bc8cd8cd4b6f")
-        )
-        for ((url, dest, expectedSha) in files) {
-            dest.parentFile.mkdirs()
-            val bytes = java.net.URI(url).toURL().openStream().use { it.readBytes() }
-            val sha = java.security.MessageDigest.getInstance("SHA-256")
-                .digest(bytes).joinToString("") { "%02x".format(it) }
-            check(sha == expectedSha) { "Readex Pro download hash mismatch for $url: $sha" }
-            dest.writeBytes(bytes)
-        }
-    }
-}
-tasks.named("preBuild") { dependsOn(downloadReadexPro) }
-// Generated font res/assets must exist before any resource/asset task runs;
-// srcDir(Provider) alone does not create a task dependency.
-tasks.configureEach {
-    if (name.contains("Resources") || name.contains("Assets") || name.startsWith("lint")) {
-        dependsOn(downloadReadexPro)
-    }
-}
 
 android {
     namespace = "com.mediaarchiver"
-    sourceSets {
-        getByName("main") {
-            res.srcDir(readexResDir)
-            assets.srcDir(readexAssetsDir)
-        }
-    }
     compileSdk = 36
 
     val ciRunNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull()

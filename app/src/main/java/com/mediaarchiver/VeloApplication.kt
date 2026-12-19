@@ -4,6 +4,7 @@ import android.app.Application
 import android.util.Log
 import com.mediaarchiver.di.VeloAppContainer
 import com.mediaarchiver.engine.Downloader
+import com.mediaarchiver.ui.designsystem.ReadexFontLoader
 import com.mediaarchiver.worker.EngineUpdateWorker
 import com.mediaarchiver.worker.GoogleDriveBackupWorker
 import com.mediaarchiver.worker.SubscriptionWorker
@@ -22,6 +23,7 @@ class VeloApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        ReadexFontLoader.init(this)
 
         val defaultHandler = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
