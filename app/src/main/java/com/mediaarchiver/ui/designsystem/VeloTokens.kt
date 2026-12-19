@@ -366,21 +366,21 @@ fun buildVeloTypeScale(isArabic: Boolean): VeloTypeScale {
             fontFamily = headingFamily,
             fontWeight = FontWeight.Bold,
             fontSize = 23.sp,
-            lineHeight = 30.sp,
+            lineHeight = 34.sp,
             letterSpacing = letterSp
         ),
         headline = TextStyle(
             fontFamily = headingFamily,
             fontWeight = FontWeight.Bold,
             fontSize = 20.sp,
-            lineHeight = 28.sp,
+            lineHeight = 30.sp,
             letterSpacing = letterSp
         ),
         title = TextStyle(
             fontFamily = headingFamily,
             fontWeight = FontWeight.SemiBold,
             fontSize = 15.5.sp,
-            lineHeight = 22.sp,
+            lineHeight = 23.sp,
             letterSpacing = 0.sp
         ),
         body = TextStyle(

@@ -117,7 +117,7 @@ fun ToolsScreen(
                             modifier = Modifier.size(22.dp)
                         )
                     }
-                    Column {
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         Text(
                             text = if (isArabic) "الأدوات" else "Tools",
                             style = VeloDS.type.headline.copy(fontWeight = FontWeight.Bold),

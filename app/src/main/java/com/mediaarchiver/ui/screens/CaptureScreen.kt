@@ -194,7 +194,7 @@ fun CaptureScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(
                             text = if (isArabicUi) "عايز تحمّل إيه النهاردة؟" else "What do you want to download?",
                             style = VeloDS.type.display.copy(

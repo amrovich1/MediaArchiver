@@ -91,7 +91,7 @@ fun QueueScreen(
                     modifier = Modifier.size(42.dp).clip(androidx.compose.foundation.shape.CircleShape).background(downloadsPalette.gradient()),
                     contentAlignment = Alignment.Center
                 ) { Icon(imageVector = VeloIcons.Queue, contentDescription = null, tint = androidx.compose.ui.graphics.Color.White, modifier = Modifier.size(22.dp)) }
-                Column {
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text(text = str(R.string.nav_queue), style = VeloDS.type.display, color = colors.textPrimary, maxLines = 1)
                     Text(text = if (isArabic) "تابع كل تحميل خطوة بخطوة" else "Follow every download step by step", style = VeloDS.type.caption, color = colors.textSecondary, maxLines = 2)
                 }
