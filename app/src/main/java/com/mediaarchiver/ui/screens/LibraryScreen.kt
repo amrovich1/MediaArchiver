@@ -85,7 +85,6 @@ import com.mediaarchiver.ui.designsystem.VeloDS
 import com.mediaarchiver.ui.designsystem.VeloDialog
 import com.mediaarchiver.ui.designsystem.VeloEmptyState
 import com.mediaarchiver.ui.designsystem.VeloIcons
-import com.mediaarchiver.ui.designsystem.VeloIconAction
 import com.mediaarchiver.ui.designsystem.VeloMotion
 import com.mediaarchiver.ui.designsystem.VeloRadii
 import com.mediaarchiver.ui.designsystem.VeloSearchField
@@ -435,20 +434,18 @@ fun LibraryScreen(
                                     }
 
                                 }
-                                // Fixed icon actions — equal slots, no scrolling chips.
                                 Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                    verticalAlignment = Alignment.Top
+                                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs),
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     val libraryAccent = VeloDS.sections.library.primary
-                                    val isArActions = LocalLocalizedContext.current.resources.configuration.locales[0]?.language == "ar"
-                                    VeloIconAction(label = str(R.string.trash_bin_title), icon = VeloIcons.Restore, accentColor = libraryAccent, badgeCount = trashTasks.size, modifier = Modifier.weight(1f).testTag("library_trash_button")) { showTrashSheet = true }
-                                    VeloIconAction(label = str(R.string.sub_sheet_title), icon = VeloIcons.Subscriptions, accentColor = libraryAccent, modifier = Modifier.weight(1f).testTag("library_subscriptions_button")) { showSubscriptionsSheet = true }
-                                    VeloIconAction(label = str(R.string.stats_title), icon = VeloIcons.BarChart, accentColor = libraryAccent, modifier = Modifier.weight(1f).testTag("library_stats_button")) { viewModel.refreshVaultHealth(); showVaultStatsSheet = true }
-                                    VeloIconAction(label = if (layoutMode == LibraryLayoutMode.LIST) (if (isArActions) "شبكة" else "Grid") else (if (isArActions) "قائمة" else "List"), icon = if (layoutMode == LibraryLayoutMode.LIST) VeloIcons.GridView else VeloIcons.ListView, accentColor = libraryAccent, modifier = Modifier.weight(1f).testTag("library_layout_toggle")) { viewModel.toggleLayoutMode() }
+                                    VeloChip(label = str(R.string.trash_bin_title) + if (trashTasks.isNotEmpty()) " (${trashTasks.size.coerceAtMost(99)})" else "", selected = false, accentColor = libraryAccent, leadingIcon = VeloIcons.Restore, onClick = { showTrashSheet = true }, modifier = Modifier.testTag("library_trash_button"))
+                                    VeloChip(label = str(R.string.sub_sheet_title), selected = false, accentColor = libraryAccent, leadingIcon = VeloIcons.Subscriptions, onClick = { showSubscriptionsSheet = true }, modifier = Modifier.testTag("library_subscriptions_button"))
+                                    VeloChip(label = str(R.string.stats_title), selected = false, accentColor = libraryAccent, leadingIcon = VeloIcons.BarChart, onClick = { viewModel.refreshVaultHealth(); showVaultStatsSheet = true }, modifier = Modifier.testTag("library_stats_button"))
+                                    VeloChip(label = if (layoutMode == LibraryLayoutMode.LIST) { if (LocalLocalizedContext.current.resources.configuration.locales[0]?.language == "ar") "عرض شبكة" else "Grid view" } else { if (LocalLocalizedContext.current.resources.configuration.locales[0]?.language == "ar") "عرض قائمة" else "List view" }, selected = false, accentColor = libraryAccent, leadingIcon = if (layoutMode == LibraryLayoutMode.LIST) VeloIcons.GridView else VeloIcons.ListView, onClick = viewModel::toggleLayoutMode, modifier = Modifier.testTag("library_layout_toggle"))
                                     if (tasks.isNotEmpty()) {
-                                        VeloIconAction(label = str(R.string.library_clear_all), icon = VeloIcons.DeleteSweep, accentColor = colors.danger, modifier = Modifier.weight(1f).testTag("library_clear_all_button")) { showClearAllDialog = true }
+                                        VeloChip(label = str(R.string.library_clear_all), selected = false, accentColor = colors.danger, leadingIcon = VeloIcons.DeleteSweep, onClick = { showClearAllDialog = true }, modifier = Modifier.testTag("library_clear_all_button"))
                                     }
                                 }
                             }
@@ -470,36 +467,98 @@ fun LibraryScreen(
                                 Text(text = if (isArLib) "الأحدث" else "Recent", style = VeloDS.type.title.copy(fontWeight = FontWeight.Bold), color = colors.textPrimary)
                             }
 
-                            // Search field + two fixed icon actions, one aligned row.
+                            // Organized search & filter card: search on its own row,
+                            // then two equal, labelled filter actions below it.
                             val hasActiveFilters = filterState.activeFilterCount > 0 || grouping != com.mediaarchiver.ui.viewmodel.LibraryGrouping.NONE
                             val isArSearch = LocalLocalizedContext.current.resources.configuration.locales[0]?.language == "ar"
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.Top
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(20.dp))
+                                    .background(colors.surface)
+                                    .border(1.dp, colors.hairline, RoundedCornerShape(20.dp))
+                                    .padding(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 VeloSearchField(
                                     query = query,
                                     onQueryChange = viewModel::onSearchQueryChange,
                                     placeholder = str(R.string.library_search_hint),
                                     clearContentDescription = str(R.string.action_clear),
-                                    modifier = Modifier.weight(1f).testTag("library_search_field")
+                                    modifier = Modifier.fillMaxWidth().testTag("library_search_field")
                                 )
-                                VeloIconAction(
-                                    label = if (isArSearch) "سريعة" else "Quick",
-                                    icon = VeloIcons.Filter,
-                                    selected = showQuickFilters,
-                                    accentColor = VeloDS.sections.library.primary,
-                                    modifier = Modifier.width(58.dp).testTag("library_quick_filters_toggle")
-                                ) { showQuickFilters = !showQuickFilters }
-                                VeloIconAction(
-                                    label = str(R.string.library_filters_button),
-                                    icon = VeloIcons.Tune,
-                                    selected = hasActiveFilters,
-                                    accentColor = VeloDS.sections.library.primary,
-                                    badgeCount = filterState.activeFilterCount,
-                                    modifier = Modifier.width(58.dp).testTag("library_open_filters_button")
-                                ) { showFiltersSheet = true }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .heightIn(min = 44.dp)
+                                            .clip(RoundedCornerShape(14.dp))
+                                            .background(if (showQuickFilters) VeloDS.sections.library.soft(colors.isDark) else colors.surfaceLow)
+                                            .border(1.dp, if (showQuickFilters) VeloDS.sections.library.primary else colors.hairline, RoundedCornerShape(14.dp))
+                                            .clickable { showQuickFilters = !showQuickFilters }
+                                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                                            .testTag("library_quick_filters_toggle"),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = if (showQuickFilters) VeloIcons.ExpandLess else VeloIcons.ExpandMore,
+                                            contentDescription = null,
+                                            tint = if (showQuickFilters) VeloDS.sections.library.primary else colors.textSecondary,
+                                            modifier = Modifier.size(19.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = if (isArSearch) "فلاتر سريعة" else "Quick filters",
+                                            style = VeloDS.type.caption.copy(fontWeight = FontWeight.Bold),
+                                            color = if (showQuickFilters) VeloDS.sections.library.primary else colors.textPrimary,
+                                            maxLines = 1
+                                        )
+                                    }
+                                    Row(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .heightIn(min = 44.dp)
+                                            .clip(RoundedCornerShape(14.dp))
+                                            .background(if (hasActiveFilters) VeloDS.sections.library.soft(colors.isDark) else colors.surfaceLow)
+                                            .border(1.dp, if (hasActiveFilters) VeloDS.sections.library.primary else colors.hairline, RoundedCornerShape(14.dp))
+                                            .clickable { showFiltersSheet = true }
+                                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                                            .testTag("library_open_filters_button"),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = VeloIcons.Tune,
+                                            contentDescription = null,
+                                            tint = if (hasActiveFilters) VeloDS.sections.library.primary else colors.textSecondary,
+                                            modifier = Modifier.size(19.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = str(R.string.library_filters_button),
+                                            style = VeloDS.type.caption.copy(fontWeight = FontWeight.Bold),
+                                            color = if (hasActiveFilters) VeloDS.sections.library.primary else colors.textPrimary,
+                                            maxLines = 1
+                                        )
+                                        if (filterState.activeFilterCount > 0) {
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Box(
+                                                modifier = Modifier.size(20.dp).clip(CircleShape).background(VeloDS.sections.library.primary),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Text(
+                                                    text = filterState.activeFilterCount.toString(),
+                                                    style = VeloDS.type.monoTabular.copy(fontWeight = FontWeight.Bold),
+                                                    color = colors.onAccent
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
                             }
 
                             // Collapsed-by-default logical Quick Filters, Grouping & Smart Searches Drawer

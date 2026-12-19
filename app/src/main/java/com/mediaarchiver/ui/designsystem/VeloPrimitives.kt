@@ -570,7 +570,6 @@ fun VeloChip(
     }
 }
 
-
 @Composable
 fun VeloToggle(
     checked: Boolean,

@@ -136,3 +136,4 @@ Velo's optional Google Drive `appDataFolder` sync and Credential Manager Sign-In
 
 CI target guards ensure GitHub Release publishing only runs when `github.repository == 'amrovich1/MediaArchiver'`.
 *(Note: No `.git` repository exists in this AI Studio workspace; no repository was created and no push was performed.)*
+
