@@ -349,7 +349,7 @@ internal fun QueueTaskBentoCard(
                         text = task.title,
                         style = VeloDS.type.body.copy(fontWeight = FontWeight.SemiBold),
                         color = colors.textPrimary,
-                        maxLines = 1,
+                        maxLines = 3,
                         overflow = TextOverflow.Ellipsis
                     )
 
@@ -389,7 +389,7 @@ internal fun QueueTaskBentoCard(
                             text = "• $formatBadge" + if (task.hasClip) " (${formatTime(task.clipStartSec)}-${formatTime(task.clipEndSec)})" else "",
                             style = VeloDS.type.monoTabular,
                             color = colors.textSecondary,
-                            maxLines = 1,
+                            maxLines = 3,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
@@ -399,7 +399,7 @@ internal fun QueueTaskBentoCard(
                             text = task.playlistTitle,
                             style = VeloDS.type.caption,
                             color = colors.textMuted,
-                            maxLines = 1,
+                            maxLines = 3,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
@@ -415,7 +415,7 @@ internal fun QueueTaskBentoCard(
                             text = constraintTags.joinToString(" • "),
                             style = VeloDS.type.monoTabular,
                             color = colors.accent,
-                            maxLines = 1,
+                            maxLines = 3,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
@@ -460,7 +460,7 @@ internal fun QueueTaskBentoCard(
                             text = task.statusMessage,
                             style = VeloDS.type.caption.copy(fontWeight = FontWeight.Medium),
                             color = if (task.status == TaskStatus.PAUSED) colors.warning else colors.accent,
-                            maxLines = 1,
+                            maxLines = 3,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f)
                         )
@@ -498,7 +498,7 @@ internal fun QueueTaskBentoCard(
                             text = bytesInfo,
                             style = VeloDS.type.monoTabular,
                             color = colors.textSecondary,
-                            maxLines = 1,
+                            maxLines = 3,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f)
                         )

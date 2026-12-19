@@ -415,7 +415,7 @@ fun LibraryScreen(
                                     ) {
                                         Column {
                                             Text(text = str(R.string.nav_library), style = VeloDS.type.display, color = colors.textPrimary, maxLines = 1)
-                                            Text(text = if (LocalLocalizedContext.current.resources.configuration.locales[0]?.language == "ar") "كل اللي حمّلته، مترتب وجاهز" else "Everything you downloaded, organized", style = VeloDS.type.caption, color = colors.textSecondary, maxLines = 1)
+                                            Text(text = if (LocalLocalizedContext.current.resources.configuration.locales[0]?.language == "ar") "كل اللي حمّلته، مترتب وجاهز" else "Everything you downloaded, organized", style = VeloDS.type.caption, color = colors.textSecondary, maxLines = 2)
                                         }
                                         if (tasks.isNotEmpty()) {
                                             Box(
@@ -701,7 +701,7 @@ fun LibraryScreen(
                                             text = str(R.string.rename_undo_banner_fmt, currentRenameUndo.newTitle),
                                             style = VeloDS.type.caption,
                                             color = colors.textPrimary,
-                                            maxLines = 1,
+                                            maxLines = 3,
                                             overflow = TextOverflow.Ellipsis,
                                             modifier = Modifier.weight(1f).padding(end = 8.dp)
                                         )
@@ -740,7 +740,7 @@ fun LibraryScreen(
                                             text = str(R.string.trash_undo_banner_fmt, lastTrashedIds.size),
                                             style = VeloDS.type.caption,
                                             color = colors.textPrimary,
-                                            maxLines = 1,
+                                            maxLines = 3,
                                             overflow = TextOverflow.Ellipsis,
                                             modifier = Modifier.weight(1f).padding(end = 8.dp)
                                         )
@@ -1205,7 +1205,7 @@ private fun LibraryFolderCard(
             Icon(imageVector = icon, contentDescription = null, tint = androidx.compose.ui.graphics.Color.White, modifier = Modifier.size(26.dp))
         }
         Column {
-            Text(text = title, style = VeloDS.type.title, color = colors.textPrimary, maxLines = 1, softWrap = false)
+            Text(text = title, style = VeloDS.type.title, color = colors.textPrimary, maxLines = 3)
             Text(text = if (isArabic) "$count ملف" else "$count files", style = VeloDS.type.caption, color = colors.textSecondary, maxLines = 1)
         }
     }

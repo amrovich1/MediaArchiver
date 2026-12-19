@@ -115,7 +115,7 @@ internal fun GoogleAccountCompactChip(
                     },
                     style = VeloDS.type.body.copy(fontWeight = FontWeight.SemiBold),
                     color = colors.textPrimary,
-                    maxLines = 1,
+                    maxLines = 3,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
@@ -133,7 +133,7 @@ internal fun GoogleAccountCompactChip(
                     },
                     style = VeloDS.type.caption,
                     color = colors.textSecondary,
-                    maxLines = 1,
+                    maxLines = 3,
                     overflow = TextOverflow.Ellipsis
                 )
             }

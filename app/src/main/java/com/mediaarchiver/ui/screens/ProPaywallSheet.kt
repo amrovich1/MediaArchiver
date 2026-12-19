@@ -34,6 +34,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -190,7 +199,7 @@ fun ProPaywallSheet(
                             text = if (isArabic) "Velo Premium مفعّل" else "Velo Premium Active",
                             style = VeloDS.type.title,
                             color = VeloDS.states.success,
-                            maxLines = 1,
+                            maxLines = 3,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
@@ -219,7 +228,8 @@ fun ProPaywallSheet(
                 )
             }
 
-            // Comparison card: Free tier in GREEN, Premium features in GOLD (no green for paid perks!)
+            // Identity comparison: Free vs Premium side by side.
+            // Free = green checks; Premium features = GOLD text/icons only.
             VeloBentoCard(
                 tone = VeloCardTone.Low,
                 cornerRadius = VeloRadii.lg,
@@ -227,82 +237,79 @@ fun ProPaywallSheet(
                 contentPadding = PaddingValues(VeloSpacing.sm),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text(
-                    text = if (isArabic) "المجاني (مفتوح دائماً)" else "Free (Always included)",
-                    style = VeloDS.type.caption.copy(fontWeight = FontWeight.Bold),
-                    color = VeloDS.states.success
-                )
-                val freeRows = if (isArabic) listOf(
-                    "تحميل سريع بلا حدود يومية وبدون إعلانات",
-                    "المكتبة والبحث والتنظيم الأساسي واللوجو التركواز"
+                Row(modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        text = if (isArabic) "المجاني" else "Free",
+                        style = VeloDS.type.caption.copy(fontWeight = FontWeight.ExtraBold),
+                        color = VeloDS.states.success,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        text = "Velo Premium",
+                        style = VeloDS.type.caption.copy(fontWeight = FontWeight.ExtraBold),
+                        color = premiumTextColor,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Spacer(modifier = Modifier.height(VeloSpacing.xs))
+                val comparisonRows: List<Pair<String, String>> = if (isArabic) listOf(
+                    "تحميل سريع بلا حدود يومية وبدون إعلانات" to "تسريع حتى 16 جزءاً + دمج الواي فاي والبيانات",
+                    "المكتبة والبحث والتنظيم الأساسي" to "استوديو التحويل: ضغط الفيديو واستخراج الصوت",
+                    "متصفح Velo الأساسي" to "مانع إعلانات المتصفح + الإرسال من الكمبيوتر + البث DLNA",
+                    "اللوجو التركواز" to "لوجو Velo الذهبي اللامع + أيقونة ذهبية",
+                    "التنظيم اليدوي للملفات" to "وصفات أتمتة + WebDAV/Nextcloud + رمز تمويه الخزنة"
                 ) else listOf(
-                    "Fast downloads with no daily limits & zero ads",
-                    "Full Library, search, playlists & Turquoise Velo logo"
+                    "Fast downloads, no daily limits, zero ads" to "Up to 16 segments & Wi-Fi + Cellular Bonding",
+                    "Full Library, search & basic organizing" to "Conversion Studio: compress video, extract audio",
+                    "Basic Velo Browser" to "Browser AdBlock + Send-from-PC + DLNA Cast",
+                    "Turquoise Velo logo" to "Shiny Gold Velo logo + gold launcher icon",
+                    "Manual file organizing" to "Automation Recipes + WebDAV/Nextcloud + Decoy PIN Vault"
                 )
-                freeRows.forEach { line ->
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.padding(top = 3.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Check,
-                            contentDescription = null,
-                            tint = VeloDS.states.success,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Text(
-                            text = line,
-                            style = VeloDS.type.caption,
-                            color = colors.textPrimary
+                comparisonRows.forEachIndexed { index, (freeLine, premiumLine) ->
+                    if (index > 0) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 6.dp)
+                                .height(0.75.dp)
+                                .background(colors.hairline.copy(alpha = 0.6f))
                         )
                     }
-                }
-
-                Spacer(modifier = Modifier.height(VeloSpacing.xs))
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(0.75.dp)
-                        .background(colors.hairline.copy(alpha = 0.7f))
-                )
-                Spacer(modifier = Modifier.height(VeloSpacing.xs))
-
-                Text(
-                    text = if (isArabic) "مميزات Velo Premium" else "Velo Premium Features",
-                    style = VeloDS.type.caption.copy(fontWeight = FontWeight.Bold),
-                    color = premiumTextColor
-                )
-                val proPerks = if (isArabic) listOf(
-                    "لوجو Velo الذهبي اللامع داخل التطبيق وأيقونة ذهبية على الموبايل",
-                    "تسريع متعدد الاتصالات حتى 16 جزءاً + دمج الواي فاي والبيانات",
-                    "استوديو التحويل (ضغط الفيديو واستخراج الصوت)",
-                    "مانع إعلانات المتصفح + الإرسال من الكمبيوتر + البث للشاشة (DLNA)",
-                    "وصفات أتمتة ذكية + مزامنة WebDAV/Nextcloud + رمز تمويه الخزنة"
-                ) else listOf(
-                    "Shiny Gold Velo logo in-app + static gold launcher icon",
-                    "Up to 16 dynamic segments & Wi-Fi + Cellular Bonding",
-                    "Built-in Media3 Conversion Studio & WebDAV/Nextcloud Sync",
-                    "Browser AdBlock Filter, Send-from-PC LAN Portal & DLNA Cast",
-                    "Smart Automation Recipes & Decoy PIN Vault protection"
-                )
-                proPerks.forEach { line ->
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.padding(top = 4.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Star,
-                            contentDescription = null,
-                            tint = premiumTextColor,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Text(
-                            text = line,
-                            style = VeloDS.type.caption.copy(fontWeight = FontWeight.SemiBold),
-                            color = premiumTextColor
-                        )
+                    Row(modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            modifier = Modifier.weight(1f).padding(end = 6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Check,
+                                contentDescription = null,
+                                tint = VeloDS.states.success,
+                                modifier = Modifier.size(16.dp).padding(top = 1.dp)
+                            )
+                            Text(
+                                text = freeLine,
+                                style = VeloDS.type.caption,
+                                color = colors.textPrimary,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.weight(1f).padding(start = 6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Star,
+                                contentDescription = null,
+                                tint = premiumTextColor,
+                                modifier = Modifier.size(16.dp).padding(top = 1.dp)
+                            )
+                            Text(
+                                text = premiumLine,
+                                style = VeloDS.type.caption.copy(fontWeight = FontWeight.SemiBold),
+                                color = premiumTextColor,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
                     }
                 }
             }
@@ -325,10 +332,10 @@ fun ProPaywallSheet(
                         .fillMaxWidth()
                         .veloPressScale(interaction, pressedScale = 0.985f)
                         .clip(RoundedCornerShape(16.dp))
-                        .background(if (isYearlyHighlight) androidx.compose.ui.graphics.Color(0xFFFFFBEB) else if (selected) premiumPalette.soft(colors.isDark) else colors.surface)
+                        .background(if (selected) premiumPalette.soft(colors.isDark) else colors.surface)
                         .border(
                             width = 1.5.dp,
-                            color = if (isYearlyHighlight || selected) androidx.compose.ui.graphics.Color(0xFFF59E0B) else androidx.compose.ui.graphics.Color(0xFFFDE68A),
+                            color = if (selected) Color(0xFFF59E0B) else Color(0xFFFDE68A),
                             shape = RoundedCornerShape(16.dp)
                         )
                         .clickable(
@@ -354,25 +361,39 @@ fun ProPaywallSheet(
                                 Text(
                                     text = title,
                                     style = VeloDS.type.title,
-                                    color = if (isYearlyHighlight) androidx.compose.ui.graphics.Color(0xFF451A03) else if (selected) premiumTextColor else colors.textPrimary,
-                                    maxLines = 1,
+                                    color = if (selected) premiumTextColor else colors.textPrimary,
+                                    maxLines = 3,
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 if (isYearlyHighlight) {
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(VeloRadii.pill))
-                                            .background(premiumPalette.gradient())
-                                            .padding(horizontal = 8.dp, vertical = 2.dp)
-                                    ) {
-                                        Text(
-                                            text = if (isArabic) "الأوفر" else "BEST VALUE",
-                                            style = VeloDS.type.caption.copy(fontWeight = FontWeight.Bold),
-                                            color = premiumPalette.onPrimary,
-                                            maxLines = 1,
-                                            softWrap = false
-                                        )
-                                    }
+                                    // Identity: shiny gold TEXT only, no badge fill.
+                                    val shineTransition = rememberInfiniteTransition(label = "best_value_shine")
+                                    val shineX by shineTransition.animateFloat(
+                                        initialValue = -120f,
+                                        targetValue = 240f,
+                                        animationSpec = infiniteRepeatable(
+                                            animation = tween(durationMillis = 4800, easing = LinearEasing),
+                                            repeatMode = RepeatMode.Restart
+                                        ),
+                                        label = "best_value_shine_x"
+                                    )
+                                    Text(
+                                        text = if (isArabic) "الأوفر" else "BEST VALUE",
+                                        style = VeloDS.type.caption.copy(
+                                            fontWeight = FontWeight.ExtraBold,
+                                            brush = Brush.linearGradient(
+                                                colors = listOf(
+                                                    Color(0xFF9A6F05), Color(0xFFD99A16),
+                                                    Color(0xFFFFF0A8), Color(0xFFD99A16),
+                                                    Color(0xFF9A6F05)
+                                                ),
+                                                start = Offset(shineX - 120f, 0f),
+                                                end = Offset(shineX + 120f, 40f)
+                                            )
+                                        ),
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
                                 }
                             }
                             Text(
@@ -383,7 +404,7 @@ fun ProPaywallSheet(
                                     ProPlanId.LIFETIME -> if (isArabic) "مرة واحدة، للأبد" else "Once, forever"
                                 },
                                 style = VeloDS.type.caption,
-                                color = if (isYearlyHighlight) androidx.compose.ui.graphics.Color(0xFF92400E) else colors.textSecondary
+                                color = colors.textSecondary
                             )
                         }
                         Spacer(modifier = Modifier.width(8.dp))
@@ -427,7 +448,7 @@ fun ProPaywallSheet(
                         },
                         style = VeloDS.type.body.copy(fontWeight = FontWeight.Bold),
                         color = premiumPalette.onPrimary,
-                        maxLines = 1,
+                        maxLines = 3,
                         overflow = TextOverflow.Ellipsis
                     )
                 }

@@ -94,14 +94,14 @@ internal fun SettingsCategoryCard(
                     text = title,
                     style = VeloDS.type.title,
                     color = colors.textPrimary,
-                    maxLines = 1,
+                    maxLines = 3,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     text = subtitle,
                     style = VeloDS.type.caption,
                     color = colors.textSecondary,
-                    maxLines = 1,
+                    maxLines = 3,
                     overflow = TextOverflow.Ellipsis
                 )
             }
@@ -160,7 +160,7 @@ internal fun SettingsSubPageHeader(
                 text = title,
                 style = VeloDS.type.headline,
                 color = colors.textPrimary,
-                maxLines = 1,
+                maxLines = 3,
                 overflow = TextOverflow.Ellipsis
             )
         }
@@ -255,14 +255,14 @@ internal fun SettingsBentoSection(
                     text = title,
                     style = VeloDS.type.title,
                     color = colors.textPrimary,
-                    maxLines = 1,
+                    maxLines = 3,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     text = subtitle,
                     style = VeloDS.type.caption,
                     color = colors.textSecondary,
-                    maxLines = 1,
+                    maxLines = 3,
                     overflow = TextOverflow.Ellipsis
                 )
             }
@@ -459,7 +459,7 @@ internal fun SettingsLiveThemePreview(
                             text = str(R.string.settings_preview_sample_title),
                             style = VeloDS.type.body.copy(fontWeight = FontWeight.SemiBold),
                             color = colors.textPrimary,
-                            maxLines = 1,
+                            maxLines = 3,
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
@@ -525,7 +525,7 @@ internal fun SettingsKeyValueRow(
             text = value,
             style = VeloDS.type.monoTabular.copy(fontWeight = FontWeight.SemiBold),
             color = if (highlightValue) colors.accent else colors.textPrimary,
-            maxLines = 1,
+            maxLines = 3,
             overflow = TextOverflow.Ellipsis
         )
     }

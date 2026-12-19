@@ -143,7 +143,7 @@ fun MiniPlayerBar(
                         text = task.title,
                         style = VeloDS.type.body,
                         color = colors.textPrimary,
-                        maxLines = 1,
+                        maxLines = 3,
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
@@ -546,7 +546,7 @@ fun FullPlayerOverlay(
                                     text = subMeta,
                                     style = VeloDS.type.body,
                                     color = colors.textSecondary,
-                                    maxLines = 1,
+                                    maxLines = 3,
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }

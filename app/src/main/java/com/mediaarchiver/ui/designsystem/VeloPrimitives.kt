@@ -349,7 +349,7 @@ fun VeloCollapsibleCard(
                     text = title,
                     style = VeloDS.type.title,
                     color = colors.textPrimary,
-                    maxLines = 1,
+                    maxLines = 3,
                     overflow = TextOverflow.Ellipsis
                 )
                 if (!subtitle.isNullOrBlank()) {
@@ -357,7 +357,7 @@ fun VeloCollapsibleCard(
                         text = subtitle,
                         style = VeloDS.type.caption,
                         color = if (isExpanded) colors.accent else colors.textSecondary,
-                        maxLines = 1,
+                        maxLines = 3,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
@@ -590,12 +590,9 @@ fun VeloToggle(
     )
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val thumbOffset by animateDpAsState(
-        targetValue = when {
-            checked && isRtl -> (-23).dp
-            checked -> 23.dp
-            isRtl -> (-3).dp
-            else -> 3.dp
-        },
+        // CenterStart + offset are both RTL-aware; negative RTL values pushed
+        // the thumb outside the track (invisible when on, inset when off).
+        targetValue = if (checked) 23.dp else 3.dp,
         animationSpec = VeloMotion.interactiveSpring(reduceMotion),
         label = "toggle_thumb"
     )
@@ -759,7 +756,7 @@ fun <T> VeloSegmentedControl(
         val segmentW = maxWidth / items.size
         val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
         val indicatorOffset by animateDpAsState(
-            targetValue = segmentW * if (isRtl) (items.size - 1 - selectedIdx) else selectedIdx,
+            targetValue = segmentW * selectedIdx, // offset is RTL-aware; do not double-mirror
             animationSpec = VeloMotion.interactiveSpring(reduceMotion),
             label = "segment_indicator"
         )
@@ -801,7 +798,7 @@ fun <T> VeloSegmentedControl(
                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
                         ),
                         color = if (isSelected) colors.accent else colors.textSecondary,
-                        maxLines = 1,
+                        maxLines = 3,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(horizontal = 6.dp)
                     )
@@ -1138,7 +1135,7 @@ fun VeloTextField(
                         text = placeholder,
                         style = if (numeric) VeloDS.type.monoTabular else VeloDS.type.body,
                         color = colors.textMuted,
-                        maxLines = 1,
+                        maxLines = 3,
                         overflow = TextOverflow.Ellipsis
                     )
                 }

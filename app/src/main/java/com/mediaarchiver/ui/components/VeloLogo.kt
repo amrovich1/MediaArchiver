@@ -227,7 +227,7 @@ fun VeloBrandHeader(
                         text = greetingText,
                         style = VeloDS.type.caption,
                         color = colors.textSecondary,
-                        maxLines = 1,
+                        maxLines = 3,
                         overflow = TextOverflow.Ellipsis
                     )
                 }

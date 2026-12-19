@@ -281,7 +281,7 @@ private fun RemovableOrgPill(
             text = label,
             style = VeloDS.type.caption.copy(fontWeight = FontWeight.SemiBold),
             color = colors.textPrimary,
-            maxLines = 1,
+            maxLines = 3,
             overflow = TextOverflow.Ellipsis
         )
         IconButton(
@@ -592,7 +592,7 @@ internal fun VaultStorageStatsSheet(
                                         text = head.title,
                                         style = VeloDS.type.caption.copy(fontWeight = FontWeight.SemiBold),
                                         color = colors.textPrimary,
-                                        maxLines = 1,
+                                        maxLines = 3,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
@@ -705,7 +705,7 @@ internal fun TrashBinSheet(
                                     text = task.title,
                                     style = VeloDS.type.body.copy(fontWeight = FontWeight.SemiBold),
                                     color = colors.textPrimary,
-                                    maxLines = 1,
+                                    maxLines = 3,
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
@@ -984,14 +984,14 @@ internal fun BulkRenameSheet(
                             text = item.oldTitle,
                             style = VeloDS.type.caption,
                             color = colors.textMuted,
-                            maxLines = 1,
+                            maxLines = 3,
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             text = "→ ${item.newBaseName}",
                             style = VeloDS.type.monoTabular.copy(fontWeight = FontWeight.SemiBold),
                             color = colors.accent,
-                            maxLines = 1,
+                            maxLines = 3,
                             overflow = TextOverflow.Ellipsis
                         )
                     }

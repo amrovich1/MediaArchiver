@@ -100,6 +100,7 @@ fun SettingsScreen(
     var appearanceExpanded by remember { mutableStateOf(false) }
     var downloadsExpanded by remember { mutableStateOf(false) }
     var downloadsAdvExpanded by remember { mutableStateOf(false) }
+    var appearanceAdvExpanded by remember { mutableStateOf(false) }
     var notificationsExpanded by remember { mutableStateOf(false) }
     var storageExpanded by remember { mutableStateOf(false) }
     var privacyExpanded by remember { mutableStateOf(false) }
@@ -389,6 +390,14 @@ fun SettingsScreen(
                             liveValue = "$currentThemeLabel • $currentLanguageLabel",
                             headerTag = "section_appearance"
                         ) {
+                            SettingsDrillInRow(
+                                title = if (isArabic) "اللغة والمظهر التفصيلي" else "Language & Theme Modes",
+                                icon = VeloIcons.Language,
+                                tint = VeloDS.sections.settings.primary,
+                                liveValue = "$currentThemeLabel • $currentLanguageLabel",
+                                isArabic = isArabic,
+                                onClick = { activeSectionName = SettingsSection.APPEARANCE.name }
+                            )
                             SettingsLogoColorPickerRow(
                                 isGoldSelected = prefs.logoColorGold && entitlement.isProActive,
                                 isProActive = entitlement.isProActive,
@@ -405,6 +414,13 @@ fun SettingsScreen(
                                 },
                                 onLockedGoldClick = { showProPaywallSheet = true }
                             )
+                            // Advanced nested inside Appearance (closed by default)
+                            SettingsNestedAdvancedAccordion(
+                                expanded = appearanceAdvExpanded,
+                                isArabic = isArabic,
+                                onToggle = { appearanceAdvExpanded = !appearanceAdvExpanded },
+                                accentColor = VeloDS.sections.settings.labelColor(colors.isDark)
+                            ) {
                             SettingsMotionLevelRow(
                                 motionLevel = prefs.motionLevel,
                                 isArabic = isArabic,
@@ -418,14 +434,7 @@ fun SettingsScreen(
                                 infoBenefit = if (isArabic) "اهتزاز خفيف يؤكد كل لمسة." else "A light vibration confirms each tap.",
                                 infoUseCase = if (isArabic) "اقفله لو الاهتزاز بيضايقك أو عايز توفر بطارية." else "Turn it off if vibration bothers you or to save battery."
                             )
-                            SettingsDrillInRow(
-                                title = if (isArabic) "اللغة والمظهر التفصيلي" else "Language & Theme Modes",
-                                icon = VeloIcons.Language,
-                                tint = VeloDS.sections.settings.primary,
-                                liveValue = "$currentThemeLabel • $currentLanguageLabel",
-                                isArabic = isArabic,
-                                onClick = { activeSectionName = SettingsSection.APPEARANCE.name }
-                            )
+                            }
                         }
                     }
 
@@ -445,6 +454,14 @@ fun SettingsScreen(
                             liveValue = modeSummary,
                             headerTag = "section_downloads"
                         ) {
+                            SettingsDrillInRow(
+                                title = if (isArabic) "الجودة والملفات الافتراضية" else "Default Quality & Formats",
+                                icon = VeloIcons.Tune,
+                                tint = VeloDS.sections.downloads.primary,
+                                liveValue = modeSummary,
+                                isArabic = isArabic,
+                                onClick = { activeSectionName = SettingsSection.DOWNLOADS.name }
+                            )
                             SettingsSimpleToggleRow(
                                 title = str(R.string.settings_wifi_only),
                                 checked = prefs.wifiOnly,
@@ -470,14 +487,6 @@ fun SettingsScreen(
                                 onCheckedChange = viewModel::setSmartQualityEnabled,
                                 infoBenefit = if (isArabic) "يقترح أنسب جودة حسب سرعة الإنترنت الحالية."
                                 else "Recommends the best quality for your current connection."
-                            )
-                            SettingsDrillInRow(
-                                title = if (isArabic) "الجودة والملفات الافتراضية" else "Default Quality & Formats",
-                                icon = VeloIcons.Tune,
-                                tint = VeloDS.sections.downloads.primary,
-                                liveValue = modeSummary,
-                                isArabic = isArabic,
-                                onClick = { activeSectionName = SettingsSection.DOWNLOADS.name }
                             )
                             SettingsDrillInRow(
                                 title = networkTitle,
@@ -571,6 +580,13 @@ fun SettingsScreen(
                                 }
                             )
                             SettingsDrillInRow(
+                                title = if (isArabic) "النسخ الاحتياطي والمجلدات" else "Paths & Backup / Restore",
+                                icon = VeloIcons.Folder,
+                                tint = VeloDS.sections.library.primary,
+                                isArabic = isArabic,
+                                onClick = { activeSectionName = SettingsSection.STORAGE.name }
+                            )
+                            SettingsDrillInRow(
                                 title = str(R.string.settings_clear_cache),
                                 icon = VeloIcons.Clean,
                                 tint = VeloDS.sections.library.primary,
@@ -580,13 +596,6 @@ fun SettingsScreen(
                                 infoRisk = if (isArabic) "الملفات المكتملة والتحميلات المتوقفة القابلة للاستئناف لا تُمس."
                                 else "Completed files and resumable downloads are kept safe.",
                                 onClick = { confirmClearCache = true }
-                            )
-                            SettingsDrillInRow(
-                                title = if (isArabic) "النسخ الاحتياطي والمجلدات" else "Paths & Backup / Restore",
-                                icon = VeloIcons.Folder,
-                                tint = VeloDS.sections.library.primary,
-                                isArabic = isArabic,
-                                onClick = { activeSectionName = SettingsSection.STORAGE.name }
                             )
                         }
                     }
@@ -671,6 +680,14 @@ fun SettingsScreen(
                             headerTag = "section_about"
                         ) {
                             SettingsDrillInRow(
+                                title = if (isArabic) "التفاصيل والإصدار والتحديثات" else "Version Details & Updates",
+                                icon = VeloIcons.Engine,
+                                tint = VeloDS.sections.settings.primary,
+                                liveValue = "v${BuildConfig.VERSION_NAME} ($flavorLabel)",
+                                isArabic = isArabic,
+                                onClick = { activeSectionName = SettingsSection.ABOUT.name }
+                            )
+                            SettingsDrillInRow(
                                 title = if (isArabic) "طبيب التحميلات والتشخيص" else "Download Doctor & Diagnostics",
                                 icon = VeloIcons.Fix,
                                 tint = VeloDS.sections.settings.primary,
@@ -690,14 +707,6 @@ fun SettingsScreen(
                                 tint = VeloDS.sections.settings.primary,
                                 isArabic = isArabic,
                                 onClick = { showLicensesSheet = true }
-                            )
-                            SettingsDrillInRow(
-                                title = if (isArabic) "التفاصيل والإصدار والتحديثات" else "Version Details & Updates",
-                                icon = VeloIcons.Engine,
-                                tint = VeloDS.sections.settings.primary,
-                                liveValue = "v${BuildConfig.VERSION_NAME} ($flavorLabel)",
-                                isArabic = isArabic,
-                                onClick = { activeSectionName = SettingsSection.ABOUT.name }
                             )
                         }
                     }

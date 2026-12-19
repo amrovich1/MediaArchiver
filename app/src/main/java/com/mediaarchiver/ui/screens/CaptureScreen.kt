@@ -209,7 +209,7 @@ fun CaptureScreen(
                             text = if (isArabicUi) "الصق الرابط وخلاص، الباقي علينا" else "Paste the link, we handle the rest",
                             style = VeloDS.type.body,
                             color = colors.textSecondary,
-                            maxLines = 1,
+                            maxLines = 3,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
@@ -238,7 +238,7 @@ fun CaptureScreen(
                         text = if (isArabicUi) "الصق الرابط هنا" else "Paste link here",
                         style = VeloDS.type.headline.copy(fontWeight = FontWeight.Bold),
                         color = Color.White,
-                        maxLines = 1,
+                        maxLines = 3,
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
@@ -266,7 +266,7 @@ fun CaptureScreen(
                                     text = if (isArabicUi) "https://..." else "https://...",
                                     style = VeloDS.type.monoTabular,
                                     color = Color(0xFF94A3B8),
-                                    maxLines = 1,
+                                    maxLines = 3,
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
@@ -393,7 +393,7 @@ fun CaptureScreen(
                                     text = str(R.string.action_force_direct),
                                     style = VeloDS.type.caption.copy(fontWeight = FontWeight.SemiBold),
                                     color = Color.White,
-                                    maxLines = 1,
+                                    maxLines = 3,
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
@@ -758,7 +758,7 @@ fun CaptureScreen(
                                     text = activeDetails.joinToString(" • "),
                                     style = VeloDS.type.caption,
                                     color = colors.accent,
-                                    maxLines = 1,
+                                    maxLines = 3,
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
@@ -1040,7 +1040,7 @@ private fun HomeQuickCard(
     ) {
         Icon(imageVector = icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(30.dp))
         Column {
-            Text(text = title, style = VeloDS.type.title.copy(fontWeight = FontWeight.Bold), color = Color.White, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+            Text(text = title, style = VeloDS.type.title.copy(fontWeight = FontWeight.Bold), color = Color.White, maxLines = 3, overflow = TextOverflow.Ellipsis)
             if (!liveValue.isNullOrBlank()) {
                 Text(text = liveValue, style = VeloDS.type.monoTabular, color = Color.White.copy(alpha = 0.9f), maxLines = 1)
             }

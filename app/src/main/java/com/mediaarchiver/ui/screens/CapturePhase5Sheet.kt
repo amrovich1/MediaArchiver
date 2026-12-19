@@ -388,7 +388,7 @@ internal fun CaptureAdvancedPhase5Sections(
                 text = sample,
                 style = VeloDS.type.monoTabular,
                 color = colors.accent,
-                maxLines = 1,
+                maxLines = 3,
                 overflow = TextOverflow.Ellipsis
             )
         }

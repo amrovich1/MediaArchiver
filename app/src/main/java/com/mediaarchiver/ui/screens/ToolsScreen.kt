@@ -121,14 +121,14 @@ fun ToolsScreen(
                             text = if (isArabic) "الأدوات" else "Tools",
                             style = VeloDS.type.headline.copy(fontWeight = FontWeight.Bold),
                             color = colors.textPrimary,
-                            maxLines = 1,
+                            maxLines = 3,
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             text = if (isArabic) "خدمات إضافية على ملفاتك" else "Extra services for your files",
                             style = VeloDS.type.caption,
                             color = colors.textSecondary,
-                            maxLines = 1
+                            maxLines = 2
                         )
                     }
                 }
@@ -303,8 +303,8 @@ private fun ToolActionCard(
             )
         }
         Column(modifier = Modifier.weight(1f)) {
-            Text(text = title, style = VeloDS.type.title, color = colors.textPrimary, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
-            if (!subtitle.isNullOrBlank()) Text(text = subtitle, style = VeloDS.type.caption, color = colors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(text = title, style = VeloDS.type.title, color = colors.textPrimary, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            if (!subtitle.isNullOrBlank()) Text(text = subtitle, style = VeloDS.type.caption, color = colors.textSecondary, maxLines = 3, overflow = TextOverflow.Ellipsis)
         }
         if (badgeText.isNotBlank()) {
             val isProBadge = badgeText == "PRO"

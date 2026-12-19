@@ -250,7 +250,7 @@ private fun CapturedMediaRow(
                 text = entry.item.fileName,
                 style = VeloDS.type.body.copy(fontWeight = FontWeight.SemiBold),
                 color = colors.textPrimary,
-                maxLines = 1,
+                maxLines = 3,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )

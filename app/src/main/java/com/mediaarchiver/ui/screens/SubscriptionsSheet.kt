@@ -221,7 +221,7 @@ internal fun SubscriptionsSheet(
                                     text = sub.title,
                                     style = VeloDS.type.body.copy(fontWeight = FontWeight.SemiBold),
                                     color = colors.textPrimary,
-                                    maxLines = 1,
+                                    maxLines = 3,
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 val meta = listOfNotNull(
@@ -234,7 +234,7 @@ internal fun SubscriptionsSheet(
                                         text = meta,
                                         style = VeloDS.type.caption,
                                         color = colors.textSecondary,
-                                        maxLines = 1,
+                                        maxLines = 3,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                 }

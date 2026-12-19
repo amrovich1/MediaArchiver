@@ -309,7 +309,7 @@ internal fun SharedTransitionScope.LibraryTaskBentoCard(
                         text = metaParts.joinToString(" • "),
                         style = VeloDS.type.monoTabular,
                         color = colors.textSecondary,
-                        maxLines = 1,
+                        maxLines = 3,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
@@ -321,7 +321,7 @@ internal fun SharedTransitionScope.LibraryTaskBentoCard(
                     },
                     style = VeloDS.type.caption,
                     color = colors.textMuted,
-                    maxLines = 1,
+                    maxLines = 3,
                     overflow = TextOverflow.Ellipsis
                 )
 
@@ -351,7 +351,7 @@ internal fun SharedTransitionScope.LibraryTaskBentoCard(
                                     text = tag.name,
                                     style = VeloDS.type.caption,
                                     color = colors.textSecondary,
-                                    maxLines = 1,
+                                    maxLines = 3,
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
@@ -626,7 +626,7 @@ internal fun SharedTransitionScope.LibraryGridBentoCard(
                     },
                     style = VeloDS.type.caption,
                     color = if (isFailed) colors.danger else colors.textSecondary,
-                    maxLines = 1,
+                    maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )

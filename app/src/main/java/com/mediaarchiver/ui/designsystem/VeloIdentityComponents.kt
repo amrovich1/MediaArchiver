@@ -7,7 +7,10 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
@@ -66,6 +69,13 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
+import androidx.compose.ui.window.PopupProperties
+import androidx.compose.ui.draw.shadow
 import coil.compose.AsyncImage
 
 /**
@@ -128,51 +138,109 @@ fun VeloInfoIconButton(
     }
 
     if (showSheet) {
-        VeloBottomSheet(
-            visible = true,
-            onDismiss = { showSheet = false }
+        // Elegant anchored explanation: floats ABOVE the (i), aligned to its
+        // side (start side in RTL/LTR), gentle fade + rise, tap outside closes.
+        val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+        val positionProvider = remember(isRtl) {
+            object : PopupPositionProvider {
+                override fun calculatePosition(
+                    anchorBounds: IntRect,
+                    windowSize: IntSize,
+                    layoutDirection: LayoutDirection,
+                    popupContentSize: IntSize
+                ): IntOffset {
+                    val margin = 24
+                    val gap = 18
+                    // Align popup edge with the (i) side: in RTL the i sits on
+                    // the left in settings rows, popup grows from that side.
+                    var x = if (isRtl) anchorBounds.left
+                        else anchorBounds.right - popupContentSize.width
+                    x = x.coerceIn(margin, (windowSize.width - popupContentSize.width - margin).coerceAtLeast(margin))
+                    var y = anchorBounds.top - popupContentSize.height - gap
+                    if (y < margin) y = anchorBounds.bottom + gap
+                    y = y.coerceIn(margin, (windowSize.height - popupContentSize.height - margin).coerceAtLeast(margin))
+                    return IntOffset(x, y)
+                }
+            }
+        }
+        Popup(
+            popupPositionProvider = positionProvider,
+            onDismissRequest = { showSheet = false },
+            properties = PopupProperties(focusable = true)
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 18.dp, vertical = 11.dp),
-                verticalArrangement = Arrangement.spacedBy(VeloSpacing.sm)
+            AnimatedVisibility(
+                visible = true,
+                enter = fadeIn(tween(220)) + slideInVertically(tween(260)) { it / 10 } +
+                    scaleIn(tween(260), initialScale = 0.96f),
+                exit = fadeOut(tween(160)) + slideOutVertically(tween(160)) { it / 12 }
             ) {
-                Text(
-                    text = title,
-                    style = VeloDS.type.title,
-                    color = VeloDS.colors.textPrimary
-                )
-                InfoExplainRow(
-                    label = if (isArabic) "الفايدة" else "Benefit",
-                    body = benefit,
-                    accent = VeloDS.states.success
-                )
-                if (!risk.isNullOrBlank()) {
+                Column(
+                    modifier = Modifier
+                        .widthIn(min = 260.dp, max = 330.dp)
+                        .shadow(18.dp, RoundedCornerShape(20.dp))
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(colors.surface)
+                        .border(1.dp, Color(0xFF38BDF8).copy(alpha = 0.55f), RoundedCornerShape(20.dp))
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(VeloSpacing.sm)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(26.dp)
+                                .clip(CircleShape)
+                                .background(if (colors.isDark) Color(0xFF0C4A6E) else Color(0xFFE0F2FE))
+                                .border(1.5.dp, Color(0xFF38BDF8), CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "i",
+                                color = if (colors.isDark) Color(0xFFBAE6FD) else Color(0xFF0369A1),
+                                fontFamily = FontFamily.Serif,
+                                fontStyle = FontStyle.Italic,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 14.sp
+                            )
+                        }
+                        Text(
+                            text = title,
+                            style = VeloDS.type.title,
+                            color = colors.textPrimary,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
                     InfoExplainRow(
-                        label = if (isArabic) "الضرر" else "Harm",
-                        body = risk,
-                        accent = VeloDS.states.warning
+                        label = if (isArabic) "الفايدة" else "Benefit",
+                        body = benefit,
+                        accent = VeloDS.states.success
+                    )
+                    if (!risk.isNullOrBlank()) {
+                        InfoExplainRow(
+                            label = if (isArabic) "الضرر" else "Harm",
+                            body = risk,
+                            accent = VeloDS.states.warning
+                        )
+                    }
+                    if (!useCase.isNullOrBlank()) {
+                        InfoExplainRow(
+                            label = if (isArabic) "استخدمه إمتى" else "Use it when",
+                            body = useCase,
+                            accent = VeloDS.sections.homeCapture.primary
+                        )
+                    }
+                    VeloButton(
+                        text = if (isArabic) "فهمت" else "Got it",
+                        fillWidth = true,
+                        onClick = { showSheet = false }
                     )
                 }
-                if (!useCase.isNullOrBlank()) {
-                    InfoExplainRow(
-                        label = if (isArabic) "استخدمه إمتى" else "Use it when",
-                        body = useCase,
-                        accent = VeloDS.sections.homeCapture.primary
-                    )
-                }
-                Spacer(modifier = Modifier.height(VeloSpacing.xs))
-                VeloButton(
-                    text = if (isArabic) "فهمت" else "Got it",
-                    fillWidth = true,
-                    onClick = { showSheet = false }
-                )
             }
         }
     }
 }
-
 @Composable
 private fun InfoExplainRow(
     label: String,
@@ -180,26 +248,36 @@ private fun InfoExplainRow(
     accent: Color
 ) {
     val colors = VeloDS.colors
-    Column(
+    Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
-            .background(
-                Brush.linearGradient(listOf(Color(0xFF0C4A6E), Color(0xFF075985)))
-            )
-            .padding(horizontal = 14.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp)
+            .background(colors.surfaceLow)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Text(
-            text = label,
-            style = VeloDS.type.caption.copy(fontWeight = FontWeight.Bold),
-            color = accent
+        Box(
+            modifier = Modifier
+                .width(3.dp)
+                .height(38.dp)
+                .clip(RoundedCornerShape(VeloRadii.pill))
+                .background(accent)
         )
-        Text(
-            text = body,
-            style = VeloDS.type.body.copy(fontSize = 13.sp, lineHeight = 22.sp),
-            color = Color(0xFFE0F2FE)
-        )
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                text = label,
+                style = VeloDS.type.caption.copy(fontWeight = FontWeight.ExtraBold),
+                color = accent
+            )
+            Text(
+                text = body,
+                style = VeloDS.type.body.copy(fontSize = 13.sp, lineHeight = 21.sp),
+                color = colors.textPrimary
+            )
+        }
     }
 }
 

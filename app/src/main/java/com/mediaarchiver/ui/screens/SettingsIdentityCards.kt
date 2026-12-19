@@ -301,14 +301,14 @@ internal fun SettingsFoldableGroupCard(
                     text = title,
                     style = VeloDS.type.title.copy(fontWeight = FontWeight.Bold),
                     color = colors.textPrimary,
-                    maxLines = 1,
+                    maxLines = 3,
                     overflow = TextOverflow.Ellipsis
                 )
                 if (!liveValue.isNullOrBlank()) {
                     Text(
                         text = liveValue,
                         style = VeloDS.type.caption.copy(color = palette.labelColor(colors.isDark)),
-                        maxLines = 1,
+                        maxLines = 3,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
@@ -378,7 +378,7 @@ internal fun SettingsSimpleToggleRow(
                 text = title,
                 style = VeloDS.type.body.copy(fontWeight = FontWeight.Medium),
                 color = colors.textPrimary,
-                maxLines = 1,
+                maxLines = 3,
                 overflow = TextOverflow.Ellipsis
             )
             if (!liveValue.isNullOrBlank()) {
@@ -642,7 +642,7 @@ internal fun SettingsDrillInRow(
                 text = title,
                 style = VeloDS.type.body.copy(fontWeight = FontWeight.Medium),
                 color = colors.textPrimary,
-                maxLines = 1,
+                maxLines = 3,
                 overflow = TextOverflow.Ellipsis
             )
             if (!liveValue.isNullOrBlank()) {
@@ -650,7 +650,7 @@ internal fun SettingsDrillInRow(
                     text = liveValue,
                     style = VeloDS.type.caption,
                     color = colors.textSecondary,
-                    maxLines = 1,
+                    maxLines = 3,
                     overflow = TextOverflow.Ellipsis
                 )
             }

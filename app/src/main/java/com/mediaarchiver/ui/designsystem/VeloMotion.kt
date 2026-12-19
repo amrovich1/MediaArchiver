@@ -72,9 +72,10 @@ object VeloMotion {
         )
 
     fun <T> interactiveSpring(reduceMotion: Boolean): FiniteAnimationSpec<T> =
+        // Elegant, no bounce: critically damped settle.
         if (reduceMotion) snap() else spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMedium
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessMediumLow
         )
 }
 

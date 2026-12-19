@@ -133,7 +133,7 @@ internal fun ClipboardSuggestionBanner(
                     text = candidate,
                     style = VeloDS.type.monoTabular,
                     color = colors.textSecondary,
-                    maxLines = 1,
+                    maxLines = 3,
                     overflow = TextOverflow.Ellipsis
                 )
             }
@@ -239,7 +239,7 @@ internal fun CaptureRecentsCard(
                                     text = item.title,
                                     style = VeloDS.type.body.copy(fontWeight = FontWeight.Medium),
                                     color = colors.textPrimary,
-                                    maxLines = 1,
+                                    maxLines = 3,
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 val meta = listOfNotNull(
@@ -306,7 +306,7 @@ internal fun CaptureRecentsCard(
                             },
                             style = VeloDS.type.caption,
                             color = colors.textSecondary,
-                            maxLines = 1,
+                            maxLines = 3,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
@@ -703,7 +703,7 @@ internal fun MediaPreviewBentoCard(info: MediaInfo) {
                     text = info.uploader,
                     style = VeloDS.type.caption,
                     color = colors.textSecondary,
-                    maxLines = 1,
+                    maxLines = 3,
                     overflow = TextOverflow.Ellipsis
                 )
             }
@@ -834,7 +834,7 @@ internal fun PlaylistSelectionBentoCard(
                             text = entry.title,
                             style = VeloDS.type.body,
                             color = colors.textPrimary,
-                            maxLines = 1,
+                            maxLines = 3,
                             overflow = TextOverflow.Ellipsis
                         )
                         if (entry.durationSec > 0) {
@@ -1088,7 +1088,7 @@ internal fun PageMediaPickerBentoCard(
                     text = str(R.string.capture_page_title, visibleItems.size),
                     style = VeloDS.type.title,
                     color = colors.textPrimary,
-                    maxLines = 1,
+                    maxLines = 3,
                     overflow = TextOverflow.Ellipsis
                 )
                 if (state.page.pageTitle.isNotBlank()) {
@@ -1096,7 +1096,7 @@ internal fun PageMediaPickerBentoCard(
                         text = state.page.pageTitle,
                         style = VeloDS.type.caption,
                         color = colors.textSecondary,
-                        maxLines = 1,
+                        maxLines = 3,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
@@ -1193,14 +1193,14 @@ internal fun PageMediaPickerBentoCard(
                             text = item.fileName,
                             style = VeloDS.type.body.copy(fontWeight = FontWeight.Medium),
                             color = colors.textPrimary,
-                            maxLines = 1,
+                            maxLines = 3,
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             text = "$extLabel • $sizeStr",
                             style = VeloDS.type.monoTabular,
                             color = colors.textSecondary,
-                            maxLines = 1,
+                            maxLines = 3,
                             overflow = TextOverflow.Ellipsis
                         )
                     }

@@ -153,8 +153,11 @@ fun VeloFloatingDock(
             val slotWidth = maxWidth / items.size
             val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
             val pillOffset by animateDpAsState(
-                targetValue = slotWidth * if (isRtl) (items.size - 1 - selectedIdx) else selectedIdx,
-                animationSpec = VeloMotion.interactiveSpring(reduceMotion),
+                // Modifier.offset is layout-direction aware: in RTL it already measures
+                // from the right edge, so reversing here double-mirrored the pill onto
+                // the opposite tab in Arabic.
+                targetValue = slotWidth * selectedIdx,
+                animationSpec = VeloMotion.screenTween(reduceMotion),
                 label = "dock_pill_offset"
             )
 

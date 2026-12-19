@@ -3,6 +3,8 @@ package com.mediaarchiver.ui.navigation
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.fadeIn
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.foundation.layout.Box
@@ -416,12 +418,14 @@ fun VeloApp(
                                     startDestination = VeloRoute.Capture,
                                     enterTransition = {
                                         if (reduceMotion) EnterTransition.None
-                                        else fadeIn(VeloMotion.shortTween(false)) +
-                                            slideInHorizontally(VeloMotion.screenTween(false)) { it / 18 }
+                                        else fadeIn(VeloMotion.screenTween(false)) +
+                                            scaleIn(VeloMotion.screenTween(false), initialScale = 0.985f) +
+                                            slideInHorizontally(VeloMotion.screenTween(false)) { it / 36 }
                                     },
                                     exitTransition = {
                                         if (reduceMotion) ExitTransition.None
-                                        else fadeOut(VeloMotion.shortTween(false))
+                                        else fadeOut(VeloMotion.shortTween(false)) +
+                                            scaleOut(VeloMotion.screenTween(false), targetScale = 0.99f)
                                     },
                                     popEnterTransition = {
                                         if (reduceMotion) EnterTransition.None
@@ -877,7 +881,7 @@ private fun GlobalSearchResultRow(
                     text = title,
                     style = VeloDS.type.body.copy(fontWeight = FontWeight.SemiBold),
                     color = colors.textPrimary,
-                    maxLines = 1,
+                    maxLines = 3,
                     overflow = TextOverflow.Ellipsis
                 )
                 if (subtitle.isNotBlank()) {
@@ -885,7 +889,7 @@ private fun GlobalSearchResultRow(
                         text = subtitle,
                         style = VeloDS.type.caption,
                         color = colors.textSecondary,
-                        maxLines = 1,
+                        maxLines = 3,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
