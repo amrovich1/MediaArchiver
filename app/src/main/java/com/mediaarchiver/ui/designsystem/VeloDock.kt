@@ -2,6 +2,8 @@ package com.mediaarchiver.ui.designsystem
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -213,6 +215,11 @@ fun VeloFloatingDock(
                         verticalArrangement = Arrangement.Center
                     ) {
                         Box(contentAlignment = Alignment.TopEnd) {
+                            val iconScale by animateFloatAsState(
+                                targetValue = if (selected && !reduceMotion) 1.12f else 1f,
+                                animationSpec = VeloMotion.screenTween(reduceMotion),
+                                label = "dock_icon_scale"
+                            )
                             Icon(
                                 imageVector = item.icon,
                                 contentDescription = item.label,
@@ -220,6 +227,7 @@ fun VeloFloatingDock(
                                 modifier = Modifier
                                     .padding(horizontal = 6.dp, vertical = 2.dp)
                                     .size(22.dp)
+                                    .graphicsLayer { scaleX = iconScale; scaleY = iconScale }
                             )
                             if (item.badgeCount > 0) {
                                 Box(

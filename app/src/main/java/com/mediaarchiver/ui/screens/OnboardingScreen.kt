@@ -6,6 +6,9 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -32,7 +35,6 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -419,12 +421,20 @@ fun OnboardingScreen(
                 ) {
                     repeat(3) { index ->
                         val active = pagerState.currentPage == index
+                        val dotWidth by animateDpAsState(
+                            targetValue = if (active) 24.dp else 8.dp,
+                            label = "onboarding_dot"
+                        )
+                        val dotColor by animateColorAsState(
+                            targetValue = if (active) colors.accent else colors.surfaceHighest,
+                            label = "onboarding_dot_color"
+                        )
                         Box(
                             modifier = Modifier
                                 .padding(horizontal = 4.dp)
-                                .size(width = if (active) 22.dp else 8.dp, height = 8.dp)
+                                .size(width = dotWidth, height = 8.dp)
                                 .clip(CircleShape)
-                                .background(if (active) colors.accent else colors.surfaceHighest)
+                                .background(dotColor)
                         )
                     }
                 }
