@@ -592,11 +592,9 @@ fun VeloIconChoice(
     Column(
         modifier = modifier
             .heightIn(min = 64.dp)
-            .veloPressScale(interaction, pressedScale = 0.95f)
             .clip(RoundedCornerShape(16.dp))
             .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick)
-            .padding(vertical = 4.dp, horizontal = 2.dp)
-            .semantics { contentDescription = label; this.selected = selected },
+            .padding(vertical = 4.dp, horizontal = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
