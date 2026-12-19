@@ -16,9 +16,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -64,7 +66,7 @@ fun VeloBottomSheet(
         enter = fadeIn(VeloMotion.shortTween(reduceMotion)),
         exit = fadeOut(VeloMotion.shortTween(reduceMotion))
     ) {
-        Box(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
                 .background(colors.scrim)
@@ -79,6 +81,7 @@ fun VeloBottomSheet(
         ) {
             Column(
                 modifier = modifier
+                    .heightIn(max = maxHeight * 0.94f)
                     .widthIn(max = 640.dp)
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))

@@ -1192,20 +1192,20 @@ private fun LibraryFolderCard(
     val colors = VeloDS.colors
     Row(
         modifier = modifier
-            .heightIn(min = 72.dp)
+            .height(78.dp)
             .clip(RoundedCornerShape(20.dp))
             .background(colors.surface)
             .border(1.dp, colors.hairline, RoundedCornerShape(20.dp))
             .clickable(onClick = onClick)
-            .padding(16.dp),
+            .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Box(modifier = Modifier.size(50.dp).clip(RoundedCornerShape(15.dp)).background(palette.gradient()), contentAlignment = Alignment.Center) {
-            Icon(imageVector = icon, contentDescription = null, tint = androidx.compose.ui.graphics.Color.White, modifier = Modifier.size(26.dp))
+        Box(modifier = Modifier.size(46.dp).clip(RoundedCornerShape(15.dp)).background(palette.gradient()), contentAlignment = Alignment.Center) {
+            Icon(imageVector = icon, contentDescription = null, tint = androidx.compose.ui.graphics.Color.White, modifier = Modifier.size(23.dp))
         }
-        Column {
-            Text(text = title, style = VeloDS.type.title, color = colors.textPrimary, maxLines = 3)
+        Column(modifier = Modifier.weight(1f)) {
+            Text(text = title, style = VeloDS.type.title, color = colors.textPrimary, maxLines = 2)
             Text(text = if (isArabic) "$count ملف" else "$count files", style = VeloDS.type.caption, color = colors.textSecondary, maxLines = 1)
         }
     }

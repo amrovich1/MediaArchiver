@@ -198,11 +198,11 @@ fun CaptureScreen(
                         Text(
                             text = if (isArabicUi) "عايز تحمّل إيه النهاردة؟" else "What do you want to download?",
                             style = VeloDS.type.display.copy(
-                                fontSize = 23.sp,
-                                lineHeight = 29.sp
+                                fontSize = 22.sp,
+                                lineHeight = 28.sp
                             ),
                             color = colors.textPrimary,
-                            maxLines = 2,
+                            maxLines = 3,
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
@@ -1030,19 +1030,19 @@ private fun HomeQuickCard(
     val interaction = remember { MutableInteractionSource() }
     Column(
         modifier = modifier
-            .heightIn(min = 104.dp)
+            .height(112.dp)
             .veloPressScale(interaction, pressedScale = 0.97f)
             .clip(RoundedCornerShape(20.dp))
             .background(palette.gradient())
             .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick)
-            .padding(16.dp),
+            .padding(14.dp),
         verticalArrangement = Arrangement.SpaceBetween
     ) {
-        Icon(imageVector = icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(30.dp))
+        Icon(imageVector = icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(27.dp))
         Column {
             Text(text = title, style = VeloDS.type.title.copy(fontWeight = FontWeight.Bold), color = Color.White, maxLines = 3, overflow = TextOverflow.Ellipsis)
             if (!liveValue.isNullOrBlank()) {
-                Text(text = liveValue, style = VeloDS.type.monoTabular, color = Color.White.copy(alpha = 0.9f), maxLines = 1)
+                Text(text = liveValue, style = VeloDS.type.monoTabular, color = Color.White.copy(alpha = 0.9f), maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }
     }

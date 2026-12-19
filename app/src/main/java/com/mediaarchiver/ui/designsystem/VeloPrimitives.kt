@@ -86,6 +86,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -419,6 +420,7 @@ fun VeloButton(
     enabled: Boolean = true,
     loading: Boolean = false,
     fillWidth: Boolean = false,
+    compact: Boolean = false,
     accentColor: Color? = null
 ) {
     val colors = VeloDS.colors
@@ -454,7 +456,7 @@ fun VeloButton(
     Row(
         modifier = modifier
             .then(if (fillWidth) Modifier.fillMaxWidth() else Modifier)
-            .defaultMinSize(minHeight = 48.dp)
+            .defaultMinSize(minHeight = if (compact) 42.dp else 48.dp)
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
@@ -472,7 +474,7 @@ fun VeloButton(
                     onClick()
                 }
             )
-            .padding(horizontal = VeloSpacing.md, vertical = VeloSpacing.sm),
+            .padding(horizontal = if (compact) 18.dp else VeloSpacing.md, vertical = if (compact) 8.dp else VeloSpacing.sm),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center
     ) {
@@ -490,7 +492,7 @@ fun VeloButton(
         }
         Text(
             text = text,
-            style = VeloDS.type.body.copy(fontWeight = FontWeight.Bold),
+            style = VeloDS.type.body.copy(fontWeight = FontWeight.Bold, fontSize = if (compact) 14.sp else VeloDS.type.body.fontSize),
             color = contentColor,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis
@@ -544,7 +546,7 @@ fun VeloChip(
                     haptics.tap()
                     onClick()
                 }
-                .padding(horizontal = 14.dp, vertical = 11.dp),
+                .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
@@ -561,7 +563,8 @@ fun VeloChip(
                 style = if (numeric) VeloDS.type.monoTabular.copy(fontWeight = FontWeight.SemiBold)
                 else VeloDS.type.caption.copy(fontWeight = FontWeight.SemiBold),
                 color = textColor,
-                maxLines = 1
+                maxLines = 2,
+                softWrap = true
             )
         }
     }
@@ -592,8 +595,8 @@ fun VeloToggle(
     val thumbOffset by animateDpAsState(
         // CenterStart + offset are both RTL-aware; negative RTL values pushed
         // the thumb outside the track (invisible when on, inset when off).
-        targetValue = if (checked) 23.dp else 3.dp,
-        animationSpec = VeloMotion.interactiveSpring(reduceMotion),
+        targetValue = if (checked) 25.dp else 3.dp,
+        animationSpec = VeloMotion.shortTween(reduceMotion),
         label = "toggle_thumb"
     )
     val thumbColor = Color.White
@@ -617,7 +620,7 @@ fun VeloToggle(
     ) {
         Box(
             modifier = Modifier
-                .size(width = 48.dp, height = 28.dp)
+                .size(width = 52.dp, height = 30.dp)
                 .clip(RoundedCornerShape(VeloRadii.pill))
                 .background(trackColor)
                 .border(
@@ -630,7 +633,7 @@ fun VeloToggle(
             Box(
                 modifier = Modifier
                     .offset(x = thumbOffset)
-                    .size(22.dp)
+                    .size(24.dp)
                     .clip(CircleShape)
                     .background(thumbColor)
             )
@@ -1035,13 +1038,13 @@ fun VeloEmptyState(
 ) {
     val colors = VeloDS.colors
     Column(
-        modifier = modifier.padding(VeloSpacing.lg),
+        modifier = modifier.padding(horizontal = VeloSpacing.md, vertical = VeloSpacing.sm),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(VeloSpacing.sm)
     ) {
         Box(
             modifier = Modifier
-                .size(68.dp)
+                .size(52.dp)
                 .clip(RoundedCornerShape(VeloRadii.lg))
                 .background(colors.surfaceHigh)
                 .border(0.75.dp, colors.hairline, RoundedCornerShape(VeloRadii.lg)),
@@ -1051,19 +1054,19 @@ fun VeloEmptyState(
                 imageVector = icon,
                 contentDescription = null,
                 tint = colors.accent,
-                modifier = Modifier.size(30.dp)
+                modifier = Modifier.size(24.dp)
             )
         }
         Text(
             text = title,
-            style = VeloDS.type.title,
+            style = VeloDS.type.title.copy(fontSize = 15.sp),
             color = colors.textPrimary,
             textAlign = TextAlign.Center
         )
         if (!subtitle.isNullOrBlank()) {
             Text(
                 text = subtitle,
-                style = VeloDS.type.body,
+                style = VeloDS.type.caption.copy(fontSize = 13.sp, lineHeight = 19.sp),
                 color = colors.textSecondary,
                 textAlign = TextAlign.Center
             )
@@ -1133,9 +1136,9 @@ fun VeloTextField(
                 if (value.isEmpty() && placeholder.isNotEmpty()) {
                     Text(
                         text = placeholder,
-                        style = if (numeric) VeloDS.type.monoTabular else VeloDS.type.body,
+                        style = (if (numeric) VeloDS.type.monoTabular else VeloDS.type.body).copy(fontSize = 13.5.sp, lineHeight = 19.sp),
                         color = colors.textMuted,
-                        maxLines = 3,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
                 }

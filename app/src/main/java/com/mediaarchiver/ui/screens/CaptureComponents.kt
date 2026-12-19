@@ -53,6 +53,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.mediaarchiver.R
 import com.mediaarchiver.data.db.AudioFormat
@@ -367,13 +368,16 @@ internal fun SupportedPlatformsSheet(
                 }
             }
         }
-        Spacer(modifier = Modifier.height(2.dp))
+        Box(
+            modifier = Modifier.fillMaxWidth().background(colors.surface).padding(top = 8.dp)
+        ) {
         VeloButton(
             text = str(R.string.action_done),
             onClick = onDismiss,
             variant = VeloButtonVariant.Secondary,
             fillWidth = true
         )
+        }
     }
 }
 
@@ -1254,8 +1258,10 @@ internal fun CaptureAdvancedSheet(
     VeloBottomSheet(visible = visible, onDismiss = onDismiss) {
         Text(
             text = str(R.string.capture_advanced_title),
-            style = VeloDS.type.headline,
-            color = colors.textPrimary
+            style = VeloDS.type.headline.copy(fontSize = 19.sp, lineHeight = 26.sp),
+            color = colors.textPrimary,
+            maxLines = 2,
+            modifier = Modifier.fillMaxWidth().padding(top = 2.dp)
         )
 
         Column(
@@ -1466,7 +1472,9 @@ internal fun CaptureAdvancedSheet(
             )
         }
 
-        Spacer(modifier = Modifier.height(2.dp))
+        Box(
+            modifier = Modifier.fillMaxWidth().background(colors.surface).padding(top = 8.dp)
+        ) {
         VeloButton(
             text = str(R.string.action_done),
             leadingIcon = VeloIcons.Check,
@@ -1475,5 +1483,6 @@ internal fun CaptureAdvancedSheet(
             fillWidth = true,
             modifier = Modifier.testTag("capture_advanced_done_button")
         )
+        }
     }
 }

@@ -300,7 +300,7 @@ fun SettingsScreen(
                         .fillMaxSize()
                         .verticalScroll(rememberScrollState())
                         .padding(horizontal = VeloSpacing.md, vertical = VeloSpacing.sm),
-                    verticalArrangement = Arrangement.spacedBy(VeloSpacing.sm)
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     // Header row: Settings title + instant Sun/Moon toggle button
                     Row(
@@ -735,7 +735,7 @@ fun SettingsScreen(
                         .fillMaxSize()
                         .verticalScroll(rememberScrollState())
                         .padding(horizontal = VeloSpacing.md, vertical = VeloSpacing.sm),
-                    verticalArrangement = Arrangement.spacedBy(VeloSpacing.sm)
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     SettingsSubPageHeader(
                         title = sectionTitle,

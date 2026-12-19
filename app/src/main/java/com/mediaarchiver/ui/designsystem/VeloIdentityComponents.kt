@@ -117,13 +117,13 @@ fun VeloInfoIconButton(
             .then(if (testTag != null) Modifier.testTag(testTag) else Modifier),
         contentAlignment = Alignment.Center
     ) {
-        // Identity .set-info: 44dp sky circle, 2dp border, italic serif "i".
+        // Compact 28dp sky circle inside a full 48dp touch target.
         Box(
             modifier = Modifier
-                .size(44.dp)
+                .size(28.dp)
                 .clip(CircleShape)
                 .background(if (colors.isDark) Color(0xFF0C4A6E) else Color(0xFFE0F2FE))
-                .border(2.dp, Color(0xFF38BDF8), CircleShape),
+                .border(1.5.dp, Color(0xFF38BDF8), CircleShape),
             contentAlignment = Alignment.Center
         ) {
             Text(
@@ -132,7 +132,7 @@ fun VeloInfoIconButton(
                 fontFamily = FontFamily.Serif,
                 fontStyle = FontStyle.Italic,
                 fontWeight = FontWeight.ExtraBold,
-                fontSize = 20.sp
+                fontSize = 15.sp
             )
         }
     }
@@ -176,7 +176,7 @@ fun VeloInfoIconButton(
             ) {
                 Column(
                     modifier = Modifier
-                        .widthIn(min = 260.dp, max = 330.dp)
+                        .widthIn(min = 250.dp, max = 320.dp)
                         .shadow(18.dp, RoundedCornerShape(20.dp))
                         .clip(RoundedCornerShape(20.dp))
                         .background(colors.surface)
@@ -231,11 +231,14 @@ fun VeloInfoIconButton(
                             accent = VeloDS.sections.homeCapture.primary
                         )
                     }
-                    VeloButton(
-                        text = if (isArabic) "فهمت" else "Got it",
-                        fillWidth = true,
-                        onClick = { showSheet = false }
-                    )
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        VeloButton(
+                            text = if (isArabic) "فهمت" else "Got it",
+                            compact = true,
+                            onClick = { showSheet = false },
+                            modifier = Modifier.widthIn(min = 104.dp)
+                        )
+                    }
                 }
             }
         }

@@ -47,6 +47,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.mediaarchiver.monetization.EntitlementSource
 import com.mediaarchiver.monetization.ProEntitlementState
 import com.mediaarchiver.ui.designsystem.VeloDS
@@ -150,7 +151,7 @@ fun ToolsScreen(
             ToolActionCard(
                 title = if (isArabic) "صغّر حجم ملف" else "Compress a file",
                 subtitle = if (isArabic) "نفس الجودة تقريبًا، حجم أقل" else "Similar quality, smaller size",
-                badgeText = "", badgeColor = toolsPalette.primary, accentColor = toolsPalette.primary, softColor = toolsPalette.soft(colors.isDark), icon = VeloIcons.Convert, testTag = "tool_card_compress",
+                badgeText = if (isArabic) "مجاني" else "FREE", badgeColor = VeloDS.states.success, accentColor = toolsPalette.primary, softColor = toolsPalette.soft(colors.isDark), icon = VeloIcons.Convert, testTag = "tool_card_compress",
                 onClick = { studioPreset = com.mediaarchiver.studio.StudioConversionPreset.COMPRESS_720P; powerSheetTab = PowerToolsTab.STUDIO }
             )
 
@@ -235,7 +236,7 @@ fun ToolsScreen(
             ToolActionCard(
                 title = if (isArabic) "حساباتي" else "My accounts",
                 subtitle = if (isArabic) "اربط حساباتك عشان تحمّل المحتوى الخاص بيك" else "Link accounts for your private content",
-                badgeText = "", badgeColor = accountsPalette.primary, accentColor = accountsPalette.primary, softColor = accountsPalette.soft(colors.isDark), icon = VeloIcons.Person, testTag = "tool_card_accounts",
+                badgeText = if (isArabic) "مجاني" else "FREE", badgeColor = VeloDS.states.success, accentColor = accountsPalette.primary, softColor = accountsPalette.soft(colors.isDark), icon = VeloIcons.Person, testTag = "tool_card_accounts",
                 onClick = onOpenAccounts
             )
 
@@ -272,7 +273,7 @@ private fun ToolActionCard(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 68.dp)
+            .height(86.dp)
             .veloPressScale(interaction, pressedScale = 0.98f)
             .clip(RoundedCornerShape(18.dp))
             .background(colors.surface)
@@ -283,14 +284,14 @@ private fun ToolActionCard(
                 role = Role.Button,
                 onClick = onClick
             )
-            .padding(14.dp)
+            .padding(horizontal = 14.dp, vertical = 12.dp)
             .testTag(testTag),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Box(
             modifier = Modifier
-                .size(46.dp)
+                .size(44.dp)
                 .clip(RoundedCornerShape(14.dp))
                 .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(accentColor, androidx.compose.ui.graphics.lerp(accentColor, Color.Black, 0.28f)))),
             contentAlignment = Alignment.Center
@@ -299,28 +300,40 @@ private fun ToolActionCard(
                 imageVector = icon,
                 contentDescription = null,
                 tint = Color.White,
-                modifier = Modifier.size(23.dp)
+                modifier = Modifier.size(22.dp)
             )
         }
-        Column(modifier = Modifier.weight(1f)) {
-            Text(text = title, style = VeloDS.type.title, color = colors.textPrimary, maxLines = 3, overflow = TextOverflow.Ellipsis)
-            if (!subtitle.isNullOrBlank()) Text(text = subtitle, style = VeloDS.type.caption, color = colors.textSecondary, maxLines = 3, overflow = TextOverflow.Ellipsis)
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(text = title, style = VeloDS.type.title, color = colors.textPrimary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (!subtitle.isNullOrBlank()) Text(text = subtitle, style = VeloDS.type.caption, color = colors.textSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         if (badgeText.isNotBlank()) {
             val isProBadge = badgeText == "PRO"
+            val isSuccessBadge = badgeText == "UNLOCKED" || badgeText == "FREE" || badgeText == "مفتوح" || badgeText == "مجاني"
+            val badgeTextColor = when {
+                isProBadge -> Color(0xFF451A03)
+                isSuccessBadge -> if (colors.isDark) Color(0xFF6EE7B7) else Color(0xFF065F46)
+                else -> badgeColor
+            }
             Box(
                 modifier = Modifier
+                    .widthIn(min = 64.dp)
                     .clip(RoundedCornerShape(999.dp))
                     .then(
                         if (isProBadge) Modifier.veloGoldSweep(cornerRadius = 999.dp)
-                        else Modifier.background(badgeColor.copy(alpha = 0.14f))
+                        else Modifier.background(
+                            if (isSuccessBadge) {
+                                if (colors.isDark) Color(0xFF064E3B) else Color(0xFFD1FAE5)
+                            } else badgeColor.copy(alpha = 0.16f)
+                        ).border(0.75.dp, badgeTextColor.copy(alpha = 0.35f), RoundedCornerShape(999.dp))
                     )
-                    .padding(horizontal = 10.dp, vertical = 3.dp)
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = badgeText,
-                    style = VeloDS.type.caption.copy(fontWeight = FontWeight.ExtraBold),
-                    color = if (isProBadge) Color(0xFF451A03) else badgeColor,
+                    style = VeloDS.type.caption.copy(fontWeight = FontWeight.ExtraBold, fontSize = 10.5.sp),
+                    color = badgeTextColor,
                     maxLines = 1
                 )
             }
@@ -329,7 +342,7 @@ private fun ToolActionCard(
             imageVector = VeloIcons.ChevronRight,
             contentDescription = null,
             tint = colors.textSecondary,
-            modifier = Modifier.size(20.dp)
+            modifier = Modifier.size(18.dp)
         )
     }
 }

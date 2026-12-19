@@ -72,7 +72,8 @@ internal fun AppearanceSettingsSubPage(
     SettingsItemCard(tone = VeloCardTone.Elevated) {
         SettingsLiveThemePreview(
             themeLabel = themeLabel,
-            languageLabel = languageLabel
+            languageLabel = languageLabel,
+            themeMode = prefs.themeMode
         )
     }
 

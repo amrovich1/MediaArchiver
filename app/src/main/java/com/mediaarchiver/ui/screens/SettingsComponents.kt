@@ -36,6 +36,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.mediaarchiver.R
 import com.mediaarchiver.ui.designsystem.VeloBentoCard
 import com.mediaarchiver.ui.designsystem.VeloCardTone
@@ -71,7 +72,7 @@ internal fun SettingsCategoryCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 52.dp),
+                .heightIn(min = 48.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(VeloSpacing.sm)
         ) {
@@ -228,9 +229,9 @@ internal fun SettingsBentoSection(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 60.dp)
+                .heightIn(min = 56.dp)
                 .clickable { onToggleExpand() }
-                .padding(horizontal = VeloSpacing.md, vertical = VeloSpacing.sm)
+                .padding(horizontal = VeloSpacing.md, vertical = 10.dp)
                 .testTag(sectionTag),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(VeloSpacing.sm)
@@ -305,9 +306,9 @@ internal fun SettingsBentoSection(
                     .padding(
                         start = VeloSpacing.md,
                         end = VeloSpacing.md,
-                        bottom = VeloSpacing.md
+                        bottom = VeloSpacing.sm
                     ),
-                verticalArrangement = Arrangement.spacedBy(VeloSpacing.sm)
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Box(
                     modifier = Modifier
@@ -334,10 +335,10 @@ internal fun SettingsSwitchRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 52.dp)
+            .heightIn(min = 48.dp)
             .clip(RoundedCornerShape(VeloRadii.md))
             .clickable { onCheckedChange(!checked) }
-            .padding(vertical = 4.dp),
+            .padding(vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
@@ -372,9 +373,15 @@ internal fun SettingsSwitchRow(
 @Composable
 internal fun SettingsLiveThemePreview(
     themeLabel: String,
-    languageLabel: String
+    languageLabel: String,
+    themeMode: com.mediaarchiver.data.prefs.ThemeMode? = null
 ) {
-    val colors = VeloDS.colors
+    val colors = when (themeMode) {
+        com.mediaarchiver.data.prefs.ThemeMode.LIGHT -> com.mediaarchiver.ui.designsystem.VeloWarmLightTokens
+        com.mediaarchiver.data.prefs.ThemeMode.AMOLED -> com.mediaarchiver.ui.designsystem.VeloAmoledTokens
+        com.mediaarchiver.data.prefs.ThemeMode.SOFT_DARK -> com.mediaarchiver.ui.designsystem.VeloSoftDarkTokens
+        else -> VeloDS.colors
+    }
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -457,9 +464,9 @@ internal fun SettingsLiveThemePreview(
                     Column {
                         Text(
                             text = str(R.string.settings_preview_sample_title),
-                            style = VeloDS.type.body.copy(fontWeight = FontWeight.SemiBold),
+                            style = VeloDS.type.title.copy(fontSize = 14.5.sp, lineHeight = 20.sp),
                             color = colors.textPrimary,
-                            maxLines = 3,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(

@@ -501,7 +501,7 @@ fun ProPaywallSheet(
                             previewError = null
                         },
                         placeholder = if (isArabic) "الصق كود التفعيل هنا" else "Paste your activation code",
-                        numeric = true,
+                        numeric = false,
                         trailingContent = {
                             val pasteInteraction = remember { MutableInteractionSource() }
                             Box(

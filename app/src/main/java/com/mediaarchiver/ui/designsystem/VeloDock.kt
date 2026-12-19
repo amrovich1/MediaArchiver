@@ -125,7 +125,7 @@ fun VeloFloatingDock(
         label = "dock_vpad"
     )
     val itemMinHeight by animateDpAsState(
-        targetValue = 54.dp,
+        targetValue = 56.dp,
         animationSpec = VeloMotion.shortTween(reduceMotion),
         label = "dock_item_height"
     )
@@ -150,7 +150,7 @@ fun VeloFloatingDock(
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = capsuleVerticalPadding)
+                .padding(horizontal = 4.dp, vertical = capsuleVerticalPadding)
                 .clip(RoundedCornerShape(16.dp))
         ) {
             val slotWidth = maxWidth / items.size
@@ -169,7 +169,7 @@ fun VeloFloatingDock(
                     .offset(x = pillOffset)
                     .width(slotWidth)
                     .height(itemMinHeight)
-                    .padding(horizontal = 2.dp)
+                    .padding(horizontal = 2.dp, vertical = 2.dp)
                     .clip(RoundedCornerShape(14.dp))
                     .background(
                         Brush.linearGradient(
@@ -199,7 +199,7 @@ fun VeloFloatingDock(
                     Column(
                         modifier = Modifier
                             .weight(1f)
-                            .heightIn(min = itemMinHeight)
+                            .height(itemMinHeight)
                             .veloPressScale(interactionSource, pressedScale = 0.94f)
                             .clip(RoundedCornerShape(14.dp))
                             .clickable(
@@ -226,7 +226,7 @@ fun VeloFloatingDock(
                                 tint = tint,
                                 modifier = Modifier
                                     .padding(horizontal = 6.dp, vertical = 2.dp)
-                                    .size(22.dp)
+                                    .size(21.dp)
                                     .graphicsLayer { scaleX = iconScale; scaleY = iconScale }
                             )
                             if (item.badgeCount > 0) {
@@ -266,14 +266,14 @@ fun VeloFloatingDock(
                             Text(
                                 text = item.label,
                                 style = VeloDS.type.caption.copy(
-                                    fontSize = if (item.id == "premium") 10.sp else 11.sp,
+                                    fontSize = 10.sp, lineHeight = 13.sp, letterSpacing = (-0.2).sp,
                                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
                                 ),
                                 color = tint,
                                 maxLines = 1,
                                 softWrap = false,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(top = 1.dp, start = 2.dp, end = 2.dp)
+                                overflow = TextOverflow.Clip,
+                                modifier = Modifier.padding(top = 1.dp)
                             )
                         }
                     }
@@ -384,7 +384,7 @@ fun VeloAdaptiveRail(
                             Text(
                                 text = item.badgeCount.toString(),
                                 style = VeloDS.type.monoTabular.copy(
-                                    fontSize = if (item.id == "premium") 10.sp else 11.sp,
+                                    fontSize = 10.sp, lineHeight = 13.sp,
                                     fontWeight = FontWeight.Bold
                                 ),
                                 color = Color.White
@@ -403,7 +403,7 @@ fun VeloAdaptiveRail(
                 Text(
                     text = item.label,
                     style = VeloDS.type.caption.copy(
-                        fontSize = if (item.id == "premium") 10.sp else 11.sp,
+                        fontSize = 10.sp, lineHeight = 13.sp,
                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
                     ),
                     color = tint,
