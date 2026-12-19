@@ -819,7 +819,16 @@ fun VeloBrowserScreen(
                     AndroidView(
                         modifier = Modifier.fillMaxSize(),
                         factory = {
-                            val wv = WebView(activityContext).apply {
+                            // Crash guard: some devices/emulators have no working
+                            // WebView provider; never let creation crash the app.
+                            val created = runCatching { WebView(activityContext) }.getOrNull()
+                            if (created == null) {
+                                android.widget.TextView(activityContext).apply {
+                                    text = localizedContext.getString(R.string.browser_error_generic)
+                                    setPadding(48, 48, 48, 48)
+                                }
+                            } else {
+                            val wv = created.apply {
                                 layoutParams = ViewGroup.LayoutParams(
                                     ViewGroup.LayoutParams.MATCH_PARENT,
                                     ViewGroup.LayoutParams.MATCH_PARENT
@@ -884,7 +893,9 @@ fun VeloBrowserScreen(
                                     resultMsg: Message?
                                 ): Boolean {
                                     val transport = resultMsg?.obj as? WebView.WebViewTransport ?: return false
-                                    val popup = WebView(activityContext).apply {
+                                    val popup = runCatching { WebView(activityContext) }.getOrNull()
+                                        ?: return false
+                                    popup.apply {
                                         layoutParams = ViewGroup.LayoutParams(
                                             ViewGroup.LayoutParams.MATCH_PARENT,
                                             ViewGroup.LayoutParams.MATCH_PARENT
@@ -1036,8 +1047,9 @@ fun VeloBrowserScreen(
                             }
 
                             primaryWebView = wv
-                            wv.loadUrl(currentUrl)
+                            runCatching { wv.loadUrl(currentUrl) }
                             wv
+                            }
                         }
                     )
                 }

@@ -716,7 +716,7 @@ internal fun SettingsNestedAdvancedAccordion(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Box(modifier = Modifier.clip(RoundedCornerShape(VeloRadii.pill)).background(Color(0xFF7C3AED)).padding(horizontal = 8.dp, vertical = 3.dp)) {
-                    Text(text = if (isArabic) "متقدم" else "Advanced", style = VeloDS.type.caption.copy(fontWeight = FontWeight.Bold, fontSize = 11.sp), color = Color.White, maxLines = 1, softWrap = false)
+                    Text(text = if (isArabic) "متقدم" else "Advanced", style = VeloDS.type.caption.copy(fontWeight = FontWeight.Bold, fontSize = 11.sp), color = Color.White, maxLines = 2)
                 }
                 Text(text = if (isArabic) "إعدادات متقدمة" else "Advanced settings", style = VeloDS.type.body.copy(fontWeight = FontWeight.SemiBold), color = colors.textPrimary, maxLines = 1)
             }

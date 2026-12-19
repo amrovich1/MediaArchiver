@@ -500,7 +500,7 @@ fun ProPaywallSheet(
                             previewPayload = null
                             previewError = null
                         },
-                        placeholder = "VELO1.eyJpZCI...",
+                        placeholder = if (isArabic) "الصق كود التفعيل هنا" else "Paste your activation code",
                         numeric = true,
                         trailingContent = {
                             val pasteInteraction = remember { MutableInteractionSource() }
@@ -562,7 +562,7 @@ fun ProPaywallSheet(
                                 .padding(VeloSpacing.sm)
                         ) {
                             Text(
-                                text = if (isArabic) "✓ تم التحقق من الكود — جاهز للتفعيل" else "✓ Code Verified — Ready to activate",
+                                text = if (isArabic) "تم التحقق من الكود — جاهز للتفعيل" else "Code Verified — Ready to activate",
                                 style = VeloDS.type.caption.copy(fontWeight = FontWeight.Bold),
                                 color = VeloDS.states.success
                             )

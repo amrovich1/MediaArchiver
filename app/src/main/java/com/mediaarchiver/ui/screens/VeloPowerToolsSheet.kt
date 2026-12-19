@@ -287,6 +287,15 @@ fun VeloPowerToolsSheet(
                                 modifier = Modifier.fillMaxWidth()
                             )
                         }
+                        if (pickedStudioUri == null) {
+                            Spacer(modifier = Modifier.height(VeloSpacing.xs))
+                            Text(
+                                text = if (isArabic) "اختر ملف الأول عشان زر التحويل يشتغل."
+                                    else "Pick a file first to enable Convert.",
+                                style = VeloDS.type.caption,
+                                color = colors.textSecondary
+                            )
+                        }
                         Spacer(modifier = Modifier.height(VeloSpacing.xs))
                         VeloButton(
                             text = if (studioRunning) {

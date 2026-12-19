@@ -434,7 +434,7 @@ fun VeloButton(
     )
 
     val containerColor = when (variant) {
-        VeloButtonVariant.Primary -> if (enabled) (accentColor ?: colors.accent) else colors.surfaceHigh
+        VeloButtonVariant.Primary -> if (enabled) (accentColor ?: colors.accent) else colors.surfaceHigh.copy(alpha = 0.55f)
         VeloButtonVariant.Secondary -> if (enabled) colors.surfaceHigh else colors.surfaceLow
         VeloButtonVariant.Ghost -> Color.Transparent
         VeloButtonVariant.Destructive -> if (enabled) colors.dangerSoft else colors.surfaceLow

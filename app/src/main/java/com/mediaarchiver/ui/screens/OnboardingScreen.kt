@@ -6,6 +6,7 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -402,7 +403,15 @@ fun OnboardingScreen(
             }
 
             // Bottom Navigation Row (Dots + Back/Next)
-            Column(verticalArrangement = Arrangement.spacedBy(VeloSpacing.sm)) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(colors.surface)
+                    .border(1.dp, colors.hairline, RoundedCornerShape(20.dp))
+                    .padding(VeloSpacing.sm),
+                verticalArrangement = Arrangement.spacedBy(VeloSpacing.sm)
+            ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.Center,

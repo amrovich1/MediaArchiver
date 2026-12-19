@@ -149,6 +149,7 @@ fun VeloFloatingDock(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 8.dp, vertical = capsuleVerticalPadding)
+                .clip(RoundedCornerShape(16.dp))
         ) {
             val slotWidth = maxWidth / items.size
             val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
@@ -187,7 +188,7 @@ fun VeloFloatingDock(
                     val itemAccent = item.accentColor ?: colors.accent
                     val itemLabelColor = item.onGradient
                     val tint by animateColorAsState(
-                        targetValue = if (selected) itemLabelColor else colors.textSecondary,
+                        targetValue = if (selected) itemLabelColor else colors.textPrimary.copy(alpha = 0.72f),
                         animationSpec = VeloMotion.shortTween(reduceMotion),
                         label = "dock_tint"
                     )
@@ -315,7 +316,7 @@ fun VeloAdaptiveRail(
                 label = "rail_bg"
             )
             val tint by animateColorAsState(
-                targetValue = if (selected) itemLabelColor else colors.textSecondary,
+                targetValue = if (selected) itemLabelColor else colors.textPrimary.copy(alpha = 0.72f),
                 animationSpec = VeloMotion.shortTween(reduceMotion),
                 label = "rail_tint"
             )
