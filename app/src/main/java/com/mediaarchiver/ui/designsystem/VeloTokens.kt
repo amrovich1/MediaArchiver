@@ -10,6 +10,8 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.ExperimentalTextApi
+import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mediaarchiver.R
@@ -284,10 +286,17 @@ val VeloArabicFamily = FontFamily(
     Font(R.font.ibm_plex_sans_arabic, FontWeight.Bold)
 )
 
-// Identity pack fonts: IBM Plex Sans Arabic (bundled, Arabic + Latin) for headings,
- // English and Arabic body until a bundled Readex Pro file can be shipped.
-val VeloReadexFamily = VeloArabicFamily
-val VeloEnglishFamily = VeloArabicFamily
+// Identity pack fonts: Readex Pro (variable font, embedded at build time from
+// google/fonts - see downloadReadexPro in app/build.gradle.kts) for headings and
+// English; IBM Plex Sans Arabic (bundled) for Arabic body.
+@OptIn(ExperimentalTextApi::class)
+val VeloReadexFamily = FontFamily(
+    Font(R.font.readex_pro, FontWeight.Normal, variationSettings = FontVariation.Settings(FontVariation.weight(400))),
+    Font(R.font.readex_pro, FontWeight.Medium, variationSettings = FontVariation.Settings(FontVariation.weight(500))),
+    Font(R.font.readex_pro, FontWeight.SemiBold, variationSettings = FontVariation.Settings(FontVariation.weight(600))),
+    Font(R.font.readex_pro, FontWeight.Bold, variationSettings = FontVariation.Settings(FontVariation.weight(700)))
+)
+val VeloEnglishFamily = VeloReadexFamily
 
 val VeloMonoFamily = FontFamily(
     Font(R.font.jetbrains_mono, FontWeight.Normal),
