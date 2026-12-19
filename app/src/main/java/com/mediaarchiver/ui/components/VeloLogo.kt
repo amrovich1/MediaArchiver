@@ -51,7 +51,7 @@ import com.mediaarchiver.ui.theme.str
  * - Arrow shaft cleanly separated above the V
  * - Save tray/base cleanly separated below the V
  * - Zero element overlap, never mirrored in RTL, recolorable (Free Turquoise / Premium Gold)
- * - Slow clear light sweep (2.3s inside 4.8s cycle) visible in Light & Dark, Arabic & English
+ * - Slow clear light sweep (2s sweep inside 5s cycle) visible in Light & Dark, Arabic & English
  */
 @Composable
 fun VeloLogo(
@@ -73,7 +73,7 @@ fun VeloLogo(
             initialValue = 0f,
             targetValue = 1f,
             animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = VeloMotion.GOLD_SWEEP_CYCLE_MS, easing = LinearEasing),
+                animation = tween(durationMillis = VeloMotion.LOGO_SHINE_CYCLE_MS, easing = LinearEasing),
                 repeatMode = RepeatMode.Restart
             ),
             label = "logo_shine_phase"
@@ -100,14 +100,14 @@ fun VeloLogo(
                 val h = this.size.height
                 val r = w * (17f / 64f)
 
-                // Rounded tile background gradient
+                // Rounded tile background gradient (identity hue, slightly darker for contrast)
                 drawRoundRect(
                     brush = Brush.linearGradient(
                         colorStops = if (isGold) arrayOf(
-                            0f to Color(0xFF8A5A00), 0.45f to Color(0xFFD99A16),
-                            0.78f to Color(0xFFF6C453), 1f to Color(0xFFB97E10)
+                            0f to Color(0xFF794F00), 0.45f to Color(0xFFBF8813),
+                            0.78f to Color(0xFFD8AC49), 1f to Color(0xFFA36F0E)
                         ) else arrayOf(
-                            0f to Color(0xFF00D9C0), 0.55f to Color(0xFF009E8F), 1f to Color(0xFF0277BD)
+                            0f to Color(0xFF00B8A3), 0.55f to Color(0xFF00867A), 1f to Color(0xFF0265A1)
                         ),
                         start = Offset.Zero,
                         end = Offset(w, h)
@@ -115,9 +115,9 @@ fun VeloLogo(
                     cornerRadius = CornerRadius(r, r)
                 )
 
-                // Slow directional light sweep inside app (2.3s sweep inside 4.8s cycle)
-                if (cycle in 0f..VeloMotion.GOLD_SWEEP_ACTIVE_FRACTION) {
-                    val rawT = (cycle / VeloMotion.GOLD_SWEEP_ACTIVE_FRACTION).coerceIn(0f, 1f)
+                // Slow directional light sweep inside app (2s sweep inside 5s cycle)
+                if (cycle in 0f..VeloMotion.LOGO_SHINE_ACTIVE_FRACTION) {
+                    val rawT = (cycle / VeloMotion.LOGO_SHINE_ACTIVE_FRACTION).coerceIn(0f, 1f)
                     val t = rawT * rawT * (3f - 2f * rawT)
                     val span = w + h
                     val c = -0.35f * span + t * (1.70f * span)

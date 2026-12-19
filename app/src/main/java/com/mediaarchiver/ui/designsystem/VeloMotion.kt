@@ -53,6 +53,10 @@ object VeloMotion {
     const val GOLD_SWEEP_CYCLE_MS = 4800
     const val GOLD_SWEEP_ACTIVE_FRACTION = 2300f / 4800f
 
+    /** Logo shine: ONE 2s sweep inside a 5s cycle (approved logo timing). */
+    const val LOGO_SHINE_CYCLE_MS = 5000
+    const val LOGO_SHINE_ACTIVE_FRACTION = 2000f / 5000f
+
     val Easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
 
     fun <T> screenTween(reduceMotion: Boolean): FiniteAnimationSpec<T> =
