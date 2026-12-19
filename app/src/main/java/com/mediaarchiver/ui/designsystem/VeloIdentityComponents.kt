@@ -232,7 +232,7 @@ fun VeloInfoIconButton(
                         )
                     }
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                        VeloIconChoice(
+                        VeloIconAction(
                             label = if (isArabic) "فهمت" else "Got it",
                             icon = VeloIcons.Check,
                             selected = true,

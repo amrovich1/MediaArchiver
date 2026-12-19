@@ -85,7 +85,7 @@ import com.mediaarchiver.ui.designsystem.VeloDS
 import com.mediaarchiver.ui.designsystem.VeloDialog
 import com.mediaarchiver.ui.designsystem.VeloEmptyState
 import com.mediaarchiver.ui.designsystem.VeloIcons
-import com.mediaarchiver.ui.designsystem.VeloIconChoice
+import com.mediaarchiver.ui.designsystem.VeloIconAction
 import com.mediaarchiver.ui.designsystem.VeloMotion
 import com.mediaarchiver.ui.designsystem.VeloRadii
 import com.mediaarchiver.ui.designsystem.VeloSearchField
@@ -443,12 +443,12 @@ fun LibraryScreen(
                                 ) {
                                     val libraryAccent = VeloDS.sections.library.primary
                                     val isArActions = LocalLocalizedContext.current.resources.configuration.locales[0]?.language == "ar"
-                                    VeloIconChoice(label = str(R.string.trash_bin_title), icon = VeloIcons.Restore, accentColor = libraryAccent, badgeCount = trashTasks.size, modifier = Modifier.weight(1f).testTag("library_trash_button")) { showTrashSheet = true }
-                                    VeloIconChoice(label = str(R.string.sub_sheet_title), icon = VeloIcons.Subscriptions, accentColor = libraryAccent, modifier = Modifier.weight(1f).testTag("library_subscriptions_button")) { showSubscriptionsSheet = true }
-                                    VeloIconChoice(label = str(R.string.stats_title), icon = VeloIcons.BarChart, accentColor = libraryAccent, modifier = Modifier.weight(1f).testTag("library_stats_button")) { viewModel.refreshVaultHealth(); showVaultStatsSheet = true }
-                                    VeloIconChoice(label = if (layoutMode == LibraryLayoutMode.LIST) (if (isArActions) "شبكة" else "Grid") else (if (isArActions) "قائمة" else "List"), icon = if (layoutMode == LibraryLayoutMode.LIST) VeloIcons.GridView else VeloIcons.ListView, accentColor = libraryAccent, modifier = Modifier.weight(1f).testTag("library_layout_toggle")) { viewModel.toggleLayoutMode() }
+                                    VeloIconAction(label = str(R.string.trash_bin_title), icon = VeloIcons.Restore, accentColor = libraryAccent, badgeCount = trashTasks.size, modifier = Modifier.weight(1f).testTag("library_trash_button")) { showTrashSheet = true }
+                                    VeloIconAction(label = str(R.string.sub_sheet_title), icon = VeloIcons.Subscriptions, accentColor = libraryAccent, modifier = Modifier.weight(1f).testTag("library_subscriptions_button")) { showSubscriptionsSheet = true }
+                                    VeloIconAction(label = str(R.string.stats_title), icon = VeloIcons.BarChart, accentColor = libraryAccent, modifier = Modifier.weight(1f).testTag("library_stats_button")) { viewModel.refreshVaultHealth(); showVaultStatsSheet = true }
+                                    VeloIconAction(label = if (layoutMode == LibraryLayoutMode.LIST) (if (isArActions) "شبكة" else "Grid") else (if (isArActions) "قائمة" else "List"), icon = if (layoutMode == LibraryLayoutMode.LIST) VeloIcons.GridView else VeloIcons.ListView, accentColor = libraryAccent, modifier = Modifier.weight(1f).testTag("library_layout_toggle")) { viewModel.toggleLayoutMode() }
                                     if (tasks.isNotEmpty()) {
-                                        VeloIconChoice(label = str(R.string.library_clear_all), icon = VeloIcons.DeleteSweep, accentColor = colors.danger, modifier = Modifier.weight(1f).testTag("library_clear_all_button")) { showClearAllDialog = true }
+                                        VeloIconAction(label = str(R.string.library_clear_all), icon = VeloIcons.DeleteSweep, accentColor = colors.danger, modifier = Modifier.weight(1f).testTag("library_clear_all_button")) { showClearAllDialog = true }
                                     }
                                 }
                             }
@@ -485,14 +485,14 @@ fun LibraryScreen(
                                     clearContentDescription = str(R.string.action_clear),
                                     modifier = Modifier.weight(1f).testTag("library_search_field")
                                 )
-                                VeloIconChoice(
+                                VeloIconAction(
                                     label = if (isArSearch) "سريعة" else "Quick",
                                     icon = VeloIcons.Filter,
                                     selected = showQuickFilters,
                                     accentColor = VeloDS.sections.library.primary,
                                     modifier = Modifier.width(58.dp).testTag("library_quick_filters_toggle")
                                 ) { showQuickFilters = !showQuickFilters }
-                                VeloIconChoice(
+                                VeloIconAction(
                                     label = str(R.string.library_filters_button),
                                     icon = VeloIcons.Tune,
                                     selected = hasActiveFilters,

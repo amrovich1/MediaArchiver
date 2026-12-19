@@ -1476,7 +1476,7 @@ internal fun CaptureAdvancedSheet(
             modifier = Modifier.fillMaxWidth().background(colors.surface).padding(top = 4.dp),
             horizontalArrangement = Arrangement.End
         ) {
-            com.mediaarchiver.ui.designsystem.VeloIconChoice(
+            com.mediaarchiver.ui.designsystem.VeloIconAction(
                 label = str(R.string.action_done),
                 icon = VeloIcons.Check,
                 selected = true,

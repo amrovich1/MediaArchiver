@@ -43,7 +43,7 @@ import com.mediaarchiver.ui.designsystem.VeloDS
 import com.mediaarchiver.ui.designsystem.VeloDialog
 import com.mediaarchiver.ui.designsystem.VeloEmptyState
 import com.mediaarchiver.ui.designsystem.VeloIcons
-import com.mediaarchiver.ui.designsystem.VeloIconChoice
+import com.mediaarchiver.ui.designsystem.VeloIconAction
 import com.mediaarchiver.ui.designsystem.VeloRadii
 import com.mediaarchiver.ui.designsystem.VeloSpacing
 import com.mediaarchiver.ui.theme.LocalLocalizedContext
@@ -99,10 +99,10 @@ fun QueueScreen(
             }
 
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                VeloIconChoice(label = if (isArabic) "الكل" else "All", icon = VeloIcons.All, selected = filter == 0, accentColor = downloadsPalette.primary, modifier = Modifier.weight(1f)) { filter = 0 }
-                VeloIconChoice(label = if (isArabic) "جاري" else "Active", icon = VeloIcons.Download, selected = filter == 1, accentColor = downloadsPalette.primary, modifier = Modifier.weight(1f)) { filter = 1 }
-                VeloIconChoice(label = if (isArabic) "مكتمل" else "Done", icon = VeloIcons.DoneCircle, selected = filter == 2, accentColor = downloadsPalette.primary, modifier = Modifier.weight(1f)) { filter = 2 }
-                VeloIconChoice(label = if (isArabic) "فشل" else "Failed", icon = VeloIcons.Error, selected = filter == 3, accentColor = downloadsPalette.primary, modifier = Modifier.weight(1f)) { filter = 3 }
+                VeloIconAction(label = if (isArabic) "الكل" else "All", icon = VeloIcons.All, selected = filter == 0, accentColor = downloadsPalette.primary, modifier = Modifier.weight(1f)) { filter = 0 }
+                VeloIconAction(label = if (isArabic) "جاري" else "Active", icon = VeloIcons.Download, selected = filter == 1, accentColor = downloadsPalette.primary, modifier = Modifier.weight(1f)) { filter = 1 }
+                VeloIconAction(label = if (isArabic) "مكتمل" else "Done", icon = VeloIcons.DoneCircle, selected = filter == 2, accentColor = downloadsPalette.primary, modifier = Modifier.weight(1f)) { filter = 2 }
+                VeloIconAction(label = if (isArabic) "فشل" else "Failed", icon = VeloIcons.Error, selected = filter == 3, accentColor = downloadsPalette.primary, modifier = Modifier.weight(1f)) { filter = 3 }
             }
             if (tasks.isNotEmpty()) {
                 QueueControlStrip(
