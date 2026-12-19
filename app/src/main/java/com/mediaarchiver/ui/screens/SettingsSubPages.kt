@@ -156,9 +156,12 @@ internal fun DownloadsSettingsSubPage(
         )
         Spacer(modifier = Modifier.height(VeloSpacing.xs))
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            listOf(360, 480, 720, 1080, 1440, 2160).forEach { h ->
-                VeloIconChoice(label = "${h}p", glyph = if (h >= 2160) "4K" else if (h >= 1440) "2K" else if (h >= 1080) "HD" else "▶", selected = prefs.defaultMaxHeight == h, modifier = Modifier.weight(1f)) { viewModel.setDefaultQuality(h) }
-            }
+            VeloIconChoice(label = "360p", glyph = "SD", selected = prefs.defaultMaxHeight == 360, modifier = Modifier.weight(1f)) { viewModel.setDefaultQuality(360) }
+            VeloIconChoice(label = "480p", glyph = "SD", selected = prefs.defaultMaxHeight == 480, modifier = Modifier.weight(1f)) { viewModel.setDefaultQuality(480) }
+            VeloIconChoice(label = "720p", glyph = "HD", selected = prefs.defaultMaxHeight == 720, modifier = Modifier.weight(1f)) { viewModel.setDefaultQuality(720) }
+            VeloIconChoice(label = "1080p", glyph = "FHD", selected = prefs.defaultMaxHeight == 1080, modifier = Modifier.weight(1f)) { viewModel.setDefaultQuality(1080) }
+            VeloIconChoice(label = "1440p", glyph = "2K", selected = prefs.defaultMaxHeight == 1440, modifier = Modifier.weight(1f)) { viewModel.setDefaultQuality(1440) }
+            VeloIconChoice(label = "2160p", glyph = "4K", selected = prefs.defaultMaxHeight == 2160, modifier = Modifier.weight(1f)) { viewModel.setDefaultQuality(2160) }
         }
         Spacer(modifier = Modifier.height(VeloSpacing.sm))
         SettingsSwitchRow(

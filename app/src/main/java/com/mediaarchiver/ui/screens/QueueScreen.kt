@@ -99,10 +99,10 @@ fun QueueScreen(
             }
 
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                val filterIcons = listOf(VeloIcons.All, VeloIcons.Download, VeloIcons.DoneCircle, VeloIcons.Error)
-                listOf("الكل" to "All", "جاري" to "Active", "مكتمل" to "Done", "فشل" to "Failed").forEachIndexed { i, label ->
-                    VeloIconChoice(label = if (isArabic) label.first else label.second, icon = filterIcons[i], selected = filter == i, accentColor = downloadsPalette.primary, modifier = Modifier.weight(1f)) { filter = i }
-                }
+                VeloIconChoice(label = if (isArabic) "الكل" else "All", icon = VeloIcons.All, selected = filter == 0, accentColor = downloadsPalette.primary, modifier = Modifier.weight(1f)) { filter = 0 }
+                VeloIconChoice(label = if (isArabic) "جاري" else "Active", icon = VeloIcons.Download, selected = filter == 1, accentColor = downloadsPalette.primary, modifier = Modifier.weight(1f)) { filter = 1 }
+                VeloIconChoice(label = if (isArabic) "مكتمل" else "Done", icon = VeloIcons.DoneCircle, selected = filter == 2, accentColor = downloadsPalette.primary, modifier = Modifier.weight(1f)) { filter = 2 }
+                VeloIconChoice(label = if (isArabic) "فشل" else "Failed", icon = VeloIcons.Error, selected = filter == 3, accentColor = downloadsPalette.primary, modifier = Modifier.weight(1f)) { filter = 3 }
             }
             if (tasks.isNotEmpty()) {
                 QueueControlStrip(
