@@ -44,6 +44,13 @@ val downloadReadexPro by tasks.registering {
     }
 }
 tasks.named("preBuild") { dependsOn(downloadReadexPro) }
+// Generated font res/assets must exist before any resource/asset task runs;
+// srcDir(Provider) alone does not create a task dependency.
+tasks.configureEach {
+    if (name.contains("Resources") || name.contains("Assets") || name.startsWith("lint")) {
+        dependsOn(downloadReadexPro)
+    }
+}
 
 android {
     namespace = "com.mediaarchiver"
