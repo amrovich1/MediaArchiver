@@ -232,12 +232,12 @@ fun VeloInfoIconButton(
                         )
                     }
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                        VeloButton(
-                            text = if (isArabic) "فهمت" else "Got it",
-                            compact = true,
-                            onClick = { showSheet = false },
-                            modifier = Modifier.widthIn(min = 104.dp)
-                        )
+                        VeloIconChoice(
+                            label = if (isArabic) "فهمت" else "Got it",
+                            icon = VeloIcons.Check,
+                            selected = true,
+                            modifier = Modifier.width(72.dp)
+                        ) { showSheet = false }
                     }
                 }
             }

@@ -1472,17 +1472,16 @@ internal fun CaptureAdvancedSheet(
             )
         }
 
-        Box(
-            modifier = Modifier.fillMaxWidth().background(colors.surface).padding(top = 8.dp)
+        Row(
+            modifier = Modifier.fillMaxWidth().background(colors.surface).padding(top = 4.dp),
+            horizontalArrangement = Arrangement.End
         ) {
-        VeloButton(
-            text = str(R.string.action_done),
-            leadingIcon = VeloIcons.Check,
-            onClick = onDismiss,
-            variant = VeloButtonVariant.Primary,
-            fillWidth = true,
-            modifier = Modifier.testTag("capture_advanced_done_button")
-        )
+            com.mediaarchiver.ui.designsystem.VeloIconChoice(
+                label = str(R.string.action_done),
+                icon = VeloIcons.Check,
+                selected = true,
+                modifier = Modifier.width(72.dp).testTag("capture_advanced_done_button")
+            ) { onDismiss() }
         }
     }
 }

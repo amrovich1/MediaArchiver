@@ -26,6 +26,14 @@ import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.Cookie
 import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.LightMode
+import androidx.compose.material.icons.rounded.PhoneAndroid
+import androidx.compose.material.icons.rounded.Contrast
+import androidx.compose.material.icons.rounded.FilterList
+import androidx.compose.material.icons.rounded.AllInclusive
+import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Deselect
 import androidx.compose.material.icons.rounded.Download
@@ -193,4 +201,12 @@ object VeloIcons {
     val Bolt = Icons.Rounded.Bolt
     val Rename = Icons.Rounded.DriveFileRenameOutline
     val Restore = Icons.Rounded.RestoreFromTrash
+    val DarkMode = Icons.Rounded.DarkMode
+    val LightMode = Icons.Rounded.LightMode
+    val Phone = Icons.Rounded.PhoneAndroid
+    val Contrast = Icons.Rounded.Contrast
+    val Filter = Icons.Rounded.FilterList
+    val All = Icons.Rounded.AllInclusive
+    val Error = Icons.Rounded.ErrorOutline
+    val DoneCircle = Icons.Rounded.CheckCircle
 }

@@ -43,6 +43,7 @@ import com.mediaarchiver.ui.designsystem.VeloDS
 import com.mediaarchiver.ui.designsystem.VeloDialog
 import com.mediaarchiver.ui.designsystem.VeloEmptyState
 import com.mediaarchiver.ui.designsystem.VeloIcons
+import com.mediaarchiver.ui.designsystem.VeloIconChoice
 import com.mediaarchiver.ui.designsystem.VeloRadii
 import com.mediaarchiver.ui.designsystem.VeloSpacing
 import com.mediaarchiver.ui.theme.LocalLocalizedContext
@@ -97,9 +98,10 @@ fun QueueScreen(
                 }
             }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs)) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                val filterIcons = listOf(VeloIcons.All, VeloIcons.Download, VeloIcons.DoneCircle, VeloIcons.Error)
                 listOf("الكل" to "All", "جاري" to "Active", "مكتمل" to "Done", "فشل" to "Failed").forEachIndexed { i, label ->
-                    VeloChip(label = if (isArabic) label.first else label.second, selected = filter == i, accentColor = downloadsPalette.primary, onClick = { filter = i })
+                    VeloIconChoice(label = if (isArabic) label.first else label.second, icon = filterIcons[i], selected = filter == i, accentColor = downloadsPalette.primary, modifier = Modifier.weight(1f)) { filter = i }
                 }
             }
             if (tasks.isNotEmpty()) {

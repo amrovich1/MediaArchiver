@@ -47,6 +47,7 @@ import com.mediaarchiver.ui.designsystem.VeloChip
 import com.mediaarchiver.ui.designsystem.VeloConfirmSheet
 import com.mediaarchiver.ui.designsystem.VeloDS
 import com.mediaarchiver.ui.designsystem.VeloIcons
+import com.mediaarchiver.ui.designsystem.VeloIconChoice
 import com.mediaarchiver.ui.designsystem.VeloRadii
 import com.mediaarchiver.ui.designsystem.VeloSegmentItem
 import com.mediaarchiver.ui.designsystem.VeloSegmentedControl
@@ -84,15 +85,11 @@ internal fun AppearanceSettingsSubPage(
             color = colors.textPrimary
         )
         Spacer(modifier = Modifier.height(VeloSpacing.xs))
-        VeloSegmentedControl(
-            items = listOf(
-                VeloSegmentItem(AppLanguage.ARABIC, str(R.string.lang_arabic), "lang_arabic"),
-                VeloSegmentItem(AppLanguage.ENGLISH, str(R.string.lang_english), "lang_english"),
-                VeloSegmentItem(AppLanguage.SYSTEM, str(R.string.lang_system), "lang_system")
-            ),
-            selected = prefs.language,
-            onSelect = viewModel::setLanguage
-        )
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            VeloIconChoice(label = str(R.string.lang_arabic), glyph = "ع", selected = prefs.language == AppLanguage.ARABIC, modifier = Modifier.weight(1f).testTag("lang_arabic")) { viewModel.setLanguage(AppLanguage.ARABIC) }
+            VeloIconChoice(label = str(R.string.lang_english), glyph = "A", selected = prefs.language == AppLanguage.ENGLISH, modifier = Modifier.weight(1f).testTag("lang_english")) { viewModel.setLanguage(AppLanguage.ENGLISH) }
+            VeloIconChoice(label = str(R.string.lang_system), icon = VeloIcons.Phone, selected = prefs.language == AppLanguage.SYSTEM, modifier = Modifier.weight(1f).testTag("lang_system")) { viewModel.setLanguage(AppLanguage.SYSTEM) }
+        }
     }
 
     SettingsItemCard {
@@ -102,24 +99,12 @@ internal fun AppearanceSettingsSubPage(
             color = colors.textPrimary
         )
         Spacer(modifier = Modifier.height(VeloSpacing.xs))
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs),
-            verticalArrangement = Arrangement.spacedBy(VeloSpacing.xs)
-        ) {
-            listOf(
-                ThemeMode.SOFT_DARK to str(R.string.theme_soft_dark),
-                ThemeMode.AMOLED to str(R.string.theme_amoled),
-                ThemeMode.LIGHT to str(R.string.theme_light),
-                ThemeMode.AUTO_TIME to str(R.string.theme_auto_time),
-                ThemeMode.SYSTEM to str(R.string.theme_system)
-            ).forEach { (mode, label) ->
-                VeloChip(
-                    label = label,
-                    selected = prefs.themeMode == mode,
-                    onClick = { viewModel.setThemeMode(mode) },
-                    modifier = Modifier.testTag("theme_${mode.name.lowercase()}")
-                )
-            }
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            VeloIconChoice(label = str(R.string.theme_soft_dark), icon = VeloIcons.DarkMode, selected = prefs.themeMode == ThemeMode.SOFT_DARK, modifier = Modifier.weight(1f).testTag("theme_soft_dark")) { viewModel.setThemeMode(ThemeMode.SOFT_DARK) }
+            VeloIconChoice(label = str(R.string.theme_amoled), icon = VeloIcons.Contrast, selected = prefs.themeMode == ThemeMode.AMOLED, modifier = Modifier.weight(1f).testTag("theme_amoled")) { viewModel.setThemeMode(ThemeMode.AMOLED) }
+            VeloIconChoice(label = str(R.string.theme_light), icon = VeloIcons.LightMode, selected = prefs.themeMode == ThemeMode.LIGHT, modifier = Modifier.weight(1f).testTag("theme_light")) { viewModel.setThemeMode(ThemeMode.LIGHT) }
+            VeloIconChoice(label = str(R.string.theme_auto_time), icon = VeloIcons.Schedule, selected = prefs.themeMode == ThemeMode.AUTO_TIME, modifier = Modifier.weight(1f).testTag("theme_auto_time")) { viewModel.setThemeMode(ThemeMode.AUTO_TIME) }
+            VeloIconChoice(label = str(R.string.theme_system), icon = VeloIcons.Phone, selected = prefs.themeMode == ThemeMode.SYSTEM, modifier = Modifier.weight(1f).testTag("theme_system")) { viewModel.setThemeMode(ThemeMode.SYSTEM) }
         }
     }
 
@@ -157,14 +142,10 @@ internal fun DownloadsSettingsSubPage(
             color = colors.textPrimary
         )
         Spacer(modifier = Modifier.height(VeloSpacing.xs))
-        VeloSegmentedControl(
-            items = listOf(
-                VeloSegmentItem(MediaType.VIDEO, str(R.string.mode_video), "default_mode_video"),
-                VeloSegmentItem(MediaType.AUDIO, str(R.string.mode_audio), "default_mode_audio")
-            ),
-            selected = prefs.defaultMediaType,
-            onSelect = viewModel::setDefaultMediaType
-        )
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            VeloIconChoice(label = str(R.string.mode_video), icon = VeloIcons.Video, selected = prefs.defaultMediaType == MediaType.VIDEO, modifier = Modifier.weight(1f).testTag("default_mode_video")) { viewModel.setDefaultMediaType(MediaType.VIDEO) }
+            VeloIconChoice(label = str(R.string.mode_audio), icon = VeloIcons.Audio, selected = prefs.defaultMediaType == MediaType.AUDIO, modifier = Modifier.weight(1f).testTag("default_mode_audio")) { viewModel.setDefaultMediaType(MediaType.AUDIO) }
+        }
     }
 
     SettingsItemCard {
@@ -174,17 +155,9 @@ internal fun DownloadsSettingsSubPage(
             color = colors.textPrimary
         )
         Spacer(modifier = Modifier.height(VeloSpacing.xs))
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs),
-            verticalArrangement = Arrangement.spacedBy(VeloSpacing.xs)
-        ) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             listOf(360, 480, 720, 1080, 1440, 2160).forEach { h ->
-                VeloChip(
-                    label = "${h}p",
-                    selected = prefs.defaultMaxHeight == h,
-                    onClick = { viewModel.setDefaultQuality(h) },
-                    numeric = true
-                )
+                VeloIconChoice(label = "${h}p", glyph = if (h >= 2160) "4K" else if (h >= 1440) "2K" else if (h >= 1080) "HD" else "▶", selected = prefs.defaultMaxHeight == h, modifier = Modifier.weight(1f)) { viewModel.setDefaultQuality(h) }
             }
         }
         Spacer(modifier = Modifier.height(VeloSpacing.sm))
