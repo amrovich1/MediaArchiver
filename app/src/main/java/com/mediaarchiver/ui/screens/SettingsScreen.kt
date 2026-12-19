@@ -281,14 +281,14 @@ fun SettingsScreen(
             transitionSpec = {
                 if (targetState != null) {
                     (fadeIn(VeloMotion.shortTween(reduceMotion)) +
-                        slideInHorizontally(VeloMotion.shortTween(reduceMotion)) { slideSign * it / 8 }) togetherWith
+                        slideInHorizontally(VeloMotion.screenTween(reduceMotion)) { slideSign * it / 24 }) togetherWith
                         (fadeOut(VeloMotion.shortTween(reduceMotion)) +
-                            slideOutHorizontally(VeloMotion.shortTween(reduceMotion)) { -slideSign * it / 10 })
+                            slideOutHorizontally(VeloMotion.screenTween(reduceMotion)) { -slideSign * it / 32 })
                 } else {
                     (fadeIn(VeloMotion.shortTween(reduceMotion)) +
-                        slideInHorizontally(VeloMotion.shortTween(reduceMotion)) { -slideSign * it / 10 }) togetherWith
+                        slideInHorizontally(VeloMotion.screenTween(reduceMotion)) { -slideSign * it / 24 }) togetherWith
                         (fadeOut(VeloMotion.shortTween(reduceMotion)) +
-                            slideOutHorizontally(VeloMotion.shortTween(reduceMotion)) { slideSign * it / 8 })
+                            slideOutHorizontally(VeloMotion.screenTween(reduceMotion)) { slideSign * it / 32 })
                 }
             },
             label = "settings_subpage_nav"
