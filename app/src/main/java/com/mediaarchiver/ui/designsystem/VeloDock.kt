@@ -39,6 +39,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -160,10 +161,12 @@ fun VeloFloatingDock(
                 // from the right edge, so reversing here double-mirrored the pill onto
                 // the opposite tab in Arabic.
                 targetValue = slotWidth * selectedIdx,
-                animationSpec = VeloMotion.screenTween(reduceMotion),
+                animationSpec = VeloMotion.bouncySpring(reduceMotion),
                 label = "dock_pill_offset"
             )
+            val pillLipColor = veloLipColor(selectedItem.gradientStart ?: activeAccent, isDark = false)
 
+            // Raised tactile 3D active capsule with crisp darker bottom lip
             Box(
                 modifier = Modifier
                     .offset(x = pillOffset)
@@ -171,15 +174,24 @@ fun VeloFloatingDock(
                     .height(itemMinHeight)
                     .padding(horizontal = 2.dp, vertical = 2.dp)
                     .clip(RoundedCornerShape(14.dp))
-                    .background(
-                        Brush.linearGradient(
-                            listOf(
-                                selectedItem.gradientStart ?: activeAccent,
-                                selectedItem.gradientEnd ?: activeAccent
+                    .background(pillLipColor)
+                    .padding(bottom = 3.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(13.dp))
+                        .background(
+                            Brush.linearGradient(
+                                listOf(
+                                    selectedItem.gradientStart ?: activeAccent,
+                                    selectedItem.gradientEnd ?: activeAccent
+                                )
                             )
                         )
-                    )
-            )
+                )
+            }
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -210,14 +222,15 @@ fun VeloFloatingDock(
                                 haptics.tap()
                                 onSelect(item.id)
                             }
+                            .padding(bottom = if (selected) 3.dp else 0.dp)
                             .testTag(item.testTag),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center
                     ) {
                         Box(contentAlignment = Alignment.TopEnd) {
                             val iconScale by animateFloatAsState(
-                                targetValue = if (selected && !reduceMotion) 1.12f else 1f,
-                                animationSpec = VeloMotion.screenTween(reduceMotion),
+                                targetValue = if (selected && !reduceMotion) 1.16f else 1f,
+                                animationSpec = VeloMotion.popSpring(reduceMotion),
                                 label = "dock_icon_scale"
                             )
                             Icon(
@@ -230,10 +243,23 @@ fun VeloFloatingDock(
                                     .graphicsLayer { scaleX = iconScale; scaleY = iconScale }
                             )
                             if (item.badgeCount > 0) {
+                                val badgeScale = remember { androidx.compose.animation.core.Animatable(1f) }
+                                val fullMotion = !reduceMotion && VeloDS.motionLevel == "full"
+                                LaunchedEffect(item.badgeCount, fullMotion) {
+                                    if (fullMotion) {
+                                        badgeScale.snapTo(1.32f)
+                                        badgeScale.animateTo(1f, VeloMotion.popSpring(false))
+                                    }
+                                }
                                 Box(
                                     modifier = Modifier
+                                        .graphicsLayer {
+                                            scaleX = badgeScale.value
+                                            scaleY = badgeScale.value
+                                        }
                                         .clip(CircleShape)
-                                        .background(itemAccent)
+                                        .background(if (selected) Color.White else itemAccent)
+                                        .border(1.dp, if (selected) itemAccent else Color.Transparent, CircleShape)
                                         .padding(horizontal = 5.dp, vertical = 1.dp),
                                     contentAlignment = Alignment.Center
                                 ) {
@@ -241,9 +267,9 @@ fun VeloFloatingDock(
                                         text = if (item.badgeCount > 99) "99+" else item.badgeCount.toString(),
                                         style = VeloDS.type.monoTabular.copy(
                                             fontSize = 9.5.sp,
-                                            fontWeight = FontWeight.Bold
+                                            fontWeight = FontWeight.ExtraBold
                                         ),
-                                        color = Color.White
+                                        color = if (selected) itemAccent else Color.White
                                     )
                                 }
                             } else if (item.hasDot) {

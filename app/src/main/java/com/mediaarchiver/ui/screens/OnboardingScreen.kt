@@ -404,54 +404,56 @@ fun OnboardingScreen(
                 }
             }
 
-            // Bottom Navigation Row (Dots + Back/Next)
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(colors.surface)
-                    .border(1.dp, colors.hairline, RoundedCornerShape(20.dp))
-                    .padding(VeloSpacing.sm),
-                verticalArrangement = Arrangement.spacedBy(VeloSpacing.sm)
+            // Bottom Navigation Row (Dots + Back/Next) — Tactile 3D Card
+            VeloBentoCard(
+                tone = VeloCardTone.Default,
+                cornerRadius = 22.dp,
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(VeloSpacing.sm),
+                modifier = Modifier.fillMaxWidth()
             ) {
-                Row(
+                Column(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalArrangement = Arrangement.spacedBy(VeloSpacing.sm)
                 ) {
-                    repeat(3) { index ->
-                        val active = pagerState.currentPage == index
-                        val dotWidth by animateDpAsState(
-                            targetValue = if (active) 24.dp else 8.dp,
-                            label = "onboarding_dot"
-                        )
-                        val dotColor by animateColorAsState(
-                            targetValue = if (active) colors.accent else colors.surfaceHighest,
-                            label = "onboarding_dot_color"
-                        )
-                        Box(
-                            modifier = Modifier
-                                .padding(horizontal = 4.dp)
-                                .size(width = dotWidth, height = 8.dp)
-                                .clip(CircleShape)
-                                .background(dotColor)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        repeat(3) { index ->
+                            val active = pagerState.currentPage == index
+                            val dotWidth by animateDpAsState(
+                                targetValue = if (active) 28.dp else 10.dp,
+                                animationSpec = com.mediaarchiver.ui.designsystem.VeloMotion.bouncySpring(VeloDS.reduceMotion),
+                                label = "onboarding_dot"
+                            )
+                            val dotColor by animateColorAsState(
+                                targetValue = if (active) colors.accent else colors.surfaceHighest,
+                                label = "onboarding_dot_color"
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .padding(horizontal = 4.dp)
+                                    .size(width = dotWidth, height = 10.dp)
+                                    .clip(CircleShape)
+                                    .background(dotColor)
+                            )
+                        }
+                    }
+
+                    if (pagerState.currentPage == 2 && BuildConfig.IS_PLAY_EDITION && !privacyAccepted) {
+                        Text(
+                            text = if (isArabic) "يرجى الموافقة على سياسة الخصوصية أعلاه للمتابعة." else "Tick the privacy consent above to start.",
+                            style = VeloDS.type.caption,
+                            color = colors.textSecondary,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth()
                         )
                     }
-                }
-
-                if (pagerState.currentPage == 2 && BuildConfig.IS_PLAY_EDITION && !privacyAccepted) {
-                    Text(
-                        text = if (isArabic) "علّم على موافقة الخصوصية فوق عشان تقدر تبدأ." else "Tick the privacy consent above to start.",
-                        style = VeloDS.type.caption,
-                        color = colors.textSecondary,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs)
-                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs)
+                    ) {
                     if (pagerState.currentPage > 0) {
                         VeloButton(
                             text = str(R.string.onboarding_back),
@@ -480,10 +482,11 @@ fun OnboardingScreen(
                                 }
                             }
                         },
-                        modifier = Modifier
-                            .weight(if (pagerState.currentPage > 0) 1.5f else 1f)
-                            .testTag(if (isLast) "onboarding_finish_button" else "onboarding_next_button")
-                    )
+                            modifier = Modifier
+                                .weight(if (pagerState.currentPage > 0) 1.5f else 1f)
+                                .testTag(if (isLast) "onboarding_finish_button" else "onboarding_next_button")
+                        )
+                    }
                 }
             }
         }

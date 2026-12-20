@@ -523,7 +523,7 @@ fun VeloBrowserScreen(
 
                         VeloChip(
                             label = if (localizedContext.resources.configuration.locales[0]?.language == "ar") {
-                                if (adBlockEnabled) "حجب الإعلانات ($blockedAdsCount)" else "الإعلانات شغالة"
+                                if (adBlockEnabled) "حجب الإعلانات ($blockedAdsCount)" else "الإعلانات مفعّلة"
                             } else {
                                 if (adBlockEnabled) "Ad blocking ($blockedAdsCount)" else "Ads on"
                             },

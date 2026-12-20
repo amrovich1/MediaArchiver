@@ -2,10 +2,12 @@ package com.mediaarchiver.ui.screens
 
 import android.content.ClipboardManager
 import android.content.Context
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,6 +17,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -70,6 +73,7 @@ import com.mediaarchiver.ui.designsystem.VeloButtonVariant
 import com.mediaarchiver.ui.designsystem.VeloCardTone
 import com.mediaarchiver.ui.designsystem.VeloDS
 import com.mediaarchiver.ui.designsystem.VeloIcons
+import com.mediaarchiver.ui.designsystem.VeloMotion
 import com.mediaarchiver.ui.designsystem.VeloRadii
 import com.mediaarchiver.ui.designsystem.VeloSpacing
 import com.mediaarchiver.ui.designsystem.VeloTextField
@@ -144,7 +148,7 @@ fun ProPaywallSheet(
                                 if (isArabic) "نسخة المالك الكاملة — كل المميزات مفتوحة"
                                 else "Owner Full Edition — All tools unlocked"
                             } else if (isArabic) {
-                                "بدون إعلانات • المجاني دايماً كامل ومفتوح"
+                                "بدون إعلانات • الإصدار المجاني كامل ومفتوح دائماً"
                             } else {
                                 "Ad-free forever • Generous free tier stays unlocked"
                             },
@@ -326,27 +330,52 @@ fun ProPaywallSheet(
                     ProPlanId.LIFETIME -> if (isArabic) "مدى الحياة" else "Lifetime"
                 }
                 val interaction = remember { MutableInteractionSource() }
+                val pressed by interaction.collectIsPressedAsState()
+                val reduceMotion = VeloDS.reduceMotion
+                val planLip = if (selected) 3.5.dp else 2.5.dp
+                val planOffsetY by animateDpAsState(
+                    targetValue = if (pressed && !reduceMotion) planLip else 0.dp,
+                    animationSpec = VeloMotion.bouncySpring(reduceMotion),
+                    label = "plan_card_y"
+                )
+                val planLipColor = when {
+                    selected -> Color(0xFFB45309)
+                    isYearlyHighlight -> Color(0xFFD99A16).copy(alpha = 0.65f)
+                    colors.isDark -> Color(0xFF0E1626)
+                    else -> Color(0xFFE2E8F0)
+                }
 
-                Column(
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .veloPressScale(interaction, pressedScale = 0.985f)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(if (selected) premiumPalette.soft(colors.isDark) else colors.surface)
-                        .border(
-                            width = 1.5.dp,
-                            color = if (selected) Color(0xFFF59E0B) else Color(0xFFFDE68A),
-                            shape = RoundedCornerShape(16.dp)
-                        )
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(planLipColor)
                         .clickable(
                             interactionSource = interaction,
                             indication = null,
                             role = Role.RadioButton
                         ) { selectedPlan = plan }
-                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                        .padding(bottom = planLip)
                         .testTag("pro_plan_card_${plan.name.lowercase()}")
                 ) {
-                    Row(
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .offset(y = planOffsetY)
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(if (selected) premiumPalette.soft(colors.isDark) else colors.surface)
+                            .border(
+                                width = if (selected || isYearlyHighlight) 2.dp else 1.5.dp,
+                                color = when {
+                                    selected -> Color(0xFFF59E0B)
+                                    isYearlyHighlight -> Color(0xFFE3A81C).copy(alpha = 0.72f)
+                                    else -> colors.hairline
+                                },
+                                shape = RoundedCornerShape(18.dp)
+                            )
+                            .padding(horizontal = 16.dp, vertical = 12.dp)
+                    ) {
+                        Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 48.dp),
@@ -416,41 +445,60 @@ fun ProPaywallSheet(
                             softWrap = false
                         )
                     }
+                    }
                 }
             }
 
             if (supportsPlayBilling) {
                 val ctaInteraction = remember { MutableInteractionSource() }
+                val ctaPressed by ctaInteraction.collectIsPressedAsState()
+                val ctaLip = 4.dp
+                val ctaOffsetY by animateDpAsState(
+                    targetValue = if (ctaPressed && !VeloDS.reduceMotion) ctaLip else 0.dp,
+                    animationSpec = VeloMotion.bouncySpring(VeloDS.reduceMotion),
+                    label = "paywall_cta_y"
+                )
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 50.dp)
-                        .veloPressScale(ctaInteraction)
+                        .minimumInteractiveComponentSize()
                         .clip(RoundedCornerShape(VeloRadii.md))
-                        .veloGoldSweep(cornerRadius = VeloRadii.md)
+                        .background(Color(0xFF6B3F00))
                         .clickable(
                             interactionSource = ctaInteraction,
                             indication = null,
                             role = Role.Button
                         ) { if (!entitlement.isProActive) onPurchasePlan(selectedPlan) }
-                        .padding(horizontal = VeloSpacing.md, vertical = VeloSpacing.sm)
+                        .padding(bottom = ctaLip)
                         .testTag("pro_subscribe_button"),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        text = when {
-                            entitlement.isProActive ->
-                                if (isArabic) "Premium شغال عندك" else "Premium is active"
-                            selectedPlan == ProPlanId.LIFETIME ->
-                                if (isArabic) "اشتري مدى الحياة • ${selectedPlan.egpLabel}" else "Buy Lifetime • ${selectedPlan.egpLabel}"
-                            else ->
-                                if (isArabic) "اشترك دلوقتي • ${selectedPlan.egpLabel}" else "Subscribe now • ${selectedPlan.egpLabel}"
-                        },
-                        style = VeloDS.type.body.copy(fontWeight = FontWeight.Bold),
-                        color = premiumPalette.onPrimary,
-                        maxLines = 3,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 50.dp)
+                            .offset(y = ctaOffsetY)
+                            .clip(RoundedCornerShape(VeloRadii.md))
+                            .veloGoldSweep(cornerRadius = VeloRadii.md)
+                            .padding(horizontal = VeloSpacing.md, vertical = VeloSpacing.sm),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = when {
+                                entitlement.isProActive ->
+                                    if (isArabic) "اشتراك Premium مفعّل" else "Premium is active"
+                                selectedPlan == ProPlanId.LIFETIME ->
+                                    if (isArabic) "اشترِ مدى الحياة • ${selectedPlan.egpLabel}" else "Buy Lifetime • ${selectedPlan.egpLabel}"
+                                else ->
+                                    if (isArabic) "اشترك الآن • ${selectedPlan.egpLabel}" else "Subscribe now • ${selectedPlan.egpLabel}"
+                            },
+                            style = VeloDS.type.body.copy(fontWeight = FontWeight.Bold),
+                            color = premiumPalette.onPrimary,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
                 Row(
                     modifier = Modifier.fillMaxWidth(),

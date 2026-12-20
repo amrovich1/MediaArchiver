@@ -218,62 +218,65 @@ fun VeloBentoCard(
     }
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (onClick != null && pressed && !reduceMotion) 0.97f else 1f,
-        animationSpec = VeloMotion.interactiveSpring(reduceMotion),
-        label = "bento_press"
+    val lipHeight = if (onClick != null || tone == VeloCardTone.Elevated) 3.dp else 2.dp
+    val pressOffsetY by animateDpAsState(
+        targetValue = if (onClick != null && pressed && !reduceMotion) lipHeight else 0.dp,
+        animationSpec = VeloMotion.bouncySpring(reduceMotion),
+        label = "bento_press_y"
     )
-    val lightElevation = 0.dp // identity cards are flat: 1dp hairline, no shadow
+    val rimColor = if (neonColor != null) {
+        veloLipColor(neonColor, colors.isDark).copy(alpha = 0.7f)
+    } else if (colors.isDark) {
+        lerp(colors.hairline, Color.Black, 0.45f)
+    } else {
+        lerp(colors.hairline, Color(0xFF94A3B8), 0.35f)
+    }
+    val borderColor = if (neonColor != null) neonColor.copy(alpha = 0.45f) else colors.hairline
     val resolvedGlow = glowIntensity ?: when (tone) {
         VeloCardTone.Low -> 0.65f
         VeloCardTone.Default -> 0.90f
         VeloCardTone.Elevated -> 1.10f
     }
 
-    val cardModifier = modifier
-        .graphicsLayer {
-            scaleX = scale
-            scaleY = scale
-        }
-        .then(
-            if (lightElevation > 0.dp) {
-                Modifier.shadow(
-                    elevation = lightElevation,
-                    shape = shape,
-                    ambientColor = colors.shadowColor,
-                    spotColor = colors.shadowColor
+    // Zero-negative-offset tactile 3D lip container: face stays flush at y=0 and drops inside bounds on press
+    Box(
+        modifier = modifier
+            .clip(shape)
+            .background(rimColor)
+            .then(
+                if (onClick != null) {
+                    Modifier.clickable(
+                        interactionSource = interactionSource,
+                        indication = null,
+                        role = Role.Button,
+                        onClick = onClick
+                    )
+                } else Modifier
+            )
+            .padding(bottom = lipHeight)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .offset(y = pressOffsetY)
+                .clip(shape)
+                .background(bg)
+                .then(
+                    if (neonBorder) {
+                        Modifier.veloNeonBorder(
+                            cornerRadius = cornerRadius,
+                            glowColor = neonColor,
+                            borderWidth = borderWidth,
+                            glowIntensity = resolvedGlow
+                        )
+                    } else {
+                        Modifier.border(1.5.dp, borderColor, shape)
+                    }
                 )
-            } else Modifier
+                .padding(contentPadding),
+            content = content
         )
-        .clip(shape)
-        .background(bg)
-        .then(
-            if (neonBorder) {
-                Modifier.veloNeonBorder(
-                    cornerRadius = cornerRadius,
-                    glowColor = neonColor,
-                    borderWidth = borderWidth,
-                    glowIntensity = resolvedGlow
-                )
-            } else {
-                Modifier.border(1.dp, colors.hairline, shape)
-            }
-        )
-        .then(
-            if (onClick != null) {
-                Modifier.clickable(
-                    interactionSource = interactionSource,
-                    indication = null,
-                    role = Role.Button,
-                    onClick = onClick
-                )
-            } else Modifier
-        )
-
-    Column(
-        modifier = cardModifier.padding(contentPadding),
-        content = content
-    )
+    }
 }
 
 /**
@@ -428,42 +431,45 @@ fun VeloButton(
     val haptics = rememberVeloHaptics()
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
-
-    val scale by animateFloatAsState(
-        targetValue = if (pressed && enabled && !reduceMotion) 0.97f else 1f,
-        animationSpec = VeloMotion.interactiveSpring(reduceMotion),
-        label = "velo_btn_scale"
+    val btnShape = RoundedCornerShape(16.dp)
+    val lipHeight = if (!enabled || variant == VeloButtonVariant.Ghost) 0.dp else if (compact) 3.dp else 4.dp
+    val pressOffsetY by animateDpAsState(
+        targetValue = if (pressed && enabled && !loading && !reduceMotion) lipHeight else 0.dp,
+        animationSpec = VeloMotion.bouncySpring(reduceMotion),
+        label = "velo_btn_y"
     )
 
     val containerColor = when (variant) {
-        VeloButtonVariant.Primary -> if (enabled) (accentColor ?: colors.accent) else colors.surfaceHigh.copy(alpha = 0.55f)
-        VeloButtonVariant.Secondary -> if (enabled) colors.surfaceHigh else colors.surfaceLow
+        VeloButtonVariant.Primary -> if (enabled) (accentColor ?: colors.accent) else colors.surfaceHigh.copy(alpha = 0.65f)
+        VeloButtonVariant.Secondary -> if (enabled) colors.surface else colors.surfaceLow
         VeloButtonVariant.Ghost -> Color.Transparent
         VeloButtonVariant.Destructive -> if (enabled) colors.dangerSoft else colors.surfaceLow
+    }
+    val lipColor = when (variant) {
+        VeloButtonVariant.Primary -> veloLipColor(accentColor ?: colors.accent, isDark = false)
+        VeloButtonVariant.Secondary -> if (colors.isDark) lerp(colors.hairline, Color.Black, 0.35f) else lerp(colors.hairline, Color(0xFF94A3B8), 0.38f)
+        VeloButtonVariant.Ghost -> Color.Transparent
+        VeloButtonVariant.Destructive -> colors.danger.copy(alpha = 0.55f)
     }
     val contentColor = when (variant) {
         VeloButtonVariant.Primary -> if (enabled) colors.onAccent else colors.textMuted
         VeloButtonVariant.Secondary -> if (enabled) colors.textPrimary else colors.textMuted
-        VeloButtonVariant.Ghost -> if (enabled) colors.accent else colors.textMuted
+        VeloButtonVariant.Ghost -> if (enabled) (accentColor ?: colors.accent) else colors.textMuted
         VeloButtonVariant.Destructive -> if (enabled) colors.danger else colors.textMuted
     }
     val borderModifier = when (variant) {
-        VeloButtonVariant.Ghost -> Modifier.border(1.dp, colors.hairline, RoundedCornerShape(16.dp))
-        VeloButtonVariant.Destructive -> Modifier.border(1.dp, colors.danger.copy(alpha = 0.3f), RoundedCornerShape(16.dp))
-        else -> Modifier
+        VeloButtonVariant.Primary -> Modifier
+        VeloButtonVariant.Secondary -> Modifier.border(1.5.dp, colors.hairline, btnShape)
+        VeloButtonVariant.Ghost -> Modifier.border(1.5.dp, colors.hairline, btnShape)
+        VeloButtonVariant.Destructive -> Modifier.border(1.5.dp, colors.danger.copy(alpha = 0.38f), btnShape)
     }
 
-    Row(
+    Box(
         modifier = modifier
             .then(if (fillWidth) Modifier.fillMaxWidth() else Modifier)
-            .defaultMinSize(minHeight = if (compact) 42.dp else 48.dp)
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
-            .clip(RoundedCornerShape(16.dp))
-            .background(containerColor)
-            .then(borderModifier)
+            .minimumInteractiveComponentSize()
+            .clip(btnShape)
+            .background(if (lipHeight > 0.dp) lipColor else Color.Transparent)
             .clickable(
                 enabled = enabled && !loading,
                 role = Role.Button,
@@ -474,29 +480,56 @@ fun VeloButton(
                     onClick()
                 }
             )
-            .padding(horizontal = if (compact) 18.dp else VeloSpacing.md, vertical = if (compact) 8.dp else VeloSpacing.sm),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center
+            .padding(bottom = lipHeight),
+        contentAlignment = Alignment.Center
     ) {
-        if (loading) {
-            VeloCircularProgress(size = 18.dp, color = contentColor)
-            Spacer(modifier = Modifier.width(VeloSpacing.xs))
-        } else if (leadingIcon != null) {
-            Icon(
-                imageVector = leadingIcon,
-                contentDescription = null,
-                tint = contentColor,
-                modifier = Modifier.size(20.dp)
+        Row(
+            modifier = Modifier
+                .then(if (fillWidth) Modifier.fillMaxWidth() else Modifier)
+                .defaultMinSize(minHeight = if (compact) 42.dp else 48.dp)
+                .offset(y = pressOffsetY)
+                .clip(btnShape)
+                .background(containerColor)
+                .then(
+                    if (variant == VeloButtonVariant.Primary && enabled) {
+                        Modifier.drawWithContent {
+                            drawContent()
+                            // Subtle Duolingo-like crisp top specular sheen
+                            drawRoundRect(
+                                color = Color.White.copy(alpha = 0.18f),
+                                topLeft = Offset(size.width * 0.06f, 2.dp.toPx()),
+                                size = Size(size.width * 0.88f, 3.dp.toPx()),
+                                cornerRadius = CornerRadius(2.dp.toPx(), 2.dp.toPx())
+                            )
+                        }
+                    } else Modifier
+                )
+                .then(borderModifier)
+                .padding(horizontal = if (compact) 18.dp else VeloSpacing.md, vertical = if (compact) 8.dp else VeloSpacing.sm),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
+        ) {
+            if (loading) {
+                VeloCircularProgress(size = 18.dp, color = contentColor)
+                Spacer(modifier = Modifier.width(VeloSpacing.xs))
+            } else if (leadingIcon != null) {
+                Icon(
+                    imageVector = leadingIcon,
+                    contentDescription = null,
+                    tint = contentColor,
+                    modifier = Modifier.size(20.dp)
+                )
+                Spacer(modifier = Modifier.width(VeloSpacing.xs))
+            }
+            Text(
+                text = text,
+                style = VeloDS.type.body.copy(fontWeight = FontWeight.Bold, fontSize = if (compact) 14.sp else VeloDS.type.body.fontSize),
+                color = contentColor,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
             )
-            Spacer(modifier = Modifier.width(VeloSpacing.xs))
         }
-        Text(
-            text = text,
-            style = VeloDS.type.body.copy(fontWeight = FontWeight.Bold, fontSize = if (compact) 14.sp else VeloDS.type.body.fontSize),
-            color = contentColor,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis
-        )
     }
 }
 
@@ -514,29 +547,42 @@ fun VeloChip(
     val reduceMotion = VeloDS.reduceMotion
     val haptics = rememberVeloHaptics()
     val chipAccent = accentColor ?: colors.accent
+    val chipShape = RoundedCornerShape(VeloRadii.pill)
     val bg by animateColorAsState(
-        targetValue = if (selected) chipAccent else colors.surfaceHigh,
+        targetValue = if (selected) chipAccent else colors.surface,
         animationSpec = VeloMotion.shortTween(reduceMotion),
         label = "chip_bg"
     )
     val borderColor by animateColorAsState(
-        targetValue = if (selected) chipAccent else colors.hairline,
+        targetValue = if (selected) veloLipColor(chipAccent, false).copy(alpha = 0.35f) else colors.hairline,
         animationSpec = VeloMotion.shortTween(reduceMotion),
         label = "chip_border"
     )
+    val lipColor by animateColorAsState(
+        targetValue = if (selected) veloLipColor(chipAccent, false)
+        else if (colors.isDark) lerp(colors.hairline, Color.Black, 0.35f)
+        else lerp(colors.hairline, Color(0xFF94A3B8), 0.32f),
+        animationSpec = VeloMotion.shortTween(reduceMotion),
+        label = "chip_lip"
+    )
     val textColor = if (selected) Color.White else colors.textSecondary
+    val chipInteraction = remember { MutableInteractionSource() }
+    val pressed by chipInteraction.collectIsPressedAsState()
+    val lipHeight = 2.5.dp
+    val pressOffsetY by animateDpAsState(
+        targetValue = if (pressed && !reduceMotion) lipHeight else 0.dp,
+        animationSpec = VeloMotion.bouncySpring(reduceMotion),
+        label = "chip_press_y"
+    )
 
     Box(
         modifier = modifier.minimumInteractiveComponentSize(),
         contentAlignment = Alignment.Center
     ) {
-        val chipInteraction = remember { MutableInteractionSource() }
-        Row(
+        Box(
             modifier = Modifier
-                .veloPressScale(chipInteraction)
-                .clip(RoundedCornerShape(VeloRadii.pill))
-                .background(bg)
-                .border(1.dp, borderColor, RoundedCornerShape(VeloRadii.pill))
+                .clip(chipShape)
+                .background(lipColor)
                 .semantics { this.selected = selected }
                 .clickable(
                     interactionSource = chipInteraction,
@@ -546,26 +592,37 @@ fun VeloChip(
                     haptics.tap()
                     onClick()
                 }
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                .padding(bottom = lipHeight),
+            contentAlignment = Alignment.Center
         ) {
-            if (leadingIcon != null) {
-                Icon(
-                    imageVector = leadingIcon,
-                    contentDescription = null,
-                    tint = textColor,
-                    modifier = Modifier.size(15.dp)
+            Row(
+                modifier = Modifier
+                    .offset(y = pressOffsetY)
+                    .clip(chipShape)
+                    .background(bg)
+                    .border(1.5.dp, borderColor, chipShape)
+                    .padding(horizontal = 14.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)
+            ) {
+                if (leadingIcon != null) {
+                    Icon(
+                        imageVector = leadingIcon,
+                        contentDescription = null,
+                        tint = textColor,
+                        modifier = Modifier.size(15.dp)
+                    )
+                }
+                Text(
+                    text = label,
+                    style = if (numeric) VeloDS.type.monoTabular.copy(fontWeight = FontWeight.Bold)
+                    else VeloDS.type.caption.copy(fontWeight = FontWeight.Bold),
+                    color = textColor,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    softWrap = true
                 )
             }
-            Text(
-                text = label,
-                style = if (numeric) VeloDS.type.monoTabular.copy(fontWeight = FontWeight.SemiBold)
-                else VeloDS.type.caption.copy(fontWeight = FontWeight.SemiBold),
-                color = textColor,
-                maxLines = 2,
-                softWrap = true
-            )
         }
     }
 }
@@ -586,20 +643,33 @@ fun VeloToggle(
         targetValue = when {
             !enabled -> colors.surfaceLow
             checked -> Color(0xFF0F766E)
-            else -> if (colors.isDark) Color(0xFF475569) else Color(0xFFCBD5E1)
+            else -> if (colors.isDark) Color(0xFF334155) else Color(0xFFCBD5E1)
         },
         animationSpec = VeloMotion.shortTween(reduceMotion),
         label = "toggle_track"
     )
-    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    val thumbOffset by animateDpAsState(
-        // CenterStart + offset are both RTL-aware; negative RTL values pushed
-        // the thumb outside the track (invisible when on, inset when off).
-        targetValue = if (checked) 25.dp else 3.dp,
+    val trackLip by animateColorAsState(
+        targetValue = when {
+            !enabled -> colors.hairline
+            checked -> Color(0xFF094E49)
+            else -> if (colors.isDark) Color(0xFF1E293B) else Color(0xFF94A3B8)
+        },
         animationSpec = VeloMotion.shortTween(reduceMotion),
+        label = "toggle_lip"
+    )
+    val thumbOffset by animateDpAsState(
+        // CenterStart + offset are both RTL-aware; bouncy spring for tactile Duolingo snap
+        targetValue = if (checked) 24.dp else 3.dp,
+        animationSpec = VeloMotion.bouncySpring(reduceMotion),
         label = "toggle_thumb"
     )
-    val thumbColor = Color.White
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val thumbScale by animateFloatAsState(
+        targetValue = if (pressed && !reduceMotion) 0.90f else 1f,
+        animationSpec = VeloMotion.popSpring(reduceMotion),
+        label = "toggle_thumb_scale"
+    )
 
     Box(
         modifier = modifier
@@ -610,7 +680,7 @@ fun VeloToggle(
             .clickable(
                 enabled = enabled,
                 role = Role.Switch,
-                interactionSource = remember { MutableInteractionSource() },
+                interactionSource = interaction,
                 indication = null
             ) {
                 haptics.tap()
@@ -620,23 +690,40 @@ fun VeloToggle(
     ) {
         Box(
             modifier = Modifier
-                .size(width = 52.dp, height = 30.dp)
+                .size(width = 52.dp, height = 32.dp)
                 .clip(RoundedCornerShape(VeloRadii.pill))
-                .background(trackColor)
-                .border(
-                    1.dp,
-                    if (checked) Color(0xFF0F766E) else colors.hairline,
-                    RoundedCornerShape(VeloRadii.pill)
-                ),
+                .background(trackLip)
+                .padding(bottom = 2.5.dp),
             contentAlignment = Alignment.CenterStart
         ) {
             Box(
                 modifier = Modifier
-                    .offset(x = thumbOffset)
-                    .size(24.dp)
-                    .clip(CircleShape)
-                    .background(thumbColor)
-            )
+                    .fillMaxSize()
+                    .clip(RoundedCornerShape(VeloRadii.pill))
+                    .background(trackColor),
+                contentAlignment = Alignment.CenterStart
+            ) {
+                Box(
+                    modifier = Modifier
+                        .offset(x = thumbOffset)
+                        .graphicsLayer {
+                            scaleX = thumbScale
+                            scaleY = thumbScale
+                        }
+                        .size(24.dp)
+                        .clip(CircleShape)
+                        .background(if (checked) Color(0xFFCCFBF1) else Color(0xFFE2E8F0))
+                        .padding(bottom = 2.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clip(CircleShape)
+                            .background(Color.White)
+                    )
+                }
+            }
         }
     }
 }
@@ -691,16 +778,24 @@ fun VeloSlider(
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(24.dp)
+                .height(30.dp)
         ) {
-            val trackH = 4.dp.toPx()
+            val trackH = 10.dp.toPx()
             val cy = size.height / 2f
-            val pad = 10.dp.toPx()
+            val pad = 12.dp.toPx()
             val usableW = (size.width - pad * 2).coerceAtLeast(1f)
             val thumbX = if (isRtl) pad + usableW * (1f - fraction) else pad + usableW * fraction
 
+            val trackLipColor = if (colors.isDark) Color(0xFF172236) else Color(0xFFCBD5E1)
+            val trackBg = if (colors.isDark) Color(0xFF24344F) else Color(0xFFE5EAF2)
             drawRoundRect(
-                color = colors.surfaceHighest,
+                color = trackLipColor,
+                topLeft = Offset(pad, cy - trackH / 2f + 1.5.dp.toPx()),
+                size = Size(usableW, trackH),
+                cornerRadius = CornerRadius(trackH / 2f, trackH / 2f)
+            )
+            drawRoundRect(
+                color = trackBg,
                 topLeft = Offset(pad, cy - trackH / 2f),
                 size = Size(usableW, trackH),
                 cornerRadius = CornerRadius(trackH / 2f, trackH / 2f)
@@ -708,21 +803,38 @@ fun VeloSlider(
             val activeLeft = if (isRtl) thumbX else pad
             val activeWidth = if (isRtl) (pad + usableW - thumbX) else (thumbX - pad)
             if (activeWidth > 0f) {
+                val activeColor = if (enabled) colors.accent else colors.textMuted
                 drawRoundRect(
-                    color = if (enabled) colors.accent else colors.textMuted,
+                    color = activeColor,
                     topLeft = Offset(activeLeft, cy - trackH / 2f),
                     size = Size(activeWidth, trackH),
                     cornerRadius = CornerRadius(trackH / 2f, trackH / 2f)
                 )
+                if (activeWidth > trackH) {
+                    drawRoundRect(
+                        color = Color.White.copy(alpha = 0.25f),
+                        topLeft = Offset(activeLeft + trackH * 0.28f, cy - trackH / 2f + trackH * 0.16f),
+                        size = Size((activeWidth - trackH * 0.56f).coerceAtLeast(0f), trackH * 0.24f),
+                        cornerRadius = CornerRadius(trackH * 0.2f, trackH * 0.2f)
+                    )
+                }
             }
+            val thumbBase = if (enabled) colors.accent else colors.textMuted
+            val thumbLip = veloLipColor(thumbBase, colors.isDark)
+            val r = 11.dp.toPx()
             drawCircle(
-                color = if (enabled) colors.accent else colors.textMuted,
-                radius = 9.dp.toPx(),
+                color = thumbLip,
+                radius = r,
+                center = Offset(thumbX, cy + 2.dp.toPx())
+            )
+            drawCircle(
+                color = thumbBase,
+                radius = r,
                 center = Offset(thumbX, cy)
             )
             drawCircle(
-                color = colors.onAccent,
-                radius = 3.5.dp.toPx(),
+                color = Color.White,
+                radius = 4.5.dp.toPx(),
                 center = Offset(thumbX, cy)
             )
         }
@@ -753,58 +865,79 @@ fun <T> VeloSegmentedControl(
             .fillMaxWidth()
             .clip(RoundedCornerShape(VeloRadii.md))
             .background(colors.surfaceLow)
-            .border(0.75.dp, colors.hairline.copy(alpha = 0.7f), RoundedCornerShape(VeloRadii.md))
+            .border(1.5.dp, colors.hairline.copy(alpha = 0.85f), RoundedCornerShape(VeloRadii.md))
             .padding(4.dp)
     ) {
         val segmentW = maxWidth / items.size
-        val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
         val indicatorOffset by animateDpAsState(
             targetValue = segmentW * selectedIdx, // offset is RTL-aware; do not double-mirror
-            animationSpec = VeloMotion.interactiveSpring(reduceMotion),
+            animationSpec = VeloMotion.bouncySpring(reduceMotion),
             label = "segment_indicator"
         )
 
-        Box(
-            modifier = Modifier
-                .offset(x = indicatorOffset)
-                .width(segmentW)
-                .height(40.dp)
-                .clip(RoundedCornerShape(VeloRadii.sm))
-                .background(colors.surfaceHigh)
-                .border(0.75.dp, colors.accent.copy(alpha = 0.45f), RoundedCornerShape(VeloRadii.sm))
-        )
-
-        Row(modifier = Modifier.fillMaxWidth()) {
-            items.forEach { item ->
-                val isSelected = item.value == selected
-                val segInteraction = remember { MutableInteractionSource() }
+        Box(modifier = Modifier.fillMaxWidth()) {
+            // Raised 3D indicator exactly matching row height & optically centered
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .padding(horizontal = 0.dp),
+                contentAlignment = Alignment.CenterStart
+            ) {
                 Box(
                     modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 48.dp)
-                        .veloPressScale(segInteraction, pressedScale = 0.96f)
+                        .offset(x = indicatorOffset)
+                        .width(segmentW)
+                        .fillMaxHeight()
                         .clip(RoundedCornerShape(VeloRadii.sm))
-                        .clickable(
-                            interactionSource = segInteraction,
-                            indication = null,
-                            role = Role.Tab
-                        ) {
-                            haptics.tap()
-                            onSelect(item.value)
-                        }
-                        .then(if (item.testTag.isNotEmpty()) Modifier.testTag(item.testTag) else Modifier),
-                    contentAlignment = Alignment.Center
+                        .background(veloLipColor(colors.accent, colors.isDark).copy(alpha = 0.35f))
+                        .padding(bottom = 2.dp)
                 ) {
-                    Text(
-                        text = item.label,
-                        style = VeloDS.type.caption.copy(
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
-                        ),
-                        color = if (isSelected) colors.accent else colors.textSecondary,
-                        maxLines = 3,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 6.dp)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clip(RoundedCornerShape(VeloRadii.sm))
+                            .background(colors.surfaceHigh)
+                            .border(1.5.dp, colors.accent.copy(alpha = 0.65f), RoundedCornerShape(VeloRadii.sm))
                     )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                items.forEach { item ->
+                    val isSelected = item.value == selected
+                    val segInteraction = remember { MutableInteractionSource() }
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                            .veloPressScale(segInteraction, pressedScale = 0.95f)
+                            .clip(RoundedCornerShape(VeloRadii.sm))
+                            .clickable(
+                                interactionSource = segInteraction,
+                                indication = null,
+                                role = Role.Tab
+                            ) {
+                                haptics.tap()
+                                onSelect(item.value)
+                            }
+                            .then(if (item.testTag.isNotEmpty()) Modifier.testTag(item.testTag) else Modifier),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = item.label,
+                            style = VeloDS.type.caption.copy(
+                                fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold
+                            ),
+                            color = if (isSelected) colors.accent else colors.textSecondary,
+                            textAlign = TextAlign.Center,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
+                        )
+                    }
                 }
             }
         }
@@ -815,18 +948,20 @@ fun <T> VeloSegmentedControl(
 fun VeloLinearProgress(
     progress: Float?,
     modifier: Modifier = Modifier,
-    height: Dp = 8.dp,
+    height: Dp = 11.dp,
     color: Color = VeloDS.colors.accent
 ) {
     val colors = VeloDS.colors
     val reduceMotion = VeloDS.reduceMotion
+    val fullMotion = !reduceMotion && VeloDS.motionLevel == "full"
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val animatedProgress by animateFloatAsState(
         targetValue = (progress ?: 0f).coerceIn(0f, 1f),
-        animationSpec = VeloMotion.shortTween(reduceMotion),
+        animationSpec = VeloMotion.gentleSpring(reduceMotion),
         label = "linear_progress"
     )
-    val phase = if (reduceMotion || progress != null) {
+    val shouldAnimateSweep = fullMotion && (progress == null || progress in 0.01f..0.99f)
+    val phase = if (!shouldAnimateSweep) {
         0.5f
     } else {
         val infinite = rememberInfiniteTransition(label = "progress_anim")
@@ -834,39 +969,70 @@ fun VeloLinearProgress(
             initialValue = 0f,
             targetValue = 1f,
             animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 1250, easing = FastOutSlowInEasing),
+                animation = tween(durationMillis = if (progress == null) 1250 else 1800, easing = LinearEasing),
                 repeatMode = RepeatMode.Restart
             ),
             label = "progress_sweep"
         )
         sweep
     }
-    val track = if (colors.isDark) Color(0xFF2B3D61) else Color(0xFFE2E8F0)
+    val track = if (colors.isDark) Color(0xFF24344F) else Color(0xFFE5EAF2)
+    val trackLip = if (colors.isDark) Color(0xFF172236) else Color(0xFFCBD5E1)
     Box(
         modifier = modifier
             .fillMaxWidth()
             .height(height)
             .clip(RoundedCornerShape(VeloRadii.pill))
             .background(track)
+            .border(1.dp, trackLip.copy(alpha = 0.65f), RoundedCornerShape(VeloRadii.pill))
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
             val radius = CornerRadius(size.height / 2f, size.height / 2f)
             if (progress != null) {
                 val w = (size.width * animatedProgress).coerceIn(0f, size.width)
                 if (w > 0f) {
-                    // Identity: flat section colour, fills from inline-start
-                    // (right in RTL, left in LTR). No neon bloom or tip orb.
+                    val left = if (isRtl) size.width - w else 0f
+                    // Base chunky Duolingo-style capsule fill
                     drawRoundRect(
                         color = color,
-                        topLeft = Offset(if (isRtl) size.width - w else 0f, 0f),
+                        topLeft = Offset(left, 0f),
                         size = Size(w, size.height),
                         cornerRadius = radius
                     )
+                    // Glossy top specular highlight band inside the capsule
+                    if (w > size.height) {
+                        val sheenInset = size.height * 0.28f
+                        drawRoundRect(
+                            color = Color.White.copy(alpha = 0.28f),
+                            topLeft = Offset(left + sheenInset, size.height * 0.16f),
+                            size = Size((w - sheenInset * 2f).coerceAtLeast(0f), size.height * 0.24f),
+                            cornerRadius = CornerRadius(size.height * 0.2f, size.height * 0.2f)
+                        )
+                    }
+                    // Moving candy-shine highlight during active transfers
+                    if (shouldAnimateSweep && w > size.height * 1.4f) {
+                        val sheenW = (w * 0.34f).coerceAtLeast(24.dp.toPx())
+                        val sheenX = left + (-sheenW + (w + sheenW) * phase)
+                        drawRoundRect(
+                            brush = Brush.linearGradient(
+                                colors = listOf(
+                                    Color.White.copy(alpha = 0f),
+                                    Color.White.copy(alpha = 0.34f),
+                                    Color.White.copy(alpha = 0f)
+                                ),
+                                start = Offset(sheenX, 0f),
+                                end = Offset(sheenX + sheenW, size.height)
+                            ),
+                            topLeft = Offset(left, 0f),
+                            size = Size(w, size.height),
+                            cornerRadius = radius
+                        )
+                    }
                 }
             } else {
                 val barW = size.width * 0.38f
                 val startX = if (reduceMotion) size.width * 0.31f
-                    else -barW + (size.width + barW) * phase
+                else -barW + (size.width + barW) * phase
                 drawRoundRect(
                     color = color,
                     topLeft = Offset(startX, 0f),
@@ -1044,18 +1210,26 @@ fun VeloEmptyState(
     ) {
         Box(
             modifier = Modifier
-                .size(52.dp)
+                .size(56.dp)
                 .clip(RoundedCornerShape(VeloRadii.lg))
-                .background(colors.surfaceHigh)
-                .border(0.75.dp, colors.hairline, RoundedCornerShape(VeloRadii.lg)),
-            contentAlignment = Alignment.Center
+                .background(veloLipColor(colors.accent, colors.isDark).copy(alpha = 0.25f))
+                .padding(bottom = 3.dp)
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = colors.accent,
-                modifier = Modifier.size(24.dp)
-            )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(RoundedCornerShape(VeloRadii.lg))
+                    .background(colors.surfaceHigh)
+                    .border(1.5.dp, colors.hairline, RoundedCornerShape(VeloRadii.lg)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = colors.accent,
+                    modifier = Modifier.size(26.dp)
+                )
+            }
         }
         Text(
             text = title,
@@ -1113,10 +1287,10 @@ fun VeloTextField(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 48.dp)
+                .heightIn(min = 50.dp)
                 .clip(RoundedCornerShape(VeloRadii.md))
                 .background(colors.surfaceLow)
-                .border(1.dp, colors.hairline, RoundedCornerShape(VeloRadii.md))
+                .border(1.5.dp, colors.hairline, RoundedCornerShape(VeloRadii.md))
                 .padding(horizontal = VeloSpacing.sm, vertical = VeloSpacing.xs),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs)

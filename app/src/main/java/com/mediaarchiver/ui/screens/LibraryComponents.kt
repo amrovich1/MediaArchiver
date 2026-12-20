@@ -33,6 +33,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -42,6 +43,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -260,6 +262,14 @@ internal fun SharedTransitionScope.LibraryTaskBentoCard(
                             )
                     )
                     if (!selectionMode) {
+                        val favScale = remember { androidx.compose.animation.core.Animatable(1f) }
+                        val reduceMotionFav = com.mediaarchiver.ui.designsystem.VeloDS.reduceMotion
+                        androidx.compose.runtime.LaunchedEffect(task.isFavorite) {
+                            if (task.isFavorite && !reduceMotionFav) {
+                                favScale.snapTo(1.38f)
+                                favScale.animateTo(1f, com.mediaarchiver.ui.designsystem.VeloMotion.popSpring(false))
+                            }
+                        }
                         IconButton(
                             onClick = {
                                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -270,8 +280,10 @@ internal fun SharedTransitionScope.LibraryTaskBentoCard(
                             Icon(
                                 imageVector = if (task.isFavorite) VeloIcons.Favorite else VeloIcons.FavoriteBorder,
                                 contentDescription = str(R.string.filter_favorites),
-                                tint = if (task.isFavorite) colors.accent else colors.textMuted,
-                                modifier = Modifier.size(18.dp)
+                                tint = if (task.isFavorite) com.mediaarchiver.ui.designsystem.VeloDS.sections.library.primary else colors.textMuted,
+                                modifier = Modifier
+                                    .size(19.dp)
+                                    .graphicsLayer { scaleX = favScale.value; scaleY = favScale.value }
                             )
                         }
                     }
@@ -764,8 +776,14 @@ internal fun LibraryFiltersSheet(
                         style = VeloDS.type.caption.copy(fontWeight = FontWeight.SemiBold),
                         color = colors.accent,
                         modifier = Modifier
+                            .minimumInteractiveComponentSize()
                             .clip(RoundedCornerShape(VeloRadii.sm))
-                            .clickable(onClick = onOpenOrgManager)
+                            .clickable(
+                                interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                                indication = null,
+                                role = androidx.compose.ui.semantics.Role.Button,
+                                onClick = onOpenOrgManager
+                            )
                             .padding(horizontal = 8.dp, vertical = 4.dp)
                             .testTag("filters_manage_org_button")
                     )

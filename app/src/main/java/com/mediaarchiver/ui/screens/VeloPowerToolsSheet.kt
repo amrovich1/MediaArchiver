@@ -290,7 +290,7 @@ fun VeloPowerToolsSheet(
                         if (pickedStudioUri == null) {
                             Spacer(modifier = Modifier.height(VeloSpacing.xs))
                             Text(
-                                text = if (isArabic) "اختر ملف الأول عشان زر التحويل يشتغل."
+                                text = if (isArabic) "اختر ملفاً أولاً لتفعيل زر التحويل."
                                     else "Pick a file first to enable Convert.",
                                 style = VeloDS.type.caption,
                                 color = colors.textSecondary

@@ -33,6 +33,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -224,7 +225,13 @@ internal fun SharedTransitionScope.LibraryDetailScreen(
                     .aspectRatio(16f / 9f)
                     .clip(RoundedCornerShape(VeloRadii.xl))
                     .background(colors.surfaceHigh)
-                    .clickable(enabled = !isFailed) { onPlayVideoOrAudio() },
+                    .clickable(
+                        enabled = !isFailed,
+                        interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                        indication = null,
+                        role = androidx.compose.ui.semantics.Role.Button,
+                        onClick = onPlayVideoOrAudio
+                    ),
                 contentAlignment = Alignment.Center
             ) {
                 if (task.thumbnailUrl.isNotBlank()) {
@@ -246,18 +253,26 @@ internal fun SharedTransitionScope.LibraryDetailScreen(
                 if (!isFailed) {
                     Box(
                         modifier = Modifier
-                            .size(62.dp)
+                            .size(width = 64.dp, height = 67.dp)
                             .clip(CircleShape)
-                            .background(Color.Black.copy(alpha = 0.65f))
-                            .border(1.5.dp, Color.White.copy(alpha = 0.4f), CircleShape),
-                        contentAlignment = Alignment.Center
+                            .background(Color.Black.copy(alpha = 0.5f))
+                            .padding(bottom = 3.dp)
                     ) {
-                        Icon(
-                            imageVector = VeloIcons.Play,
-                            contentDescription = str(R.string.action_play),
-                            tint = Color.White,
-                            modifier = Modifier.size(34.dp)
-                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clip(CircleShape)
+                                .background(VeloDS.sections.library.primary)
+                                .border(2.dp, Color.White.copy(alpha = 0.85f), CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = VeloIcons.Play,
+                                contentDescription = str(R.string.action_play),
+                                tint = Color.White,
+                                modifier = Modifier.size(34.dp)
+                            )
+                        }
                     }
                 }
 
@@ -524,16 +539,26 @@ internal fun SharedTransitionScope.LibraryDetailScreen(
                 defaultExpanded = false,
                 headerTag = "detail_org_card",
                 trailingHeaderContent = {
-                    Text(
-                        text = str(R.string.org_manage_btn),
-                        style = VeloDS.type.caption.copy(fontWeight = FontWeight.SemiBold),
-                        color = VeloDS.sections.library.primary,
+                    Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(VeloRadii.sm))
-                            .clickable(onClick = onOpenOrgManager)
-                            .padding(horizontal = 8.dp, vertical = 4.dp)
-                            .testTag("detail_manage_org_button")
-                    )
+                            .minimumInteractiveComponentSize()
+                            .clip(RoundedCornerShape(VeloRadii.pill))
+                            .background(VeloDS.sections.library.soft(colors.isDark))
+                            .clickable(
+                                interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                                indication = null,
+                                onClick = onOpenOrgManager
+                            )
+                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                            .testTag("detail_manage_org_button"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = str(R.string.org_manage_btn),
+                            style = VeloDS.type.caption.copy(fontWeight = FontWeight.Bold),
+                            color = VeloDS.sections.library.labelColor(colors.isDark)
+                        )
+                    }
                 }
             ) {
                 if (collections.isNotEmpty()) {

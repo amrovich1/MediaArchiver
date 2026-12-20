@@ -22,6 +22,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,6 +35,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -76,6 +78,7 @@ import com.mediaarchiver.data.db.EngineKind
 import com.mediaarchiver.security.BiometricAuthHelper
 import com.mediaarchiver.security.VaultPinUnlockOutcome
 import com.mediaarchiver.security.VeloSecurePrefs
+import com.mediaarchiver.ui.designsystem.VeloAssetSlots
 import com.mediaarchiver.ui.designsystem.VeloBentoCard
 import com.mediaarchiver.ui.designsystem.VeloButton
 import com.mediaarchiver.ui.designsystem.VeloButtonVariant
@@ -415,7 +418,7 @@ fun LibraryScreen(
                                     ) {
                                         Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                             Text(text = str(R.string.nav_library), style = VeloDS.type.display, color = colors.textPrimary, maxLines = 1)
-                                            Text(text = if (LocalLocalizedContext.current.resources.configuration.locales[0]?.language == "ar") "كل اللي حمّلته، مترتب وجاهز" else "Everything you downloaded, organized", style = VeloDS.type.caption, color = colors.textSecondary, maxLines = 2)
+                                            Text(text = if (LocalLocalizedContext.current.resources.configuration.locales[0]?.language == "ar") "كل ما قمت بتحميله، مرتب وجاهز" else "Everything you downloaded, organized", style = VeloDS.type.caption, color = colors.textSecondary, maxLines = 2)
                                         }
                                         if (tasks.isNotEmpty()) {
                                             Box(
@@ -792,12 +795,27 @@ fun LibraryScreen(
 
                             // Library Content (Empty / List / Adaptive Grid)
                             if (tasks.isEmpty()) {
-                                VeloEmptyState(
-                                    icon = VeloIcons.Library,
-                                    title = str(R.string.library_empty_title),
-                                    subtitle = str(R.string.library_empty_subtitle),
-                                    modifier = Modifier.weight(1f)
-                                )
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxWidth(),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Column(
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(VeloSpacing.md)
+                                    ) {
+                                        VeloAssetSlots.EmptyLibrary(
+                                            size = 64.dp,
+                                            tint = VeloDS.sections.library.primary
+                                        )
+                                        VeloEmptyState(
+                                            icon = VeloIcons.Library,
+                                            title = str(R.string.library_empty_title),
+                                            subtitle = str(R.string.library_empty_subtitle)
+                                        )
+                                    }
+                                }
                             } else if (layoutMode == LibraryLayoutMode.LIST) {
                                 LazyColumn(
                                     modifier = Modifier.weight(1f),
@@ -1213,23 +1231,77 @@ private fun LibraryFolderCard(
     onClick: () -> Unit = {}
 ) {
     val colors = VeloDS.colors
-    Row(
+    val reduceMotion = VeloDS.reduceMotion
+    val haptics = com.mediaarchiver.ui.designsystem.rememberVeloHaptics()
+    val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val pressOffset by androidx.compose.animation.core.animateDpAsState(
+        targetValue = if (pressed) 3.dp else 0.dp,
+        animationSpec = com.mediaarchiver.ui.designsystem.VeloMotion.bouncySpring(reduceMotion),
+        label = "folder_card_press"
+    )
+    val lipHeight = 3.dp
+    val cardShape = RoundedCornerShape(20.dp)
+    val lipColor = colors.hairline.copy(alpha = if (colors.isDark) 0.9f else 0.95f)
+    val iconLip = com.mediaarchiver.ui.designsystem.veloLipColor(palette.primary, colors.isDark)
+
+    Box(
         modifier = modifier
-            .height(78.dp)
-            .clip(RoundedCornerShape(20.dp))
-            .background(colors.surface)
-            .border(1.dp, colors.hairline, RoundedCornerShape(20.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
+            .height(82.dp)
+            .clip(cardShape)
+            .background(lipColor)
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                role = androidx.compose.ui.semantics.Role.Button
+            ) {
+                haptics.tap()
+                onClick()
+            }
+            .padding(bottom = lipHeight)
     ) {
-        Box(modifier = Modifier.size(46.dp).clip(RoundedCornerShape(15.dp)).background(palette.gradient()), contentAlignment = Alignment.Center) {
-            Icon(imageVector = icon, contentDescription = null, tint = androidx.compose.ui.graphics.Color.White, modifier = Modifier.size(23.dp))
-        }
-        Column(modifier = Modifier.weight(1f)) {
-            Text(text = title, style = VeloDS.type.title, color = colors.textPrimary, maxLines = 2)
-            Text(text = if (isArabic) "$count ملف" else "$count files", style = VeloDS.type.caption, color = colors.textSecondary, maxLines = 1)
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .offset(y = pressOffset)
+                .clip(cardShape)
+                .background(colors.surface)
+                .border(1.5.dp, colors.hairline, cardShape)
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(width = 46.dp, height = 48.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(iconLip)
+                    .padding(bottom = 2.5.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clip(RoundedCornerShape(13.dp))
+                        .background(palette.gradient()),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = androidx.compose.ui.graphics.Color.White,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(text = title, style = VeloDS.type.title, color = colors.textPrimary, maxLines = 2)
+                Text(
+                    text = if (isArabic) "$count ملف" else "$count files",
+                    style = VeloDS.type.caption,
+                    color = colors.textSecondary,
+                    maxLines = 1
+                )
+            }
         }
     }
 }

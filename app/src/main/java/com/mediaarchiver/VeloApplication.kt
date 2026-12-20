@@ -23,7 +23,6 @@ class VeloApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        ReadexFontLoader.init(this)
 
         val defaultHandler = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
@@ -45,8 +44,9 @@ class VeloApplication : Application() {
             Log.e("VeloApplication", "Failed to initialize VeloAppContainer", t)
         }
 
-        // Pre-warm preferences & engines off the main thread immediately
+        // Pre-warm fonts, preferences & engines off the main thread immediately
         CoroutineScope(Dispatchers.IO).launch {
+            ReadexFontLoader.init(applicationContext)
             runCatching { container.settingsStore.preload() }
             runCatching { GoogleDriveBackupWorker.syncScheduleFromPrefs(this@VeloApplication) }
                 .onFailure { Log.e("VeloApplication", "Failed to schedule GoogleDriveBackupWorker", it) }

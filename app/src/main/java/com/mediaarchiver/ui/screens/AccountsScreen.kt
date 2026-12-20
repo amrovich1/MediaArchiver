@@ -47,6 +47,7 @@ import com.mediaarchiver.ui.designsystem.VeloButton
 import com.mediaarchiver.ui.designsystem.VeloButtonVariant
 import com.mediaarchiver.ui.designsystem.VeloCardTone
 import com.mediaarchiver.ui.designsystem.VeloDS
+import com.mediaarchiver.ui.designsystem.VeloDialog
 import com.mediaarchiver.ui.designsystem.VeloIcons
 import com.mediaarchiver.ui.designsystem.VeloLinearProgress
 import com.mediaarchiver.ui.designsystem.VeloRadii
@@ -349,17 +350,25 @@ internal fun AccountsSettingsSubPage(
     }
 
     if (showAddCustomDialog) {
-        AlertDialog(
+        androidx.compose.ui.window.Dialog(
             onDismissRequest = { showAddCustomDialog = false },
-            containerColor = colors.surface,
-            title = {
-                Text(
-                    text = str(R.string.accounts_add_custom),
-                    style = VeloDS.type.title,
-                    color = colors.textPrimary
-                )
-            },
-            text = {
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            VeloDialog(
+                visible = true,
+                onDismiss = { showAddCustomDialog = false },
+                title = str(R.string.accounts_add_custom),
+                confirmLabel = str(R.string.account_sign_in),
+                onConfirm = {
+                    val normalized = VeloSecurePrefs.normalizeDomain(customSiteInput)
+                    showAddCustomDialog = false
+                    customSiteInput = ""
+                    if (normalized.isNotBlank()) {
+                        onOpenBrowser("https://$normalized/", normalized)
+                    }
+                },
+                dismissLabel = str(R.string.action_cancel)
+            ) {
                 VeloTextField(
                     value = customSiteInput,
                     onValueChange = { customSiteInput = it },
@@ -367,27 +376,8 @@ internal fun AccountsSettingsSubPage(
                     numeric = true,
                     modifier = Modifier.fillMaxWidth()
                 )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        val normalized = VeloSecurePrefs.normalizeDomain(customSiteInput)
-                        showAddCustomDialog = false
-                        customSiteInput = ""
-                        if (normalized.isNotBlank()) {
-                            onOpenBrowser("https://$normalized/", normalized)
-                        }
-                    }
-                ) {
-                    Text(str(R.string.account_sign_in), color = colors.accent)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showAddCustomDialog = false }) {
-                    Text(str(R.string.action_cancel), color = colors.textSecondary)
-                }
             }
-        )
+        }
     }
 }
 

@@ -5,42 +5,18 @@ import android.content.Context
 import android.content.pm.PackageManager
 
 /**
- * Switches Velo's launcher icon cleanly between Turquoise (free) and static rich Gold (Premium)
- * via mutually exclusive activity-aliases in AndroidManifest.xml.
- * Guarantees exactly one launcher icon is enabled at all times.
+ * Manages launcher icon compatibility.
+ *
+ * MAIN/LAUNCHER lives directly on [com.mediaarchiver.MainActivity] so Android emulators,
+ * preview installers, and `aapt2 dump badging` always detect a single launchable activity.
+ * The in-app Velo logo switches live between Turquoise (Free) and animated Gold (Premium)
+ * via SettingsDataStore.
  */
 object LauncherIconManager {
-    private const val ALIAS_TURQUOISE = "com.mediaarchiver.LauncherTurquoise"
-    private const val ALIAS_GOLD = "com.mediaarchiver.LauncherGold"
-
     fun applyLauncherColor(context: Context, useGold: Boolean) {
-        val pm = context.applicationContext.packageManager
-        val pkg = context.applicationContext.packageName
-        val turquoiseComp = ComponentName(pkg, ALIAS_TURQUOISE)
-        val goldComp = ComponentName(pkg, ALIAS_GOLD)
-
-        val enableComp = if (useGold) goldComp else turquoiseComp
-        val disableComp = if (useGold) turquoiseComp else goldComp
-
-        runCatching {
-            pm.setComponentEnabledSetting(
-                enableComp,
-                PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
-                PackageManager.DONT_KILL_APP
-            )
-            pm.setComponentEnabledSetting(
-                disableComp,
-                PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
-                PackageManager.DONT_KILL_APP
-            )
-        }
+        // Intentionally kept as a no-op so MainActivity remains the sole enabled
+        // launcher component across emulators, devices, and Play/CI tooling.
     }
 
-    fun isGoldEnabled(context: Context): Boolean {
-        val pm = context.applicationContext.packageManager
-        val goldComp = ComponentName(context.applicationContext.packageName, ALIAS_GOLD)
-        return runCatching {
-            pm.getComponentEnabledSetting(goldComp) == PackageManager.COMPONENT_ENABLED_STATE_ENABLED
-        }.getOrDefault(false)
-    }
+    fun isGoldEnabled(context: Context): Boolean = false
 }

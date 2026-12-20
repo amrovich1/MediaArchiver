@@ -53,7 +53,7 @@ import java.util.Locale
 
 enum class EqualizerPreset(val labelEn: String, val labelAr: String, val gainsPct: List<Float>) {
     FLAT("Flat", "متوازن", listOf(0.5f, 0.5f, 0.5f, 0.5f, 0.5f)),
-    BASS("Bass Boost", "تقوية البيس", listOf(0.85f, 0.72f, 0.5f, 0.48f, 0.52f)),
+    BASS("Bass Boost", "تعزيز الجهير", listOf(0.85f, 0.72f, 0.5f, 0.48f, 0.52f)),
     VOCAL("Vocal", "وضوح الصوت", listOf(0.38f, 0.52f, 0.80f, 0.78f, 0.55f)),
     CINEMA("Cinema", "سينما", listOf(0.75f, 0.58f, 0.54f, 0.68f, 0.78f))
 }

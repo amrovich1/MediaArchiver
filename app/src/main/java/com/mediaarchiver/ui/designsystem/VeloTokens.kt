@@ -3,9 +3,13 @@ package com.mediaarchiver.ui.designsystem
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
@@ -36,8 +40,12 @@ data class VeloSectionPalette(
 ) {
     fun soft(isDark: Boolean): Color = if (isDark) softDark else softLight
     fun labelColor(isDark: Boolean): Color = if (isDark) textOnDark else textOnLight
+    fun lipColor(): Color = lerp(primary, Color.Black, 0.28f)
     fun gradient(): Brush = Brush.linearGradient(listOf(gradientStart, gradientEnd))
 }
+
+fun veloLipColor(base: Color, isDark: Boolean = false): Color =
+    lerp(base, Color.Black, if (isDark) 0.42f else 0.26f)
 
 @Immutable
 data class VeloSectionTokens(
@@ -300,6 +308,8 @@ object ReadexFontLoader {
         "268bba7e1e8f3b14d798b3fb0e40ebaa3fc39308c9ac0020e2faf6df181cc30e"
     @Volatile private var fontFile: File? = null
     @Volatile private var cachedFamily: FontFamily? = null
+    var isLoaded by mutableStateOf(false)
+        private set
 
     fun init(context: Context) {
         runCatching {
@@ -312,6 +322,8 @@ object ReadexFontLoader {
                 dest.writeBytes(bytes)
             }
             fontFile = dest
+            cachedFamily = null
+            isLoaded = true
         }
     }
 

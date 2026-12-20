@@ -222,11 +222,11 @@ internal fun GoogleDriveBackupSheet(
             }
 
             if (!isSignedIn) {
-                Text(text = if (isArabic) "اختياري تمامًا — التطبيق شغال من غيره. بس بيفرق في:" else "Completely optional — the app works without it. It helps with:", style = VeloDS.type.body, color = colors.textSecondary)
+                Text(text = if (isArabic) "اختياري تماماً — يعمل التطبيق بدونه، ويفيدك في:" else "Completely optional — the app works without it. It helps with:", style = VeloDS.type.body, color = colors.textSecondary)
                 listOf(
-                    if (isArabic) "اشتراكك محفوظ — Premium يفضل معاك لو غيّرت الموبايل أو مسحت التطبيق." else "Your subscription stays with you if you change phones or reinstall.",
-                    if (isArabic) "تحميلاتك معاك — سجلّك ومكتبتك يرجعوا زي ما هما على أي جهاز." else "Your downloads and library come back on any device.",
-                    if (isArabic) "من غير كلمة سر جديدة — ضغطة واحدة بحساب جوجل اللي عندك أصلًا." else "No new password — one tap with your existing Google account."
+                    if (isArabic) "حفظ اشتراكك — يظل اشتراك Premium محفوظاً عند تغيير الجهاز أو إعادة التثبيت." else "Your subscription stays with you if you change phones or reinstall.",
+                    if (isArabic) "مزامنة تحميلاتك — تستعيد سجلك ومكتبتك كما هما على أي جهاز." else "Your downloads and library come back on any device.",
+                    if (isArabic) "دون كلمة مرور جديدة — خطوة واحدة باستخدام حساب Google الحالي." else "No new password — one tap with your existing Google account."
                 ).forEach { line ->
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(imageVector = VeloIcons.Check, contentDescription = null, tint = VeloDS.sections.accounts.primary, modifier = Modifier.size(18.dp))
@@ -244,7 +244,7 @@ internal fun GoogleDriveBackupSheet(
                     onClick = { activity?.let { viewModel.signInGoogle(it) } },
                     modifier = Modifier.testTag("drive_sign_in_button")
                 )
-                Text(text = if (isArabic) "مش بنشوف كلمة سرك، وتقدر تسجّل خروج في أي وقت من الإعدادات." else "We never see your password, and you can sign out anytime in Settings.", style = VeloDS.type.caption, color = colors.textSecondary)
+                Text(text = if (isArabic) "لا نطّلع على كلمة مرورك، ويمكنك تسجيل الخروج في أي وقت من الإعدادات." else "We never see your password, and you can sign out anytime in Settings.", style = VeloDS.type.caption, color = colors.textSecondary)
             } else {
                 VeloBentoCard(
                     tone = VeloCardTone.Elevated,

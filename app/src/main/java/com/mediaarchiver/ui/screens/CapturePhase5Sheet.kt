@@ -116,20 +116,12 @@ internal fun SmartQualityBanner(
                 )
             }
             if (!alreadyMatched) {
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(VeloRadii.pill))
-                        .background(colors.accent)
-                        .clickable(onClick = onApply)
-                        .padding(horizontal = 10.dp, vertical = 6.dp)
-                        .testTag("smart_advice_apply")
-                ) {
-                    Text(
-                        text = str(R.string.smart_advice_apply),
-                        style = VeloDS.type.caption.copy(fontWeight = FontWeight.Bold),
-                        color = colors.onAccent
-                    )
-                }
+                VeloButton(
+                    text = str(R.string.smart_advice_apply),
+                    compact = true,
+                    onClick = onApply,
+                    modifier = Modifier.testTag("smart_advice_apply")
+                )
             } else {
                 Icon(
                     imageVector = VeloIcons.Check,

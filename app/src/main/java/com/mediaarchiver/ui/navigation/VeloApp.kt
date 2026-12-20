@@ -861,10 +861,10 @@ private fun GlobalSearchResultRow(
     VeloBentoCard(
         tone = VeloCardTone.Low,
         contentPadding = PaddingValues(horizontal = VeloSpacing.sm, vertical = VeloSpacing.xs),
+        onClick = onClick,
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
-            .clickable(onClick = onClick)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),

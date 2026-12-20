@@ -117,23 +117,32 @@ fun VeloInfoIconButton(
             .then(if (testTag != null) Modifier.testTag(testTag) else Modifier),
         contentAlignment = Alignment.Center
     ) {
-        // Compact 28dp sky circle inside a full 48dp touch target.
+        // Compact 30dp sky 3D circle strictly centered inside a full 48dp touch target.
         Box(
             modifier = Modifier
-                .size(28.dp)
+                .size(width = 28.dp, height = 30.dp)
                 .clip(CircleShape)
-                .background(if (colors.isDark) Color(0xFF0C4A6E) else Color(0xFFE0F2FE))
-                .border(1.5.dp, Color(0xFF38BDF8), CircleShape),
+                .background(if (colors.isDark) Color(0xFF075985) else Color(0xFF7DD3FC))
+                .padding(bottom = 2.dp),
             contentAlignment = Alignment.Center
         ) {
-            Text(
-                text = "i",
-                color = if (colors.isDark) Color(0xFFBAE6FD) else Color(0xFF0369A1),
-                fontFamily = FontFamily.Serif,
-                fontStyle = FontStyle.Italic,
-                fontWeight = FontWeight.ExtraBold,
-                fontSize = 15.sp
-            )
+            Box(
+                modifier = Modifier
+                    .size(28.dp)
+                    .clip(CircleShape)
+                    .background(if (colors.isDark) Color(0xFF0C4A6E) else Color(0xFFE0F2FE))
+                    .border(1.5.dp, Color(0xFF38BDF8), CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "i",
+                    color = if (colors.isDark) Color(0xFFBAE6FD) else Color(0xFF0369A1),
+                    fontFamily = FontFamily.Serif,
+                    fontStyle = FontStyle.Italic,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 15.sp
+                )
+            }
         }
     }
 
@@ -213,27 +222,27 @@ fun VeloInfoIconButton(
                         )
                     }
                     InfoExplainRow(
-                        label = if (isArabic) "الفايدة" else "Benefit",
+                        label = if (isArabic) "الفائدة" else "Benefit",
                         body = benefit,
                         accent = VeloDS.states.success
                     )
                     if (!risk.isNullOrBlank()) {
                         InfoExplainRow(
-                            label = if (isArabic) "الضرر" else "Harm",
+                            label = if (isArabic) "التنبيه" else "Notice",
                             body = risk,
                             accent = VeloDS.states.warning
                         )
                     }
                     if (!useCase.isNullOrBlank()) {
                         InfoExplainRow(
-                            label = if (isArabic) "استخدمه إمتى" else "Use it when",
+                            label = if (isArabic) "متى يُستخدم؟" else "Use it when",
                             body = useCase,
                             accent = VeloDS.sections.homeCapture.primary
                         )
                     }
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                         VeloButton(
-                            text = if (isArabic) "فهمت" else "Got it",
+                            text = if (isArabic) "حسناً" else "Got it",
                             compact = true,
                             onClick = { showSheet = false },
                             modifier = Modifier.widthIn(min = 104.dp)
@@ -302,15 +311,11 @@ fun VeloThemeToggleButton(
 
     Box(
         modifier = modifier
-            .size(width = 56.dp, height = 44.dp)
-            .veloPressScale(interaction)
+            .minimumInteractiveComponentSize()
+            .veloPressScale(interaction, pressedScale = 0.94f)
             .clip(RoundedCornerShape(VeloRadii.pill))
-            .background(if (isDark) Color(0xFF1C2A47) else colors.surface)
-            .border(
-                1.5.dp,
-                if (isDark) Color(0xFF2B3D61) else colors.hairline,
-                RoundedCornerShape(VeloRadii.pill)
-            )
+            .background(if (isDark) Color(0xFF0F172A) else Color(0xFFCBD5E1))
+            .padding(bottom = 2.5.dp)
             .clickable(
                 interactionSource = interaction,
                 indication = null,
@@ -329,24 +334,37 @@ fun VeloThemeToggleButton(
             .testTag("settings_theme_toggle_button"),
         contentAlignment = Alignment.Center
     ) {
-        AnimatedContent(
-            targetState = isDark,
-            transitionSpec = {
-                if (reduceMotion) {
-                    fadeIn(tween(0)) togetherWith fadeOut(tween(0))
-                } else {
-                    (fadeIn(tween(180)) + scaleIn(tween(180), initialScale = 0.7f)) togetherWith
-                        (fadeOut(tween(140)) + scaleOut(tween(140), targetScale = 0.7f))
-                }
-            },
-            label = "sun_moon_toggle"
-        ) { dark ->
-            Icon(
-                imageVector = if (dark) Icons.Rounded.DarkMode else Icons.Rounded.LightMode,
-                contentDescription = null,
-                tint = if (dark) Color(0xFFFDE68A) else Color(0xFFD97706),
-                modifier = Modifier.size(23.dp)
-            )
+        Box(
+            modifier = Modifier
+                .size(width = 56.dp, height = 42.dp)
+                .clip(RoundedCornerShape(VeloRadii.pill))
+                .background(if (isDark) Color(0xFF1C2A47) else colors.surface)
+                .border(
+                    1.5.dp,
+                    if (isDark) Color(0xFF2B3D61) else colors.hairline,
+                    RoundedCornerShape(VeloRadii.pill)
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            AnimatedContent(
+                targetState = isDark,
+                transitionSpec = {
+                    if (reduceMotion) {
+                        fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+                    } else {
+                        (fadeIn(tween(200)) + scaleIn(VeloMotion.popSpring(false), initialScale = 0.55f)) togetherWith
+                            (fadeOut(tween(120)) + scaleOut(tween(120), targetScale = 0.65f))
+                    }
+                },
+                label = "sun_moon_toggle"
+            ) { dark ->
+                Icon(
+                    imageVector = if (dark) Icons.Rounded.DarkMode else Icons.Rounded.LightMode,
+                    contentDescription = null,
+                    tint = if (dark) Color(0xFFFDE68A) else Color(0xFFD97706),
+                    modifier = Modifier.size(23.dp)
+                )
+            }
         }
     }
 }

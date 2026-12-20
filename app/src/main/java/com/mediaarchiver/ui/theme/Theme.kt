@@ -222,7 +222,8 @@ fun VeloTheme(
 
     val isArabic = targetLocale.language == "ar"
     val layoutDirection = if (android.text.TextUtils.getLayoutDirectionFromLocale(targetLocale) == android.view.View.LAYOUT_DIRECTION_RTL) LayoutDirection.Rtl else LayoutDirection.Ltr
-    val veloType = remember(isArabic) { buildVeloTypeScale(isArabic) }
+    val isFontReady = com.mediaarchiver.ui.designsystem.ReadexFontLoader.isLoaded
+    val veloType = remember(isArabic, isFontReady) { buildVeloTypeScale(isArabic) }
     val materialTypography = remember(veloType) { buildMaterialTypography(veloType) }
     val materialColors = remember(tokens) { tokens.toMaterialColorScheme() }
     val effectiveReduceMotion = rememberSystemReduceMotion(reduceMotionPref || motionLevel != "full")

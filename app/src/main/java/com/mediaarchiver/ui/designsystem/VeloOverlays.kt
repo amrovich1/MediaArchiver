@@ -4,6 +4,8 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
@@ -84,12 +86,16 @@ fun VeloBottomSheet(
                     .heightIn(max = maxHeight * 0.94f)
                     .widthIn(max = 640.dp)
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
+                    .animateEnterExit(
+                        enter = slideInVertically(VeloMotion.bouncySpring(reduceMotion)) { it / 3 },
+                        exit = slideOutVertically(VeloMotion.shortTween(reduceMotion)) { it / 3 }
+                    )
+                    .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
                     .background(colors.surface)
                     .border(
-                        width = 0.9.dp,
+                        width = 1.5.dp,
                         color = colors.hairline,
-                        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+                        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
                     )
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
@@ -101,12 +107,12 @@ fun VeloBottomSheet(
                 verticalArrangement = Arrangement.spacedBy(VeloSpacing.sm)
             ) {
                 Box(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(width = 36.dp, height = 4.dp)
+                            .size(width = 42.dp, height = 5.dp)
                             .clip(RoundedCornerShape(VeloRadii.pill))
                             .background(colors.hairline)
                     )
@@ -163,6 +169,10 @@ fun VeloDialog(
                 modifier = Modifier
                     .widthIn(max = 420.dp)
                     .fillMaxWidth()
+                    .animateEnterExit(
+                        enter = scaleIn(VeloMotion.popSpring(reduceMotion), initialScale = 0.88f),
+                        exit = scaleOut(VeloMotion.shortTween(reduceMotion), targetScale = 0.92f)
+                    )
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
@@ -253,29 +263,40 @@ fun VeloToastHost(
     ) {
         if (currentMsg != null) {
             val dotColor = if (state.isError) colors.danger else colors.accent
-            Row(
+            val rimColor = veloLipColor(dotColor, colors.isDark).copy(alpha = 0.45f)
+            Box(
                 modifier = Modifier
                     .widthIn(max = 420.dp)
-                    .shadow(8.dp, RoundedCornerShape(VeloRadii.pill), ambientColor = colors.shadowColor)
                     .clip(RoundedCornerShape(VeloRadii.pill))
-                    .background(colors.surfaceHigh)
-                    .border(0.75.dp, colors.hairline, RoundedCornerShape(VeloRadii.pill))
-                    .clickable { state.dismiss() }
-                    .padding(horizontal = VeloSpacing.md, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    .background(rimColor)
+                    .padding(bottom = 3.dp)
             ) {
-                Box(
+                Row(
                     modifier = Modifier
-                        .size(8.dp)
-                        .clip(CircleShape)
-                        .background(dotColor)
-                )
-                Text(
-                    text = currentMsg,
-                    style = VeloDS.type.body.copy(fontWeight = FontWeight.Medium),
-                    color = colors.textPrimary
-                )
+                        .shadow(8.dp, RoundedCornerShape(VeloRadii.pill), ambientColor = colors.shadowColor)
+                        .clip(RoundedCornerShape(VeloRadii.pill))
+                        .background(colors.surfaceHigh)
+                        .border(1.5.dp, dotColor.copy(alpha = 0.55f), RoundedCornerShape(VeloRadii.pill))
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) { state.dismiss() }
+                        .padding(horizontal = VeloSpacing.md, vertical = 11.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(10.dp)
+                            .clip(CircleShape)
+                            .background(dotColor)
+                    )
+                    Text(
+                        text = currentMsg,
+                        style = VeloDS.type.body.copy(fontWeight = FontWeight.Bold),
+                        color = colors.textPrimary
+                    )
+                }
             }
         }
     }

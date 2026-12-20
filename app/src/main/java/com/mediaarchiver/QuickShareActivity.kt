@@ -9,6 +9,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -357,21 +359,49 @@ private fun QuickShareOverlayContent(
                         color = colors.textPrimary
                     )
                 }
+                val closeInteraction = remember { MutableInteractionSource() }
+                val closePressed by closeInteraction.collectIsPressedAsState()
+                val closePressOffset by androidx.compose.animation.core.animateDpAsState(
+                    targetValue = if (closePressed) 2.5.dp else 0.dp,
+                    animationSpec = com.mediaarchiver.ui.designsystem.VeloMotion.bouncySpring(VeloDS.reduceMotion),
+                    label = "qs_close_press"
+                )
                 Box(
                     modifier = Modifier
-                        .size(40.dp)
+                        .size(48.dp)
                         .clip(CircleShape)
-                        .background(colors.surfaceHigh)
-                        .clickable(onClick = onClose)
+                        .clickable(
+                            interactionSource = closeInteraction,
+                            indication = null,
+                            role = androidx.compose.ui.semantics.Role.Button,
+                            onClick = onClose
+                        )
                         .testTag("quick_share_close_btn"),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(
-                        imageVector = VeloIcons.Close,
-                        contentDescription = str(R.string.action_cancel),
-                        tint = colors.textSecondary,
-                        modifier = Modifier.size(18.dp)
-                    )
+                    Box(
+                        modifier = Modifier
+                            .size(width = 38.dp, height = 40.dp)
+                            .clip(CircleShape)
+                            .background(colors.hairline.copy(alpha = 0.9f))
+                            .padding(bottom = 2.5.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .offset(y = closePressOffset)
+                                .clip(CircleShape)
+                                .background(colors.surfaceHigh),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = VeloIcons.Close,
+                                contentDescription = str(R.string.action_cancel),
+                                tint = colors.textSecondary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
                 }
             }
 

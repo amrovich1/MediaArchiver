@@ -38,6 +38,7 @@ import androidx.compose.material3.RangeSlider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -138,25 +139,21 @@ internal fun ClipboardSuggestionBanner(
                     overflow = TextOverflow.Ellipsis
                 )
             }
+            com.mediaarchiver.ui.designsystem.VeloButton(
+                text = str(R.string.clipboard_use_link),
+                compact = true,
+                onClick = onAccept,
+                modifier = Modifier.testTag("clipboard_use_button")
+            )
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(VeloRadii.pill))
-                    .background(colors.accent)
-                    .clickable(onClick = onAccept)
-                    .padding(horizontal = 12.dp, vertical = 8.dp)
-                    .testTag("clipboard_use_button")
-            ) {
-                Text(
-                    text = str(R.string.clipboard_use_link),
-                    style = VeloDS.type.caption.copy(fontWeight = FontWeight.Bold),
-                    color = colors.onAccent
-                )
-            }
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
+                    .minimumInteractiveComponentSize()
                     .clip(CircleShape)
-                    .clickable(onClick = onDismiss)
+                    .clickable(
+                        interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                        indication = null,
+                        onClick = onDismiss
+                    )
                     .testTag("clipboard_dismiss_button"),
                 contentAlignment = Alignment.Center
             ) {
@@ -193,8 +190,13 @@ internal fun CaptureRecentsCard(
                         style = VeloDS.type.caption.copy(fontWeight = FontWeight.SemiBold),
                         color = colors.textSecondary,
                         modifier = Modifier
+                            .minimumInteractiveComponentSize()
                             .clip(RoundedCornerShape(VeloRadii.sm))
-                            .clickable { onClearRecents() }
+                            .clickable(
+                                interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                                indication = null,
+                                onClick = onClearRecents
+                            )
                             .padding(horizontal = 8.dp, vertical = 4.dp)
                     )
                 },

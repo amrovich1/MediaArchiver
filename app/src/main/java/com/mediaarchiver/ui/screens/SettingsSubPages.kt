@@ -628,7 +628,7 @@ internal fun StorageSettingsSubPage(
         VeloConfirmSheet(
             visible = confirmClearCache,
             title = str(R.string.settings_clear_cache),
-            message = if (LocalLocalizedContext.current.resources.configuration.locales[0]?.language == "ar") "هيتم حذف الملفات المؤقتة بس، وملفاتك المكتملة مش هتتمس." else "Only temporary files will be deleted. Completed files stay untouched.",
+            message = if (LocalLocalizedContext.current.resources.configuration.locales[0]?.language == "ar") "سيتم حذف الملفات المؤقتة فقط، ولن تتأثر ملفاتك المكتملة." else "Only temporary files will be deleted. Completed files stay untouched.",
             confirmLabel = str(R.string.action_delete),
             cancelLabel = str(R.string.action_cancel),
             onConfirm = {
@@ -810,7 +810,7 @@ internal fun PrivacySettingsSubPage(
             VeloConfirmSheet(
                 visible = confirmDeleteCookies,
                 title = str(R.string.settings_delete_cookies),
-                message = if (localizedContext.resources.configuration.locales[0]?.language == "ar") "هتحتاج تسجل دخولك تاني في المواقع اللي كنت رابطها." else "You will need to sign in again on sites you had linked.",
+                message = if (localizedContext.resources.configuration.locales[0]?.language == "ar") "ستحتاج إلى تسجيل الدخول مجدداً في المواقع التي ربطتها." else "You will need to sign in again on sites you had linked.",
                 confirmLabel = str(R.string.action_delete),
                 cancelLabel = str(R.string.action_cancel),
                 onConfirm = {

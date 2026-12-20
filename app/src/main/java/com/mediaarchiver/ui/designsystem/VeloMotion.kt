@@ -1,6 +1,7 @@
 package com.mediaarchiver.ui.designsystem
 
 import android.provider.Settings
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.LinearEasing
@@ -13,8 +14,10 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -26,8 +29,14 @@ import androidx.compose.ui.composed
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -38,6 +47,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
+import kotlin.math.cos
+import kotlin.math.sin
 
 object VeloMotion {
     const val DURATION_MICRO = 150
@@ -72,10 +83,21 @@ object VeloMotion {
         )
 
     fun <T> interactiveSpring(reduceMotion: Boolean): FiniteAnimationSpec<T> =
-        // Elegant, no bounce: critically damped settle.
         if (reduceMotion) snap() else spring(
-            dampingRatio = Spring.DampingRatioNoBouncy,
+            dampingRatio = Spring.DampingRatioMediumBouncy,
             stiffness = Spring.StiffnessMediumLow
+        )
+
+    fun <T> bouncySpring(reduceMotion: Boolean): FiniteAnimationSpec<T> =
+        if (reduceMotion) snap() else spring(
+            dampingRatio = 0.58f,
+            stiffness = Spring.StiffnessMediumLow
+        )
+
+    fun <T> popSpring(reduceMotion: Boolean): FiniteAnimationSpec<T> =
+        if (reduceMotion) snap() else spring(
+            dampingRatio = 0.50f,
+            stiffness = Spring.StiffnessMedium
         )
 }
 
@@ -210,10 +232,12 @@ fun Modifier.veloStaggeredAppear(
     index: Int,
     reduceMotion: Boolean
 ): Modifier = composed {
-    if (reduceMotion || index > 10) return@composed this
+    if (reduceMotion || index > 12) return@composed this
+    val fullMotion = VeloDS.motionLevel == "full"
+    if (!fullMotion) return@composed this
     var visible by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
-        delay((index * 24L).coerceAtMost(200L))
+        delay((index * 28L).coerceAtMost(240L))
         visible = true
     }
     val alpha by animateFloatAsState(
@@ -222,13 +246,20 @@ fun Modifier.veloStaggeredAppear(
         label = "stagger_alpha"
     )
     val offsetY by animateFloatAsState(
-        targetValue = if (visible) 0f else 16f,
-        animationSpec = VeloMotion.gentleSpring(false),
+        targetValue = if (visible) 0f else 22f,
+        animationSpec = VeloMotion.bouncySpring(false),
         label = "stagger_y"
+    )
+    val scale by animateFloatAsState(
+        targetValue = if (visible) 1f else 0.96f,
+        animationSpec = VeloMotion.bouncySpring(false),
+        label = "stagger_scale"
     )
     graphicsLayer {
         this.alpha = alpha
         translationY = offsetY
+        scaleX = scale
+        scaleY = scale
     }
 }
 
@@ -252,4 +283,131 @@ fun rememberVeloHaptics(): VeloHaptics {
     val haptic = LocalHapticFeedback.current
     val enabled = VeloDS.hapticsEnabled
     return remember(haptic, enabled) { VeloHaptics(haptic, enabled) }
+}
+
+private data class CelebrationParticle(
+    val angleRad: Float,
+    val speed: Float,
+    val sizeDp: Float,
+    val color: Color,
+    val isCircle: Boolean,
+    val spinDeg: Float
+)
+
+/**
+ * Lightweight, non-blocking Duolingo/Mimo-style celebration burst when a download completes.
+ * Renders golden + section-tinted confetti particles and a bouncy checkmark pop,
+ * then clears automatically. Skipped cleanly when reduce-motion or motionLevel != "full".
+ */
+@Composable
+fun VeloCelebrationBurst(
+    triggerKey: Int,
+    onFinished: () -> Unit,
+    modifier: Modifier = Modifier,
+    accentColor: Color = VeloDS.states.success
+) {
+    val reduceMotion = VeloDS.reduceMotion
+    val fullMotion = !reduceMotion && VeloDS.motionLevel == "full"
+    val progress = remember { Animatable(0f) }
+
+    val particles = remember(accentColor) {
+        val palette = listOf(
+            VeloDS.sections.premium.primary,
+            Color(0xFFF6C453),
+            VeloDS.states.success,
+            VeloDS.sections.homeCapture.primary,
+            accentColor,
+            VeloDS.sections.library.primary,
+            VeloDS.sections.tools.primary
+        )
+        List(22) { idx ->
+            val angle = (idx * (360f / 22f) + (idx % 3) * 7f) * (Math.PI / 180.0)
+            CelebrationParticle(
+                angleRad = angle.toFloat(),
+                speed = 0.62f + (idx % 5) * 0.14f,
+                sizeDp = if (idx % 3 == 0) 8f else 6f,
+                color = palette[idx % palette.size],
+                isCircle = idx % 2 == 0,
+                spinDeg = if (idx % 2 == 0) 180f else -240f
+            )
+        }
+    }
+
+    LaunchedEffect(triggerKey) {
+        if (triggerKey <= 0) return@LaunchedEffect
+        if (!fullMotion) {
+            onFinished()
+            return@LaunchedEffect
+        }
+        progress.snapTo(0f)
+        progress.animateTo(
+            targetValue = 1f,
+            animationSpec = tween(durationMillis = 950, easing = CubicBezierEasing(0.16f, 1f, 0.3f, 1f))
+        )
+        onFinished()
+    }
+
+    if (triggerKey <= 0 || !fullMotion || progress.value >= 1f) return
+
+    val t = progress.value
+    Canvas(modifier = modifier.fillMaxSize()) {
+        val cx = size.width * 0.5f
+        val cy = size.height * 0.24f
+        val maxRadius = size.minDimension * 0.36f
+        val fade = (1f - ((t - 0.55f) / 0.45f).coerceIn(0f, 1f))
+
+        // Expanding celebratory ring + bouncy checkmark badge
+        val badgeScale = when {
+            t < 0.25f -> (t / 0.25f) * 1.18f
+            t < 0.42f -> 1.18f - ((t - 0.25f) / 0.17f) * 0.18f
+            else -> 1f
+        }
+        val badgeRadius = 26.dp.toPx() * badgeScale
+        drawCircle(
+            color = VeloDS.states.success.copy(alpha = 0.22f * fade),
+            radius = badgeRadius * (1.2f + t * 0.6f),
+            center = Offset(cx, cy)
+        )
+        drawCircle(
+            color = veloLipColor(VeloDS.states.success).copy(alpha = fade),
+            radius = badgeRadius,
+            center = Offset(cx, cy + 3.dp.toPx() * badgeScale)
+        )
+        drawCircle(
+            color = VeloDS.states.success.copy(alpha = fade),
+            radius = badgeRadius,
+            center = Offset(cx, cy)
+        )
+        val checkPath = Path().apply {
+            moveTo(cx - badgeRadius * 0.38f, cy + badgeRadius * 0.02f)
+            lineTo(cx - badgeRadius * 0.10f, cy + badgeRadius * 0.30f)
+            lineTo(cx + badgeRadius * 0.42f, cy - badgeRadius * 0.26f)
+        }
+        drawPath(
+            path = checkPath,
+            color = Color.White.copy(alpha = fade),
+            style = Stroke(width = 4.5.dp.toPx() * badgeScale, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        )
+
+        // Confetti burst radiating outward with gentle gravity
+        particles.forEach { p ->
+            val dist = maxRadius * p.speed * t
+            val px = cx + cos(p.angleRad) * dist
+            val py = cy + sin(p.angleRad) * dist + (t * t * 44.dp.toPx())
+            val pSize = p.sizeDp.dp.toPx() * (1f - t * 0.35f)
+            val c = p.color.copy(alpha = fade)
+            if (p.isCircle) {
+                drawCircle(color = c, radius = pSize * 0.55f, center = Offset(px, py))
+            } else {
+                rotate(degrees = p.spinDeg * t, pivot = Offset(px, py)) {
+                    drawRoundRect(
+                        color = c,
+                        topLeft = Offset(px - pSize * 0.65f, py - pSize * 0.35f),
+                        size = Size(pSize * 1.3f, pSize * 0.7f),
+                        cornerRadius = CornerRadius(2.dp.toPx(), 2.dp.toPx())
+                    )
+                }
+            }
+        }
+    }
 }

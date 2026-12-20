@@ -19,7 +19,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -33,18 +35,21 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mediaarchiver.R
 import com.mediaarchiver.data.db.DownloadTaskEntity
 import com.mediaarchiver.data.db.TaskStatus
+import com.mediaarchiver.ui.designsystem.VeloAssetSlots
 import com.mediaarchiver.ui.designsystem.VeloBentoCard
 import com.mediaarchiver.ui.designsystem.VeloBottomSheet
 import com.mediaarchiver.ui.designsystem.VeloButton
 import com.mediaarchiver.ui.designsystem.VeloButtonVariant
-import com.mediaarchiver.ui.designsystem.VeloChip
 import com.mediaarchiver.ui.designsystem.VeloCardTone
+import com.mediaarchiver.ui.designsystem.VeloCelebrationBurst
+import com.mediaarchiver.ui.designsystem.VeloChip
 import com.mediaarchiver.ui.designsystem.VeloDS
 import com.mediaarchiver.ui.designsystem.VeloDialog
 import com.mediaarchiver.ui.designsystem.VeloEmptyState
 import com.mediaarchiver.ui.designsystem.VeloIcons
 import com.mediaarchiver.ui.designsystem.VeloRadii
 import com.mediaarchiver.ui.designsystem.VeloSpacing
+import com.mediaarchiver.ui.designsystem.rememberVeloHaptics
 import com.mediaarchiver.ui.theme.LocalLocalizedContext
 import com.mediaarchiver.ui.theme.str
 import com.mediaarchiver.ui.viewmodel.QueueViewModel
@@ -67,8 +72,30 @@ fun QueueScreen(
     val colors = VeloDS.colors
     val isArabic = LocalLocalizedContext.current.resources.configuration.locales[0]?.language == "ar"
     val downloadsPalette = VeloDS.sections.downloads
+    val haptics = rememberVeloHaptics()
     var taskForOptions by remember { mutableStateOf<DownloadTaskEntity?>(null) }
     var filter by remember { mutableStateOf(0) }
+    var celebrationTrigger by remember { mutableIntStateOf(0) }
+    var prevStatuses by remember { mutableStateOf<Map<Long, TaskStatus>?>(null) }
+
+    // Trigger a single joyful celebration burst when any active/queued task finishes
+    LaunchedEffect(tasks) {
+        val currentMap = tasks.associate { it.id to it.status }
+        val previous = prevStatuses
+        if (previous != null) {
+            val newlyCompleted = tasks.any { task ->
+                task.status == TaskStatus.COMPLETED &&
+                    previous[task.id] != null &&
+                    previous[task.id] != TaskStatus.COMPLETED
+            }
+            if (newlyCompleted) {
+                haptics.confirm()
+                celebrationTrigger += 1
+            }
+        }
+        prevStatuses = currentMap
+    }
+
     val visibleTasks = when (filter) { 1 -> tasks.filter { it.status == TaskStatus.DOWNLOADING || it.status == TaskStatus.QUEUED || it.status == TaskStatus.PAUSED }; 2 -> tasks.filter { it.status == TaskStatus.COMPLETED }; 3 -> tasks.filter { it.status == TaskStatus.FAILED }; else -> tasks }
 
     val downloadingCount = tasks.count { it.status == TaskStatus.DOWNLOADING }
@@ -201,12 +228,16 @@ fun QueueScreen(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(VeloSpacing.md)
                     ) {
+                        VeloAssetSlots.EmptyDownloads(
+                            size = 64.dp,
+                            tint = downloadsPalette.primary
+                        )
                         VeloEmptyState(
                             icon = VeloIcons.Capture,
                             title = when (filter) {
-                                1 -> if (isArabic) "لا تحميلات جارية" else "No active downloads"
-                                2 -> if (isArabic) "لا تحميلات مكتملة بعد" else "No completed downloads yet"
-                                3 -> if (isArabic) "لا تحميلات فاشلة" else "No failed downloads"
+                                1 -> if (isArabic) "لا توجد تحميلات جارية" else "No active downloads"
+                                2 -> if (isArabic) "لا توجد تحميلات مكتملة بعد" else "No completed downloads yet"
+                                3 -> if (isArabic) "لا توجد تحميلات فاشلة" else "No failed downloads"
                                 else -> str(R.string.queue_empty_title)
                             },
                             subtitle = null
@@ -214,7 +245,7 @@ fun QueueScreen(
                         VeloButton(
                             text = if (filter != 0) {
                                 if (isArabic) "عرض الكل" else "Show all"
-                            } else if (isArabic) "الصق رابطًا للتحميل" else "Paste a link to download",
+                            } else if (isArabic) "الصق رابطاً للتحميل" else "Paste a link to download",
                             leadingIcon = VeloIcons.Capture,
                             accentColor = downloadsPalette.primary,
                             onClick = { if (filter != 0) filter = 0 else onOpenHome() },
@@ -248,6 +279,13 @@ fun QueueScreen(
                 }
             }
         }
+
+        // Non-blocking celebration overlay when a download completes
+        VeloCelebrationBurst(
+            triggerKey = celebrationTrigger,
+            accentColor = downloadsPalette.primary,
+            onFinished = { celebrationTrigger = 0 }
+        )
     }
 
     QueueScheduleSheet(

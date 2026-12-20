@@ -1,6 +1,7 @@
 package com.mediaarchiver.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -10,6 +11,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,6 +21,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -60,6 +63,7 @@ import com.mediaarchiver.ui.designsystem.VeloSegmentedControl
 import com.mediaarchiver.ui.designsystem.VeloSpacing
 import com.mediaarchiver.ui.designsystem.VeloToggle
 import com.mediaarchiver.ui.designsystem.veloGoldSweep
+import com.mediaarchiver.ui.designsystem.veloLipColor
 import com.mediaarchiver.ui.designsystem.veloPressScale
 
 /**
@@ -95,18 +99,28 @@ internal fun SettingsPremiumFoldableCard(
         entitlement.isProActive ->
             if (isArabic) "مشترك" else "Active"
         else ->
-            if (isArabic) "مش مشترك" else "Free"
+            if (isArabic) "غير مشترك" else "Free"
     }
+    val premiumPressed by interaction.collectIsPressedAsState()
+    val premiumLip = 4.dp
+    val premiumOffsetY by animateDpAsState(
+        targetValue = if (premiumPressed && !reduceMotion) premiumLip else 0.dp,
+        animationSpec = VeloMotion.bouncySpring(reduceMotion),
+        label = "premium_card_y"
+    )
 
-    Column(
+    Box(
         modifier = modifier
             .fillMaxWidth()
+            .clip(RoundedCornerShape(VeloRadii.lg))
+            .background(Color(0xFF6B3F00))
+            .padding(bottom = premiumLip)
             .testTag("section_velo_pro")
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .veloPressScale(interaction, pressedScale = 0.985f)
+                .offset(y = premiumOffsetY)
                 .clip(RoundedCornerShape(VeloRadii.lg))
                 .veloGoldSweep(cornerRadius = VeloRadii.lg)
                 .clickable(
@@ -254,47 +268,78 @@ internal fun SettingsFoldableGroupCard(
         label = "group_chevron"
     )
 
-    Column(
+    val groupPressed by interaction.collectIsPressedAsState()
+    val groupLip = 2.5.dp
+    val groupOffsetY by animateDpAsState(
+        targetValue = if (groupPressed && !reduceMotion) groupLip else 0.dp,
+        animationSpec = VeloMotion.bouncySpring(reduceMotion),
+        label = "group_card_y"
+    )
+    val rimColor = if (expanded) {
+        palette.lipColor().copy(alpha = 0.65f)
+    } else if (colors.isDark) {
+        androidx.compose.ui.graphics.lerp(colors.hairline, Color.Black, 0.45f)
+    } else {
+        androidx.compose.ui.graphics.lerp(colors.hairline, Color(0xFF94A3B8), 0.32f)
+    }
+
+    Box(
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(VeloRadii.lg))
-            .background(colors.surface)
-            .border(
-                width = 1.dp,
-                color = if (expanded) palette.primary.copy(alpha = 0.40f) else colors.hairline.copy(alpha = 0.72f),
-                shape = RoundedCornerShape(VeloRadii.lg)
-            )
+            .background(rimColor)
+            .padding(bottom = groupLip)
     ) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 66.dp)
-                .veloPressScale(interaction, pressedScale = 0.985f)
-                .clickable(
-                    interactionSource = interaction,
-                    indication = null,
-                    role = Role.Button,
-                    onClick = onToggle
+                .offset(y = groupOffsetY)
+                .clip(RoundedCornerShape(VeloRadii.lg))
+                .background(colors.surface)
+                .border(
+                    width = 1.5.dp,
+                    color = if (expanded) palette.primary.copy(alpha = 0.48f) else colors.hairline,
+                    shape = RoundedCornerShape(VeloRadii.lg)
                 )
-                .padding(horizontal = VeloSpacing.md, vertical = 12.dp)
-                .then(if (headerTag != null) Modifier.testTag(headerTag) else Modifier),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(VeloSpacing.sm)
         ) {
-            Box(
+            Row(
                 modifier = Modifier
-                    .size(44.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(palette.gradient()),
-                contentAlignment = Alignment.Center
+                    .fillMaxWidth()
+                    .heightIn(min = 66.dp)
+                    .clickable(
+                        interactionSource = interaction,
+                        indication = null,
+                        role = Role.Button,
+                        onClick = onToggle
+                    )
+                    .padding(horizontal = VeloSpacing.md, vertical = 12.dp)
+                    .then(if (headerTag != null) Modifier.testTag(headerTag) else Modifier),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(VeloSpacing.sm)
             ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(22.dp)
-                )
-            }
+                Box(
+                    modifier = Modifier
+                        .size(width = 46.dp, height = 48.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(palette.lipColor())
+                        .padding(bottom = 2.5.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(width = 46.dp, height = 45.5.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(palette.gradient()),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                }
 
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -344,6 +389,7 @@ internal fun SettingsFoldableGroupCard(
                 Spacer(modifier = Modifier.height(2.dp))
                 content()
             }
+        }
         }
     }
 }
@@ -483,21 +529,21 @@ internal fun SettingsLogoColorPickerRow(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Text(
-                text = if (isArabic) "لون شعار وأيقونة Velo" else "Velo Logo & Icon Color",
+                text = if (isArabic) "لون شعار Velo داخل التطبيق" else "In-App Velo Logo Color",
                 style = VeloDS.type.body.copy(fontWeight = FontWeight.SemiBold),
                 color = colors.textPrimary
             )
             VeloInfoIconButton(
-                title = if (isArabic) "لون الشعار والأيقونة" else "Logo & Icon Color",
+                title = if (isArabic) "لون شعار Velo" else "Velo Logo Color",
                 benefit = if (isArabic) {
-                    "يغيّر لون الشعار داخل التطبيق وأيقونة Velo على الشاشة الرئيسية بين التركواز والذهبي."
+                    "يغيّر لون شعار Velo المتحرك داخل التطبيق بين التركواز والذهبي فوراً."
                 } else {
-                    "Switches Velo's in-app logo and home screen launcher icon between Turquoise and Gold."
+                    "Switches Velo's animated in-app logo live between Turquoise and Gold."
                 },
                 risk = if (isArabic) {
-                    "الأيقونة على الشاشة الرئيسية تكون ذهبية ثابتة (أنظمة Android لا تدعم اللمعان المتحرك خارج التطبيق). قد تتحدث خلال ثوانٍ."
+                    "تبقى أيقونة الشاشة الرئيسية بالتركواز لضمان ظهور التطبيق وثبات تشغيله على كل الأجهزة والمحاكيات."
                 } else {
-                    "On Android home screens, the Gold icon is rich static gold (animated shine runs in-app only). Launcher refresh may take a moment."
+                    "The home-screen launcher icon stays Turquoise for reliable detection and launching across all devices and emulators."
                 },
                 isArabic = isArabic
             )

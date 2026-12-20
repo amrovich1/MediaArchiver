@@ -432,7 +432,7 @@ fun SettingsScreen(
                                 isArabic = isArabic,
                                 onCheckedChange = viewModel::setHapticsEnabled,
                                 infoBenefit = if (isArabic) "اهتزاز خفيف يؤكد كل لمسة." else "A light vibration confirms each tap.",
-                                infoUseCase = if (isArabic) "اقفله لو الاهتزاز بيضايقك أو عايز توفر بطارية." else "Turn it off if vibration bothers you or to save battery."
+                                infoUseCase = if (isArabic) "أوقفه إذا كان الاهتزاز يزعجك أو لتوفير طاقة البطارية." else "Turn it off if vibration bothers you or to save battery."
                             )
                             }
                         }
@@ -467,7 +467,7 @@ fun SettingsScreen(
                                 checked = prefs.wifiOnly,
                                 isArabic = isArabic,
                                 onCheckedChange = viewModel::setWifiOnly,
-                                infoBenefit = if (isArabic) "يحمي باقة الموبايل ويحمّل على الواي فاي فقط."
+                                infoBenefit = if (isArabic) "يحمي باقة الهاتف ويحمّل عبر الواي فاي فقط."
                                 else "Protects your mobile data by downloading on Wi-Fi only.",
                                 infoUseCase = if (isArabic) "مفيد للملفات الكبيرة والفيديوهات عالية الجودة."
                                 else "Helpful for large files and high-resolution videos."
@@ -553,7 +553,7 @@ fun SettingsScreen(
                                 checked = prefs.notifyFailed,
                                 isArabic = isArabic,
                                 onCheckedChange = viewModel::setNotifyFailed,
-                                infoBenefit = if (isArabic) "ينبهك لو تحميل فشل عشان تعيد المحاولة بسرعة." else "Alerts you if a download fails so you can retry quickly."
+                                infoBenefit = if (isArabic) "ينبّهك عند فشل أي تحميل لإعادة المحاولة بسرعة." else "Alerts you if a download fails so you can retry quickly."
                             )
                         }
                     }
@@ -591,7 +591,7 @@ fun SettingsScreen(
                                 icon = VeloIcons.Clean,
                                 tint = VeloDS.sections.library.primary,
                                 isArabic = isArabic,
-                                infoBenefit = if (isArabic) "يحذف الملفات المؤقتة التالفة فقط لتوفير مساحة على الموبايل."
+                                infoBenefit = if (isArabic) "يحذف الملفات المؤقتة التالفة فقط لتوفير مساحة على الهاتف."
                                 else "Removes unused temp files to free device storage safely.",
                                 infoRisk = if (isArabic) "الملفات المكتملة والتحميلات المتوقفة القابلة للاستئناف لا تُمس."
                                 else "Completed files and resumable downloads are kept safe.",
@@ -625,7 +625,7 @@ fun SettingsScreen(
                                 isArabic = isArabic,
                                 onCheckedChange = viewModel::setPrivateVaultBiometricLock,
                                 infoBenefit = if (isArabic) "يحمي الخزنة الخاصة ببصمتك." else "Protects the private vault with your fingerprint.",
-                                infoRisk = if (isArabic) "لو البصمة مش متاحة هتحتاج رمز الخزنة." else "If fingerprint is unavailable you will need the vault PIN."
+                                infoRisk = if (isArabic) "إذا لم تتوفر البصمة فستحتاج إلى رمز الخزنة." else "If fingerprint is unavailable you will need the vault PIN."
                             )
                             SettingsSimpleToggleRow(
                                 title = if (isArabic) "وضع التصفح الخفي افتراضياً" else "Incognito by default",
@@ -811,7 +811,7 @@ fun SettingsScreen(
         VeloConfirmSheet(
             visible = confirmClearCache,
             title = str(R.string.settings_clear_cache),
-            message = if (isArabic) "هيتم حذف الملفات المؤقتة بس. ملفاتك المكتملة والتحميلات القابلة للاستئناف مش هتتمس." else "Only temporary files will be deleted. Completed files and resumable downloads stay untouched.",
+            message = if (isArabic) "سيتم حذف الملفات المؤقتة فقط. ملفاتك المكتملة والتحميلات القابلة للاستئناف لن تتأثر." else "Only temporary files will be deleted. Completed files and resumable downloads stay untouched.",
             confirmLabel = str(R.string.action_delete),
             cancelLabel = str(R.string.action_cancel),
             onConfirm = {
@@ -823,7 +823,7 @@ fun SettingsScreen(
         VeloConfirmSheet(
             visible = confirmResetSection != null,
             title = str(R.string.settings_reset_section),
-            message = if (isArabic) "هترجع إعدادات القسم ده للوضع الافتراضي. ملفاتك وحساباتك مش هتتمس." else "This section returns to its defaults. Your files and accounts stay untouched.",
+            message = if (isArabic) "ستعود إعدادات هذا القسم إلى الوضع الافتراضي. ملفاتك وحساباتك لن تتأثر." else "This section returns to its defaults. Your files and accounts stay untouched.",
             confirmLabel = str(R.string.settings_reset_section),
             cancelLabel = str(R.string.action_cancel),
             onConfirm = {

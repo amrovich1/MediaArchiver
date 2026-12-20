@@ -25,6 +25,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -465,8 +466,14 @@ internal fun UniversalAdvancedOptionsCard(
                     style = VeloDS.type.caption.copy(fontWeight = FontWeight.SemiBold),
                     color = colors.accent,
                     modifier = Modifier
+                        .minimumInteractiveComponentSize()
                         .clip(RoundedCornerShape(VeloRadii.sm))
-                        .clickable(onClick = onNavigateToAccounts)
+                        .clickable(
+                            interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                            indication = null,
+                            role = androidx.compose.ui.semantics.Role.Button,
+                            onClick = onNavigateToAccounts
+                        )
                         .padding(horizontal = 6.dp, vertical = 4.dp)
                         .testTag("adv_manage_accounts_button")
                 )

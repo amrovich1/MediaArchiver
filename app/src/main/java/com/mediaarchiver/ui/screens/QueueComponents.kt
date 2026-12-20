@@ -22,7 +22,12 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.offset
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -109,54 +114,36 @@ internal fun QueueControlStrip(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clip(CircleShape)
-                        .background(colors.surface)
-                        .clickable(onClick = onPauseAll)
-                        .testTag("queue_pause_all"),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = VeloIcons.Pause,
-                        contentDescription = str(R.string.queue_pause_all),
-                        tint = colors.textPrimary,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-                Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clip(CircleShape)
-                        .background(colors.surface)
-                        .clickable(onClick = onResumeAll)
-                        .testTag("queue_resume_all"),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = VeloIcons.Play,
-                        contentDescription = str(R.string.queue_resume_all),
-                        tint = colors.accent,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-                Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clip(CircleShape)
-                        .background(colors.dangerSoft)
-                        .clickable(onClick = onDeleteAll)
-                        .testTag("queue_clear_all_button"),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = VeloIcons.DeleteSweep,
-                        contentDescription = str(R.string.queue_delete_all),
-                        tint = colors.danger,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
+                TactileQueueCircleButton(
+                    icon = VeloIcons.Pause,
+                    contentDescription = str(R.string.queue_pause_all),
+                    tint = colors.textPrimary,
+                    bg = colors.surface,
+                    lipColor = if (colors.isDark) androidx.compose.ui.graphics.Color(0xFF0F172A) else androidx.compose.ui.graphics.Color(0xFFCBD5E1),
+                    borderColor = colors.hairline,
+                    onClick = onPauseAll,
+                    testTag = "queue_pause_all"
+                )
+                TactileQueueCircleButton(
+                    icon = VeloIcons.Play,
+                    contentDescription = str(R.string.queue_resume_all),
+                    tint = colors.accent,
+                    bg = colors.surface,
+                    lipColor = if (colors.isDark) androidx.compose.ui.graphics.Color(0xFF0F172A) else androidx.compose.ui.graphics.Color(0xFFCBD5E1),
+                    borderColor = colors.accent.copy(alpha = 0.45f),
+                    onClick = onResumeAll,
+                    testTag = "queue_resume_all"
+                )
+                TactileQueueCircleButton(
+                    icon = VeloIcons.DeleteSweep,
+                    contentDescription = str(R.string.queue_delete_all),
+                    tint = colors.danger,
+                    bg = colors.dangerSoft,
+                    lipColor = colors.danger.copy(alpha = 0.38f),
+                    borderColor = colors.danger.copy(alpha = 0.35f),
+                    onClick = onDeleteAll,
+                    testTag = "queue_clear_all_button"
+                )
             }
         }
     }
@@ -524,37 +511,27 @@ internal fun QueueTaskBentoCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 if (task.status == TaskStatus.QUEUED) {
-                    Box(
-                        modifier = Modifier
-                            .size(44.dp)
-                            .clip(CircleShape)
-                            .clickable(onClick = onOpenOptions)
-                            .testTag("queue_options_${task.id}"),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = VeloIcons.Schedule,
-                            contentDescription = str(R.string.queue_task_options_title),
-                            tint = colors.accent,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Box(
-                        modifier = Modifier
-                            .size(44.dp)
-                            .clip(CircleShape)
-                            .clickable(onClick = onMoveTop)
-                            .testTag("move_top_${task.id}"),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = VeloIcons.MoveTop,
-                            contentDescription = str(R.string.action_move_top),
-                            tint = colors.textSecondary,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
+                    TactileQueueCircleButton(
+                        icon = VeloIcons.Schedule,
+                        contentDescription = str(R.string.queue_task_options_title),
+                        tint = colors.accent,
+                        bg = colors.surfaceLow,
+                        lipColor = if (colors.isDark) androidx.compose.ui.graphics.Color(0xFF0F172A) else androidx.compose.ui.graphics.Color(0xFFCBD5E1),
+                        borderColor = colors.hairline,
+                        onClick = onOpenOptions,
+                        testTag = "queue_options_${task.id}"
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    TactileQueueCircleButton(
+                        icon = VeloIcons.MoveTop,
+                        contentDescription = str(R.string.action_move_top),
+                        tint = colors.textSecondary,
+                        bg = colors.surfaceLow,
+                        lipColor = if (colors.isDark) androidx.compose.ui.graphics.Color(0xFF0F172A) else androidx.compose.ui.graphics.Color(0xFFCBD5E1),
+                        borderColor = colors.hairline,
+                        onClick = onMoveTop,
+                        testTag = "move_top_${task.id}"
+                    )
                     Spacer(modifier = Modifier.width(6.dp))
                 }
 
@@ -650,24 +627,75 @@ internal fun QueueTaskBentoCard(
                 )
 
                 Spacer(modifier = Modifier.width(6.dp))
-                Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clip(CircleShape)
-                        .background(colors.dangerSoft)
-                        .clickable(onClick = onCancel)
-                        .testTag("cancel_task_${task.id}"),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = VeloIcons.Close,
-                        contentDescription = str(R.string.action_cancel),
-                        tint = colors.danger,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
+                TactileQueueCircleButton(
+                    icon = VeloIcons.Close,
+                    contentDescription = str(R.string.action_cancel),
+                    tint = colors.danger,
+                    bg = colors.dangerSoft,
+                    lipColor = colors.danger.copy(alpha = 0.38f),
+                    borderColor = colors.danger.copy(alpha = 0.35f),
+                    onClick = onCancel,
+                    testTag = "cancel_task_${task.id}"
+                )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun TactileQueueCircleButton(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    contentDescription: String,
+    tint: androidx.compose.ui.graphics.Color,
+    bg: androidx.compose.ui.graphics.Color,
+    lipColor: androidx.compose.ui.graphics.Color,
+    borderColor: androidx.compose.ui.graphics.Color,
+    onClick: () -> Unit,
+    testTag: String
+) {
+    val reduceMotion = VeloDS.reduceMotion
+    val haptics = rememberVeloHaptics()
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val lip = 2.5.dp
+    val pressOffsetY by animateDpAsState(
+        targetValue = if (pressed && !reduceMotion) lip else 0.dp,
+        animationSpec = com.mediaarchiver.ui.designsystem.VeloMotion.bouncySpring(reduceMotion),
+        label = "queue_circle_y"
+    )
+    Box(
+        modifier = Modifier
+            .minimumInteractiveComponentSize()
+            .clip(CircleShape)
+            .background(lipColor)
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                role = androidx.compose.ui.semantics.Role.Button
+            ) {
+                haptics.tap()
+                onClick()
+            }
+            .padding(bottom = lip)
+            .testTag(testTag),
+        contentAlignment = Alignment.Center
+    ) {
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .offset(y = pressOffsetY)
+                .clip(CircleShape)
+                .background(bg)
+                .border(1.5.dp, borderColor, CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = tint,
+                modifier = Modifier.size(19.dp)
+            )
         }
     }
 }

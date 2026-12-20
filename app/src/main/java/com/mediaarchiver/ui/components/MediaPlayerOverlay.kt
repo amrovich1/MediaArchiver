@@ -15,6 +15,7 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,6 +25,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
@@ -71,6 +73,8 @@ import com.mediaarchiver.ui.designsystem.VeloLinearProgress
 import com.mediaarchiver.ui.designsystem.VeloMotion
 import com.mediaarchiver.ui.designsystem.VeloRadii
 import com.mediaarchiver.ui.designsystem.VeloSlider
+import com.mediaarchiver.ui.designsystem.rememberVeloHaptics
+import com.mediaarchiver.ui.designsystem.veloLipColor
 import com.mediaarchiver.ui.theme.str
 import com.mediaarchiver.ui.viewmodel.PlayerUiState
 import kotlinx.coroutines.delay
@@ -91,21 +95,37 @@ fun MiniPlayerBar(
         (state.positionMs.toFloat() / state.durationMs.toFloat()).coerceIn(0f, 1f)
     } else 0f
 
-    Surface(
+    val haptics = rememberVeloHaptics()
+    val barInteraction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val barLip = colors.hairline.copy(alpha = if (colors.isDark) 0.9f else 0.95f)
+    Box(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 6.dp)
-            .border(
-                width = 0.75.dp,
-                color = colors.hairline.copy(alpha = 0.7f),
-                shape = RoundedCornerShape(VeloRadii.lg)
-            )
-            .clickable { onExpand() }
-            .testTag("mini_player_bar"),
-        shape = RoundedCornerShape(VeloRadii.lg),
-        color = colors.surfaceHigh,
-        tonalElevation = 4.dp
+            .clip(RoundedCornerShape(VeloRadii.lg))
+            .background(barLip)
+            .padding(bottom = 3.dp)
     ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .border(
+                    width = 1.5.dp,
+                    color = accentColor.copy(alpha = 0.35f),
+                    shape = RoundedCornerShape(VeloRadii.lg)
+                )
+                .clickable(
+                    interactionSource = barInteraction,
+                    indication = null
+                ) {
+                    haptics.tap()
+                    onExpand()
+                }
+                .testTag("mini_player_bar"),
+            shape = RoundedCornerShape(VeloRadii.lg),
+            color = colors.surfaceHigh,
+            tonalElevation = 0.dp
+        ) {
         Column {
             Row(
                 modifier = Modifier
@@ -190,9 +210,10 @@ fun MiniPlayerBar(
 
             VeloLinearProgress(
                 progress = fraction,
-                height = 3.dp
+                height = 4.dp
             )
         }
+    }
     }
 }
 
@@ -587,56 +608,136 @@ fun FullPlayerOverlay(
                             )
                         }
 
-                        // Transport Buttons (-10s, Play/Pause, +10s)
+                        // Transport Buttons (-10s, Play/Pause, +10s) — Tactile 3D circles
+                        val playerHaptics = rememberVeloHaptics()
+                        val playInteraction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+                        val playPressed by playInteraction.collectIsPressedAsState()
+                        val playPressY by androidx.compose.animation.core.animateDpAsState(
+                            targetValue = if (playPressed) 4.dp else 0.dp,
+                            animationSpec = VeloMotion.bouncySpring(reduceMotion),
+                            label = "player_play_press"
+                        )
+                        val seekBackInteraction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+                        val seekBackPressed by seekBackInteraction.collectIsPressedAsState()
+                        val seekBackY by androidx.compose.animation.core.animateDpAsState(
+                            targetValue = if (seekBackPressed) 3.dp else 0.dp,
+                            animationSpec = VeloMotion.bouncySpring(reduceMotion),
+                            label = "player_back_press"
+                        )
+                        val seekFwdInteraction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+                        val seekFwdPressed by seekFwdInteraction.collectIsPressedAsState()
+                        val seekFwdY by androidx.compose.animation.core.animateDpAsState(
+                            targetValue = if (seekFwdPressed) 3.dp else 0.dp,
+                            animationSpec = VeloMotion.bouncySpring(reduceMotion),
+                            label = "player_fwd_press"
+                        )
+                        val playLip = veloLipColor(colors.accent, colors.isDark)
+                        val secLip = colors.hairline.copy(alpha = if (colors.isDark) 0.9f else 0.95f)
+
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterHorizontally),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            IconButton(
-                                onClick = { onSeekBy(-10_000L) },
+                            Box(
                                 modifier = Modifier
-                                    .size(48.dp)
+                                    .size(width = 52.dp, height = 55.dp)
+                                    .clip(CircleShape)
+                                    .background(secLip)
+                                    .clickable(
+                                        interactionSource = seekBackInteraction,
+                                        indication = null,
+                                        role = androidx.compose.ui.semantics.Role.Button
+                                    ) {
+                                        playerHaptics.tap()
+                                        onSeekBy(-10_000L)
+                                    }
+                                    .padding(bottom = 3.dp)
                                     .testTag("full_player_replay_10")
                             ) {
-                                Icon(
-                                    imageVector = VeloIcons.Replay10,
-                                    contentDescription = if (isArabicLocale) "رجوع 10 ثواني" else "Back 10 seconds",
-                                    tint = colors.textPrimary,
-                                    modifier = Modifier.size(30.dp)
-                                )
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .offset(y = seekBackY)
+                                        .clip(CircleShape)
+                                        .background(colors.surfaceHigh)
+                                        .border(1.5.dp, colors.hairline, CircleShape),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = VeloIcons.Replay10,
+                                        contentDescription = if (isArabicLocale) "رجوع 10 ثوانٍ" else "Back 10 seconds",
+                                        tint = colors.textPrimary,
+                                        modifier = Modifier.size(28.dp)
+                                    )
+                                }
                             }
 
-                            FilledIconButton(
-                                onClick = onTogglePlay,
-                                shape = CircleShape,
-                                colors = IconButtonDefaults.filledIconButtonColors(
-                                    containerColor = colors.accent,
-                                    contentColor = colors.onAccent
-                                ),
+                            Box(
                                 modifier = Modifier
-                                    .size(64.dp)
+                                    .size(width = 72.dp, height = 76.dp)
+                                    .clip(CircleShape)
+                                    .background(playLip)
+                                    .clickable(
+                                        interactionSource = playInteraction,
+                                        indication = null,
+                                        role = androidx.compose.ui.semantics.Role.Button
+                                    ) {
+                                        playerHaptics.tap()
+                                        onTogglePlay()
+                                    }
+                                    .padding(bottom = 4.dp)
                                     .testTag("full_player_play_pause")
                             ) {
-                                Icon(
-                                    imageVector = if (state.isPlaying) VeloIcons.Pause else VeloIcons.Play,
-                                    contentDescription = if (state.isPlaying) str(R.string.action_pause) else str(R.string.action_play),
-                                    modifier = Modifier.size(34.dp)
-                                )
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .offset(y = playPressY)
+                                        .clip(CircleShape)
+                                        .background(colors.accent),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = if (state.isPlaying) VeloIcons.Pause else VeloIcons.Play,
+                                        contentDescription = if (state.isPlaying) str(R.string.action_pause) else str(R.string.action_play),
+                                        tint = colors.onAccent,
+                                        modifier = Modifier.size(36.dp)
+                                    )
+                                }
                             }
 
-                            IconButton(
-                                onClick = { onSeekBy(10_000L) },
+                            Box(
                                 modifier = Modifier
-                                    .size(48.dp)
+                                    .size(width = 52.dp, height = 55.dp)
+                                    .clip(CircleShape)
+                                    .background(secLip)
+                                    .clickable(
+                                        interactionSource = seekFwdInteraction,
+                                        indication = null,
+                                        role = androidx.compose.ui.semantics.Role.Button
+                                    ) {
+                                        playerHaptics.tap()
+                                        onSeekBy(10_000L)
+                                    }
+                                    .padding(bottom = 3.dp)
                                     .testTag("full_player_forward_10")
                             ) {
-                                Icon(
-                                    imageVector = VeloIcons.Forward10,
-                                    contentDescription = if (isArabicLocale) "تقديم 10 ثواني" else "Forward 10 seconds",
-                                    tint = colors.textPrimary,
-                                    modifier = Modifier.size(30.dp)
-                                )
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .offset(y = seekFwdY)
+                                        .clip(CircleShape)
+                                        .background(colors.surfaceHigh)
+                                        .border(1.5.dp, colors.hairline, CircleShape),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = VeloIcons.Forward10,
+                                        contentDescription = if (isArabicLocale) "تقديم 10 ثوانٍ" else "Forward 10 seconds",
+                                        tint = colors.textPrimary,
+                                        modifier = Modifier.size(28.dp)
+                                    )
+                                }
                             }
                         }
 
