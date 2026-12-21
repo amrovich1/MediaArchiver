@@ -107,8 +107,10 @@ fun LibraryScreen(
     onPlayTask: (DownloadTaskEntity, Boolean) -> Unit,
     onShowMessage: (String) -> Unit,
     onOpenSettings: () -> Unit = {},
+    onOpenVault: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    val allPublicTasks by viewModel.allPublicLibraryTasks.collectAsStateWithLifecycle()
     val tasks by viewModel.filteredTasks.collectAsStateWithLifecycle()
     val sections by viewModel.groupedSections.collectAsStateWithLifecycle()
     val query by viewModel.searchQuery.collectAsStateWithLifecycle()
@@ -208,8 +210,16 @@ fun LibraryScreen(
         viewModel.onFilterChange(target)
     }
 
+    val activeCategory = filterState.mediaType
+    val inCategoryPage = activeCategory != com.mediaarchiver.ui.viewmodel.LibraryMediaType.ALL
+
     if (selectionMode && detailTask == null) {
         BackHandler { viewModel.clearSelection() }
+    } else if (inCategoryPage && detailTask == null) {
+        BackHandler {
+            viewModel.onSearchQueryChange("")
+            viewModel.clearMediaType()
+        }
     }
 
     fun playItem(task: DownloadTaskEntity, forceAudioOnly: Boolean) {
@@ -328,7 +338,9 @@ fun LibraryScreen(
                                 .padding(horizontal = VeloSpacing.md, vertical = VeloSpacing.sm),
                             verticalArrangement = Arrangement.spacedBy(VeloSpacing.sm)
                         ) {
-                            // Top Bar: Contextual Multi-Select OR Normal Library Header
+                            // Top Bar: Contextual Multi-Select OR Category Sub-Page Header OR Normal Library Header
+                            val isArLib = LocalLocalizedContext.current.resources.configuration.locales[0]?.language == "ar"
+                            val libraryAccent = VeloDS.sections.library.primary
                             if (selectionMode) {
                                 Row(
                                     modifier = Modifier
@@ -356,7 +368,7 @@ fun LibraryScreen(
                                         Text(
                                             text = str(R.string.library_selected_count, selectedIds.size),
                                             style = VeloDS.type.title,
-                                            color = VeloDS.sections.library.primary
+                                            color = libraryAccent
                                         )
                                     }
 
@@ -378,7 +390,7 @@ fun LibraryScreen(
                                             Icon(
                                                 imageVector = VeloIcons.Rename,
                                                 contentDescription = str(R.string.bulk_rename_title, selectedIds.size),
-                                                tint = VeloDS.sections.library.primary
+                                                tint = libraryAccent
                                             )
                                         }
                                         IconButton(
@@ -391,7 +403,7 @@ fun LibraryScreen(
                                             Icon(
                                                 imageVector = VeloIcons.Refresh,
                                                 contentDescription = str(R.string.action_redownload),
-                                                tint = VeloDS.sections.library.primary
+                                                tint = libraryAccent
                                             )
                                         }
                                         IconButton(
@@ -406,6 +418,78 @@ fun LibraryScreen(
                                         }
                                     }
                                 }
+                            } else if (inCategoryPage) {
+                                val catTitle = when (activeCategory) {
+                                    com.mediaarchiver.ui.viewmodel.LibraryMediaType.VIDEO -> if (isArLib) "فيديوهات" else "Videos"
+                                    com.mediaarchiver.ui.viewmodel.LibraryMediaType.IMAGE -> if (isArLib) "صور" else "Images"
+                                    com.mediaarchiver.ui.viewmodel.LibraryMediaType.PDF -> if (isArLib) "ملفات PDF" else "PDF Files"
+                                    com.mediaarchiver.ui.viewmodel.LibraryMediaType.ZIP -> if (isArLib) "ملفات ZIP" else "ZIP Archives"
+                                    else -> if (isArLib) "أخرى" else "Other Files"
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        IconButton(
+                                            onClick = {
+                                                viewModel.onSearchQueryChange("")
+                                                viewModel.clearMediaType()
+                                            },
+                                            modifier = Modifier.testTag("library_category_back")
+                                        ) {
+                                            Icon(
+                                                imageVector = VeloIcons.Back,
+                                                contentDescription = str(R.string.onboarding_back),
+                                                tint = colors.textPrimary
+                                            )
+                                        }
+                                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            Text(
+                                                text = catTitle,
+                                                style = VeloDS.type.headline.copy(fontWeight = FontWeight.Bold),
+                                                color = colors.textPrimary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                text = if (isArLib) "${tasks.size} ملف" else "${tasks.size} items",
+                                                style = VeloDS.type.caption,
+                                                color = colors.textSecondary,
+                                                maxLines = 1
+                                            )
+                                        }
+                                    }
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        IconButton(
+                                            onClick = viewModel::toggleLayoutMode,
+                                            modifier = Modifier.testTag("library_layout_toggle")
+                                        ) {
+                                            Icon(
+                                                imageVector = if (layoutMode == LibraryLayoutMode.LIST) VeloIcons.GridView else VeloIcons.ListView,
+                                                contentDescription = if (layoutMode == LibraryLayoutMode.LIST) "Grid view" else "List view",
+                                                tint = libraryAccent
+                                            )
+                                        }
+                                        if (tasks.isNotEmpty()) {
+                                            IconButton(
+                                                onClick = { showClearAllDialog = true },
+                                                modifier = Modifier.testTag("library_clear_all_button")
+                                            ) {
+                                                Icon(
+                                                    imageVector = VeloIcons.DeleteSweep,
+                                                    contentDescription = str(R.string.library_clear_all),
+                                                    tint = colors.danger
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
                             } else {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
@@ -416,64 +500,161 @@ fun LibraryScreen(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
-                                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                            Text(text = str(R.string.nav_library), style = VeloDS.type.display, color = colors.textPrimary, maxLines = 1)
-                                            Text(text = if (LocalLocalizedContext.current.resources.configuration.locales[0]?.language == "ar") "كل ما قمت بتحميله، مرتب وجاهز" else "Everything you downloaded, organized", style = VeloDS.type.caption, color = colors.textSecondary, maxLines = 2)
+                                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            Text(
+                                                text = str(R.string.nav_library),
+                                                style = VeloDS.type.display,
+                                                color = colors.textPrimary,
+                                                maxLines = 1
+                                            )
+                                            Text(
+                                                text = if (isArLib) "كل ما قمت بتحميله، مرتب وجاهز" else "Everything you downloaded, organized",
+                                                style = VeloDS.type.caption,
+                                                color = colors.textSecondary,
+                                                maxLines = 2
+                                            )
                                         }
-                                        if (tasks.isNotEmpty()) {
+                                        if (allPublicTasks.isNotEmpty()) {
                                             Box(
                                                 modifier = Modifier
                                                     .clip(RoundedCornerShape(VeloRadii.pill))
                                                     .background(colors.surfaceHigh)
-                                                    .padding(horizontal = 8.dp, vertical = 2.dp)
+                                                    .padding(horizontal = 9.dp, vertical = 3.dp)
                                             ) {
                                                 Text(
-                                                    text = tasks.size.toString(),
+                                                    text = allPublicTasks.size.toString(),
                                                     style = VeloDS.type.monoTabular,
                                                     color = colors.textSecondary
                                                 )
                                             }
                                         }
                                     }
-
                                 }
+
+                                // Balanced Non-Scrolling 4-Tile Quick Action Strip (Trash / Storage / Vault / Subs)
                                 Row(
-                                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                                    horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs),
-                                    verticalAlignment = Alignment.CenterVertically
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    val libraryAccent = VeloDS.sections.library.primary
-                                    VeloChip(label = str(R.string.trash_bin_title) + if (trashTasks.isNotEmpty()) " (${trashTasks.size.coerceAtMost(99)})" else "", selected = false, accentColor = libraryAccent, leadingIcon = VeloIcons.Restore, onClick = { showTrashSheet = true }, modifier = Modifier.testTag("library_trash_button"))
-                                    VeloChip(label = str(R.string.sub_sheet_title), selected = false, accentColor = libraryAccent, leadingIcon = VeloIcons.Subscriptions, onClick = { showSubscriptionsSheet = true }, modifier = Modifier.testTag("library_subscriptions_button"))
-                                    VeloChip(label = str(R.string.stats_title), selected = false, accentColor = libraryAccent, leadingIcon = VeloIcons.BarChart, onClick = { viewModel.refreshVaultHealth(); showVaultStatsSheet = true }, modifier = Modifier.testTag("library_stats_button"))
-                                    VeloChip(label = if (layoutMode == LibraryLayoutMode.LIST) { if (LocalLocalizedContext.current.resources.configuration.locales[0]?.language == "ar") "عرض شبكة" else "Grid view" } else { if (LocalLocalizedContext.current.resources.configuration.locales[0]?.language == "ar") "عرض قائمة" else "List view" }, selected = false, accentColor = libraryAccent, leadingIcon = if (layoutMode == LibraryLayoutMode.LIST) VeloIcons.GridView else VeloIcons.ListView, onClick = viewModel::toggleLayoutMode, modifier = Modifier.testTag("library_layout_toggle"))
-                                    if (tasks.isNotEmpty()) {
-                                        VeloChip(label = str(R.string.library_clear_all), selected = false, accentColor = colors.danger, leadingIcon = VeloIcons.DeleteSweep, onClick = { showClearAllDialog = true }, modifier = Modifier.testTag("library_clear_all_button"))
+                                    LibraryQuickIconTile(
+                                        label = if (isArLib) "المهملات" else "Trash",
+                                        icon = VeloIcons.Restore,
+                                        accentColor = colors.warning,
+                                        badgeCount = trashTasks.size,
+                                        testTag = "library_trash_button",
+                                        modifier = Modifier.weight(1f),
+                                        onClick = { showTrashSheet = true }
+                                    )
+                                    LibraryQuickIconTile(
+                                        label = if (isArLib) "التخزين" else "Storage",
+                                        icon = VeloIcons.BarChart,
+                                        accentColor = VeloDS.sections.browser.primary,
+                                        testTag = "library_stats_button",
+                                        modifier = Modifier.weight(1f),
+                                        onClick = {
+                                            viewModel.refreshVaultHealth()
+                                            showVaultStatsSheet = true
+                                        }
+                                    )
+                                    LibraryQuickIconTile(
+                                        label = if (isArLib) "الخزنة" else "Vault",
+                                        icon = VeloIcons.Vault,
+                                        accentColor = VeloDS.sections.accounts.primary,
+                                        testTag = "library_vault_button",
+                                        modifier = Modifier.weight(1f),
+                                        onClick = onOpenVault
+                                    )
+                                    LibraryQuickIconTile(
+                                        label = if (isArLib) "الاشتراكات" else "Subs",
+                                        icon = VeloIcons.Subscriptions,
+                                        accentColor = libraryAccent,
+                                        testTag = "library_subscriptions_button",
+                                        modifier = Modifier.weight(1f),
+                                        onClick = { showSubscriptionsSheet = true }
+                                    )
+                                }
+                            }
+
+                            if (!inCategoryPage && !selectionMode) {
+                                // Main Library Body: Purely 5 Colored 3D Category Cards (Zero Recent section!)
+                                val videoCount = allPublicTasks.count { com.mediaarchiver.ui.viewmodel.classifyLibraryCategory(it) == com.mediaarchiver.ui.viewmodel.LibraryMediaType.VIDEO }
+                                val imageCount = allPublicTasks.count { com.mediaarchiver.ui.viewmodel.classifyLibraryCategory(it) == com.mediaarchiver.ui.viewmodel.LibraryMediaType.IMAGE }
+                                val pdfCount = allPublicTasks.count { com.mediaarchiver.ui.viewmodel.classifyLibraryCategory(it) == com.mediaarchiver.ui.viewmodel.LibraryMediaType.PDF }
+                                val zipCount = allPublicTasks.count { com.mediaarchiver.ui.viewmodel.classifyLibraryCategory(it) == com.mediaarchiver.ui.viewmodel.LibraryMediaType.ZIP }
+                                val otherCount = allPublicTasks.count { com.mediaarchiver.ui.viewmodel.classifyLibraryCategory(it) == com.mediaarchiver.ui.viewmodel.LibraryMediaType.OTHER }
+
+                                Column(
+                                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                                    verticalArrangement = Arrangement.spacedBy(VeloSpacing.sm)
+                                ) {
+                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(VeloSpacing.sm)) {
+                                        LibraryFolderCard(
+                                            title = if (isArLib) "فيديوهات" else "Videos",
+                                            count = videoCount,
+                                            icon = VeloIcons.Video,
+                                            palette = VeloDS.sections.library,
+                                            modifier = Modifier.weight(1f).testTag("library_cat_video"),
+                                            isArabic = isArLib,
+                                            onClick = { viewModel.onMediaTypeChange(com.mediaarchiver.ui.viewmodel.LibraryMediaType.VIDEO) }
+                                        )
+                                        LibraryFolderCard(
+                                            title = if (isArLib) "صور" else "Images",
+                                            count = imageCount,
+                                            icon = VeloIcons.Image,
+                                            palette = VeloDS.sections.browser.copy(
+                                                gradientStart = androidx.compose.ui.graphics.Color(0xFF0891B2),
+                                                gradientEnd = androidx.compose.ui.graphics.Color(0xFF22D3EE)
+                                            ),
+                                            modifier = Modifier.weight(1f).testTag("library_cat_image"),
+                                            isArabic = isArLib,
+                                            onClick = { viewModel.onMediaTypeChange(com.mediaarchiver.ui.viewmodel.LibraryMediaType.IMAGE) }
+                                        )
                                     }
+                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(VeloSpacing.sm)) {
+                                        LibraryFolderCard(
+                                            title = if (isArLib) "ملفات PDF" else "PDF",
+                                            count = pdfCount,
+                                            icon = VeloIcons.Notes,
+                                            palette = VeloDS.sections.library.copy(
+                                                primary = androidx.compose.ui.graphics.Color(0xFFEF4444),
+                                                gradientStart = androidx.compose.ui.graphics.Color(0xFFDC2626),
+                                                gradientEnd = androidx.compose.ui.graphics.Color(0xFFF87171)
+                                            ),
+                                            modifier = Modifier.weight(1f).testTag("library_cat_pdf"),
+                                            isArabic = isArLib,
+                                            onClick = { viewModel.onMediaTypeChange(com.mediaarchiver.ui.viewmodel.LibraryMediaType.PDF) }
+                                        )
+                                        LibraryFolderCard(
+                                            title = if (isArLib) "ملفات ZIP" else "ZIP",
+                                            count = zipCount,
+                                            icon = VeloIcons.Storage,
+                                            palette = VeloDS.sections.tools.copy(
+                                                primary = androidx.compose.ui.graphics.Color(0xFFF59E0B),
+                                                gradientStart = androidx.compose.ui.graphics.Color(0xFFD97706),
+                                                gradientEnd = androidx.compose.ui.graphics.Color(0xFFFBBF24)
+                                            ),
+                                            modifier = Modifier.weight(1f).testTag("library_cat_zip"),
+                                            isArabic = isArLib,
+                                            onClick = { viewModel.onMediaTypeChange(com.mediaarchiver.ui.viewmodel.LibraryMediaType.ZIP) }
+                                        )
+                                    }
+                                    LibraryFolderCard(
+                                        title = if (isArLib) "أخرى" else "Other",
+                                        count = otherCount,
+                                        icon = VeloIcons.Folder,
+                                        palette = VeloDS.sections.settings.copy(
+                                            primary = androidx.compose.ui.graphics.Color(0xFF10B981),
+                                            gradientStart = androidx.compose.ui.graphics.Color(0xFF059669),
+                                            gradientEnd = androidx.compose.ui.graphics.Color(0xFF34D399)
+                                        ),
+                                        modifier = Modifier.fillMaxWidth().testTag("library_cat_other"),
+                                        isArabic = isArLib,
+                                        onClick = { viewModel.onMediaTypeChange(com.mediaarchiver.ui.viewmodel.LibraryMediaType.OTHER) }
+                                    )
                                 }
-                            }
-
-                            if (tasks.isNotEmpty()) {
-                                val isArLib = LocalLocalizedContext.current.resources.configuration.locales[0]?.language == "ar"
-                                val videoCount = tasks.count { it.mimeType.startsWith("video/") || (!it.isAudioOnly && it.mimeType.isBlank()) }
-                                val audioCount = tasks.count { it.isAudioOnly || it.mimeType.startsWith("audio/") }
-                                val imageCount = tasks.count { it.mimeType.startsWith("image/") }
-                                val fileCount = (tasks.size - videoCount - audioCount - imageCount).coerceAtLeast(0)
-                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(VeloSpacing.sm)) {
-                                    LibraryFolderCard(if (isArLib) "فيديوهات" else "Videos", videoCount, VeloIcons.Video, VeloDS.sections.library, Modifier.weight(1f), isArLib) { viewModel.onMediaTypeChange(com.mediaarchiver.ui.viewmodel.LibraryMediaType.VIDEO) }
-                                    LibraryFolderCard(if (isArLib) "صوتيات" else "Audio", audioCount, VeloIcons.Audio, VeloDS.sections.library.copy(gradientStart = androidx.compose.ui.graphics.Color(0xFFDB2777), gradientEnd = androidx.compose.ui.graphics.Color(0xFFF472B6)), Modifier.weight(1f), isArLib) { viewModel.onMediaTypeChange(com.mediaarchiver.ui.viewmodel.LibraryMediaType.AUDIO) }
-                                }
-                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(VeloSpacing.sm)) {
-                                    LibraryFolderCard(if (isArLib) "صور" else "Images", imageCount, VeloIcons.Image, VeloDS.sections.browser.copy(gradientStart = androidx.compose.ui.graphics.Color(0xFF0891B2), gradientEnd = androidx.compose.ui.graphics.Color(0xFF22D3EE)), Modifier.weight(1f), isArLib) { viewModel.onMediaTypeChange(com.mediaarchiver.ui.viewmodel.LibraryMediaType.IMAGE) }
-                                    LibraryFolderCard(if (isArLib) "ملفات" else "Files", fileCount, VeloIcons.Folder, VeloDS.sections.settings, Modifier.weight(1f), isArLib) { viewModel.onMediaTypeChange(com.mediaarchiver.ui.viewmodel.LibraryMediaType.FILE) }
-                                }
-                                Text(text = if (isArLib) "الأحدث" else "Recent", style = VeloDS.type.title.copy(fontWeight = FontWeight.Bold), color = colors.textPrimary)
-                            }
-
-                            // Organized search & filter card: search on its own row,
-                            // then two equal, labelled filter actions below it.
-                            val hasActiveFilters = filterState.activeFilterCount > 0 || grouping != com.mediaarchiver.ui.viewmodel.LibraryGrouping.NONE
-                            val isArSearch = LocalLocalizedContext.current.resources.configuration.locales[0]?.language == "ar"
+                            } else {
+                            // Scoped Search & Filters Card inside the active category sub-page
+                            val hasActiveFilters = filterState.activeFilterCount > 1 || grouping != com.mediaarchiver.ui.viewmodel.LibraryGrouping.NONE
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -491,76 +672,44 @@ fun LibraryScreen(
                                     modifier = Modifier.fillMaxWidth().testTag("library_search_field")
                                 )
                                 Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    modifier = Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Row(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .heightIn(min = 44.dp)
-                                            .clip(RoundedCornerShape(14.dp))
-                                            .background(if (showQuickFilters) VeloDS.sections.library.soft(colors.isDark) else colors.surfaceLow)
-                                            .border(1.dp, if (showQuickFilters) VeloDS.sections.library.primary else colors.hairline, RoundedCornerShape(14.dp))
-                                            .clickable { showQuickFilters = !showQuickFilters }
-                                            .padding(horizontal = 12.dp, vertical = 8.dp)
-                                            .testTag("library_quick_filters_toggle"),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.Center
-                                    ) {
-                                        Icon(
-                                            imageVector = if (showQuickFilters) VeloIcons.ExpandLess else VeloIcons.ExpandMore,
-                                            contentDescription = null,
-                                            tint = if (showQuickFilters) VeloDS.sections.library.primary else colors.textSecondary,
-                                            modifier = Modifier.size(19.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text(
-                                            text = if (isArSearch) "فلاتر سريعة" else "Quick filters",
-                                            style = VeloDS.type.caption.copy(fontWeight = FontWeight.Bold),
-                                            color = if (showQuickFilters) VeloDS.sections.library.primary else colors.textPrimary,
-                                            maxLines = 1
-                                        )
-                                    }
-                                    Row(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .heightIn(min = 44.dp)
-                                            .clip(RoundedCornerShape(14.dp))
-                                            .background(if (hasActiveFilters) VeloDS.sections.library.soft(colors.isDark) else colors.surfaceLow)
-                                            .border(1.dp, if (hasActiveFilters) VeloDS.sections.library.primary else colors.hairline, RoundedCornerShape(14.dp))
-                                            .clickable { showFiltersSheet = true }
-                                            .padding(horizontal = 12.dp, vertical = 8.dp)
-                                            .testTag("library_open_filters_button"),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.Center
-                                    ) {
-                                        Icon(
-                                            imageVector = VeloIcons.Tune,
-                                            contentDescription = null,
-                                            tint = if (hasActiveFilters) VeloDS.sections.library.primary else colors.textSecondary,
-                                            modifier = Modifier.size(19.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text(
-                                            text = str(R.string.library_filters_button),
-                                            style = VeloDS.type.caption.copy(fontWeight = FontWeight.Bold),
-                                            color = if (hasActiveFilters) VeloDS.sections.library.primary else colors.textPrimary,
-                                            maxLines = 1
-                                        )
-                                        if (filterState.activeFilterCount > 0) {
-                                            Spacer(modifier = Modifier.width(6.dp))
-                                            Box(
-                                                modifier = Modifier.size(20.dp).clip(CircleShape).background(VeloDS.sections.library.primary),
-                                                contentAlignment = Alignment.Center
-                                            ) {
-                                                Text(
-                                                    text = filterState.activeFilterCount.toString(),
-                                                    style = VeloDS.type.monoTabular.copy(fontWeight = FontWeight.Bold),
-                                                    color = colors.onAccent
+                                    Box(modifier = Modifier.weight(1f)) {
+                                        com.mediaarchiver.ui.designsystem.VeloDropdownField(
+                                            label = if (isArLib) "ترتيب" else "Sort",
+                                            selected = filterState.sort,
+                                            options = listOf(
+                                                com.mediaarchiver.ui.designsystem.VeloDropdownOption(
+                                                    com.mediaarchiver.ui.viewmodel.LibrarySort.NEWEST,
+                                                    if (isArLib) "الأحدث" else "Newest"
+                                                ),
+                                                com.mediaarchiver.ui.designsystem.VeloDropdownOption(
+                                                    com.mediaarchiver.ui.viewmodel.LibrarySort.OLDEST,
+                                                    if (isArLib) "الأقدم" else "Oldest"
+                                                ),
+                                                com.mediaarchiver.ui.designsystem.VeloDropdownOption(
+                                                    com.mediaarchiver.ui.viewmodel.LibrarySort.LARGEST,
+                                                    if (isArLib) "الأكبر" else "Largest"
+                                                ),
+                                                com.mediaarchiver.ui.designsystem.VeloDropdownOption(
+                                                    com.mediaarchiver.ui.viewmodel.LibrarySort.TITLE,
+                                                    if (isArLib) "الاسم" else "Title"
                                                 )
-                                            }
-                                        }
+                                            ),
+                                            onSelect = viewModel::onSortChange,
+                                            accentColor = libraryAccent
+                                        )
                                     }
+                                    VeloButton(
+                                        text = str(R.string.library_filters_button),
+                                        leadingIcon = VeloIcons.Tune,
+                                        variant = if (hasActiveFilters) VeloButtonVariant.Primary else VeloButtonVariant.Secondary,
+                                        accentColor = libraryAccent,
+                                        onClick = { showFiltersSheet = true },
+                                        modifier = Modifier.weight(1f).testTag("library_open_filters_button")
+                                    )
                                 }
                             }
 
@@ -890,6 +1039,7 @@ fun LibraryScreen(
                                         }
                                     }
                                 }
+                            }
                             }
                         }
                     }
@@ -1293,7 +1443,7 @@ private fun LibraryFolderCard(
                     )
                 }
             }
-            Column(modifier = Modifier.weight(1f)) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(text = title, style = VeloDS.type.title, color = colors.textPrimary, maxLines = 2)
                 Text(
                     text = if (isArabic) "$count ملف" else "$count files",
@@ -1301,6 +1451,100 @@ private fun LibraryFolderCard(
                     color = colors.textSecondary,
                     maxLines = 1
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun LibraryQuickIconTile(
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    accentColor: androidx.compose.ui.graphics.Color,
+    testTag: String,
+    modifier: Modifier = Modifier,
+    badgeCount: Int = 0,
+    onClick: () -> Unit
+) {
+    val colors = VeloDS.colors
+    val reduceMotion = VeloDS.reduceMotion
+    val haptics = com.mediaarchiver.ui.designsystem.rememberVeloHaptics()
+    val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val pressOffset by androidx.compose.animation.core.animateDpAsState(
+        targetValue = if (pressed && !reduceMotion) 2.5.dp else 0.dp,
+        animationSpec = VeloMotion.bouncySpring(reduceMotion),
+        label = "lib_quick_tile_y"
+    )
+    val shape = RoundedCornerShape(16.dp)
+    val lip = colors.hairline.copy(alpha = if (colors.isDark) 0.9f else 0.95f)
+    Box(
+        modifier = modifier
+            .height(74.dp)
+            .clip(shape)
+            .background(lip)
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                role = androidx.compose.ui.semantics.Role.Button
+            ) {
+                haptics.tap()
+                onClick()
+            }
+            .padding(bottom = 2.5.dp)
+            .testTag(testTag)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .offset(y = pressOffset)
+                .clip(shape)
+                .background(colors.surface)
+                .border(1.5.dp, colors.hairline, shape)
+                .padding(horizontal = 4.dp, vertical = 6.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(accentColor.copy(alpha = if (colors.isDark) 0.22f else 0.14f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = label,
+                        tint = accentColor,
+                        modifier = Modifier.size(19.dp)
+                    )
+                }
+                Text(
+                    text = label,
+                    style = VeloDS.type.caption.copy(fontWeight = FontWeight.Bold),
+                    color = colors.textPrimary,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            if (badgeCount > 0) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .clip(CircleShape)
+                        .background(accentColor)
+                        .padding(horizontal = 5.dp, vertical = 1.dp)
+                ) {
+                    Text(
+                        text = badgeCount.coerceAtMost(99).toString(),
+                        style = VeloDS.type.monoTabular.copy(fontWeight = FontWeight.ExtraBold),
+                        color = androidx.compose.ui.graphics.Color.White
+                    )
+                }
             }
         }
     }

@@ -231,23 +231,34 @@ private fun SwatchPickerRow(selectedHex: Long, onSelect: (Long) -> Unit) {
             val selected = hex == selectedHex
             Box(
                 modifier = Modifier
-                    .size(28.dp)
+                    .size(48.dp)
                     .clip(CircleShape)
-                    .background(Color(hex))
-                    .then(
-                        if (selected) Modifier.border(2.dp, colors.textPrimary, CircleShape)
-                        else Modifier
-                    )
-                    .clickable { onSelect(hex) },
+                    .clickable(
+                        interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                        indication = null,
+                        role = androidx.compose.ui.semantics.Role.RadioButton
+                    ) { onSelect(hex) },
                 contentAlignment = Alignment.Center
             ) {
-                if (selected) {
-                    Icon(
-                        imageVector = VeloIcons.Check,
-                        contentDescription = null,
-                        tint = Color.Black,
-                        modifier = Modifier.size(16.dp)
-                    )
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .background(Color(hex))
+                        .then(
+                            if (selected) Modifier.border(2.5.dp, colors.textPrimary, CircleShape)
+                            else Modifier
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (selected) {
+                        Icon(
+                            imageVector = VeloIcons.Check,
+                            contentDescription = null,
+                            tint = Color.Black,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
                 }
             }
         }

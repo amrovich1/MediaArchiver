@@ -212,40 +212,76 @@ class DownloadRepository(
     suspend fun findDuplicate(url: String, title: String): DownloadTaskEntity? =
         dao.findDuplicateActiveOrCompleted(url, title)
 
-    suspend fun refreshExpiredTaskLink(taskId: Long): Boolean {
-        val current = dao.getById(taskId) ?: return false
-        val pageUrl = current.pageSourceUrl.ifBlank { current.refererUrl }.ifBlank { current.url }
-        val refreshed = com.mediaarchiver.engine.DirectDownloader.refreshExpiredLinkDetailed(
-            ctx = context,
-            pageUrl = pageUrl,
-            originalTitle = current.title,
-            preferredHeight = current.maxHeight
-        ) ?: return false
+    suspend fun refreshExpiredTaskLink(taskId: Long): Boolean = withContext(Dispatchers.IO) {
+        val current = dao.getById(taskId) ?: return@withContext false
+        val candidates = listOf(current.pageSourceUrl, current.refererUrl, current.url)
+            .map { it.trim() }
+            .filter { it.isNotBlank() }
+            .distinct()
+        if (candidates.isEmpty()) return@withContext false
+
+        candidates.forEach { com.mediaarchiver.engine.LinkRouter.invalidateCacheForUrl(it) }
+        var matchedSource = candidates.first()
+        var refreshed: com.mediaarchiver.engine.DirectDownloader.RefreshedLinkResult? = null
+        for (candidate in candidates) {
+            val res = runCatching {
+                com.mediaarchiver.engine.DirectDownloader.refreshExpiredLinkDetailed(
+                    ctx = context,
+                    pageUrl = candidate,
+                    originalTitle = current.title,
+                    preferredHeight = current.maxHeight
+                )
+            }.getOrNull()
+            if (res != null) {
+                matchedSource = candidate
+                refreshed = res
+                break
+            }
+        }
+        val valid = refreshed ?: return@withContext false
+        runCatching { com.mediaarchiver.engine.Downloader.taskDir(context, taskId).deleteRecursively() }
         dao.resetRetryCount(taskId)
         dao.updateRefreshedTask(
             id = taskId,
-            newUrl = refreshed.url,
-            engineKind = refreshed.engineKind,
-            refererUrl = refreshed.refererUrl.ifBlank { pageUrl },
-            customHeadersJson = refreshed.headersJson.ifBlank { current.customHeadersJson },
-            mimeType = refreshed.mimeType.ifBlank { current.mimeType },
-            targetFormat = refreshed.targetFormat.ifBlank { current.targetFormat },
-            pageSourceUrl = pageUrl,
-            trace = refreshed.traceReport
+            newUrl = valid.url,
+            engineKind = valid.engineKind,
+            refererUrl = valid.refererUrl.ifBlank { matchedSource },
+            customHeadersJson = valid.headersJson.ifBlank { current.customHeadersJson },
+            mimeType = valid.mimeType.ifBlank { current.mimeType },
+            targetFormat = valid.targetFormat.ifBlank { current.targetFormat },
+            pageSourceUrl = matchedSource,
+            trace = valid.traceReport
         )
         TransferCoordinator.scheduleOrWakeQueue(context)
-        return true
+        true
     }
 
     suspend fun reextractAndRetryTask(task: DownloadTaskEntity) = withContext(Dispatchers.IO) {
-        val sourceUrl = task.pageSourceUrl.ifBlank { task.refererUrl }.ifBlank { task.url }
-        com.mediaarchiver.engine.LinkRouter.invalidateCacheForUrl(sourceUrl)
-        val refreshed = com.mediaarchiver.engine.DirectDownloader.refreshExpiredLinkDetailed(
-            ctx = context,
-            pageUrl = sourceUrl,
-            originalTitle = task.title,
-            preferredHeight = task.maxHeight
-        )
+        val candidates = listOf(task.pageSourceUrl, task.refererUrl, task.url)
+            .map { it.trim() }
+            .filter { it.isNotBlank() }
+            .distinct()
+        val sourceUrl = candidates.firstOrNull() ?: return@withContext
+        candidates.forEach { com.mediaarchiver.engine.LinkRouter.invalidateCacheForUrl(it) }
+
+        var matchedSource = sourceUrl
+        var refreshed: com.mediaarchiver.engine.DirectDownloader.RefreshedLinkResult? = null
+        for (candidate in candidates) {
+            val res = runCatching {
+                com.mediaarchiver.engine.DirectDownloader.refreshExpiredLinkDetailed(
+                    ctx = context,
+                    pageUrl = candidate,
+                    originalTitle = task.title,
+                    preferredHeight = task.maxHeight
+                )
+            }.getOrNull()
+            if (res != null) {
+                matchedSource = candidate
+                refreshed = res
+                break
+            }
+        }
+
         if (task.status == TaskStatus.FAILED) {
             runCatching { com.mediaarchiver.engine.Downloader.taskDir(context, task.id).deleteRecursively() }
             dao.resetRetryCount(task.id)
@@ -254,25 +290,25 @@ class DownloadRepository(
                     id = task.id,
                     newUrl = refreshed.url,
                     engineKind = refreshed.engineKind,
-                    refererUrl = refreshed.refererUrl.ifBlank { sourceUrl },
+                    refererUrl = refreshed.refererUrl.ifBlank { matchedSource },
                     customHeadersJson = refreshed.headersJson.ifBlank { task.customHeadersJson },
                     mimeType = refreshed.mimeType.ifBlank { task.mimeType },
                     targetFormat = refreshed.targetFormat.ifBlank { task.targetFormat },
-                    pageSourceUrl = sourceUrl,
+                    pageSourceUrl = matchedSource,
                     trace = refreshed.traceReport
                 )
             } else {
-                dao.resetForFullReextract(task.id, sourceUrl)
+                dao.resetForFullReextract(task.id, matchedSource, task.engineKind)
             }
             TransferCoordinator.scheduleOrWakeQueue(context)
         } else {
             val now = System.currentTimeMillis()
             val fresh = task.copy(
                 id = 0L,
-                url = refreshed?.url ?: sourceUrl,
-                pageSourceUrl = sourceUrl,
-                engineKind = refreshed?.engineKind ?: com.mediaarchiver.data.db.EngineKind.YTDLP,
-                refererUrl = refreshed?.refererUrl?.ifBlank { sourceUrl } ?: task.refererUrl,
+                url = refreshed?.url ?: matchedSource,
+                pageSourceUrl = matchedSource,
+                engineKind = refreshed?.engineKind ?: task.engineKind,
+                refererUrl = refreshed?.refererUrl?.ifBlank { matchedSource } ?: task.refererUrl,
                 customHeadersJson = refreshed?.headersJson?.ifBlank { task.customHeadersJson } ?: task.customHeadersJson,
                 mimeType = refreshed?.mimeType?.ifBlank { task.mimeType } ?: task.mimeType,
                 targetFormat = refreshed?.targetFormat?.ifBlank { task.targetFormat } ?: task.targetFormat,

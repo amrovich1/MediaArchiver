@@ -161,8 +161,12 @@ internal fun TorrentInspectCard(
                     style = VeloDS.type.caption.copy(fontWeight = FontWeight.SemiBold),
                     color = colors.accent,
                     modifier = Modifier
+                        .minimumInteractiveComponentSize()
                         .clip(RoundedCornerShape(VeloRadii.sm))
-                        .clickable { onSelectAll(true) }
+                        .clickable(
+                            interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                            indication = null
+                        ) { onSelectAll(true) }
                         .padding(horizontal = 6.dp, vertical = 4.dp)
                 )
                 Text(
@@ -170,8 +174,12 @@ internal fun TorrentInspectCard(
                     style = VeloDS.type.caption.copy(fontWeight = FontWeight.SemiBold),
                     color = colors.textSecondary,
                     modifier = Modifier
+                        .minimumInteractiveComponentSize()
                         .clip(RoundedCornerShape(VeloRadii.sm))
-                        .clickable { onSelectAll(false) }
+                        .clickable(
+                            interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                            indication = null
+                        ) { onSelectAll(false) }
                         .padding(horizontal = 6.dp, vertical = 4.dp)
                 )
             }
@@ -226,7 +234,10 @@ internal fun TorrentInspectCard(
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(VeloRadii.sm))
                         .background(if (checked) colors.accentSoft.copy(alpha = 0.35f) else colors.surfaceLow)
-                        .clickable { onToggleFile(file.index) }
+                        .clickable(
+                            interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                            indication = null
+                        ) { onToggleFile(file.index) }
                         .padding(horizontal = 8.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)

@@ -1236,6 +1236,16 @@ object VeloSecurePrefs {
         prefs.edit().putStringSet(KEY_PRO_REDEEMED_CODES, set).apply()
     }
 
+    fun unmarkCodeRedeemed(ctx: Context, codeId: String) {
+        val trimmed = codeId.trim()
+        if (trimmed.isEmpty()) return
+        val prefs = getPrefs(ctx)
+        val set = prefs.getStringSet(KEY_PRO_REDEEMED_CODES, emptySet())?.toMutableSet() ?: return
+        if (set.remove(trimmed)) {
+            prefs.edit().putStringSet(KEY_PRO_REDEEMED_CODES, set).apply()
+        }
+    }
+
     fun isPrivacyConsentAccepted(ctx: Context): Boolean =
         getPrefs(ctx).getBoolean(KEY_PRIVACY_CONSENT_ACCEPTED, false)
 

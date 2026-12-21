@@ -875,6 +875,7 @@ fun SettingsScreen(
             onRestorePurchases = viewModel::restoreProPurchases,
             onOpenPlayPromo = { activity?.let { viewModel.openPlayPromoRedemption(it) } },
             onRedeemSignedCode = viewModel::redeemEntitlementCode,
+            onClearEntitlement = viewModel::clearProEntitlement,
             onShowMessage = onShowMessage,
             onDismiss = { showProPaywallSheet = false },
             initialFocusRedeem = paywallFocusRedeem

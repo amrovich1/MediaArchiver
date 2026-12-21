@@ -286,4 +286,15 @@ private class PlayBillingGateway(
 
     override fun redeemSignedCode(rawCode: String): CodeRedeemOutcome =
         CodeRedeemOutcome.Rejected(CodeRejectReason.UNSUPPORTED_FOR_FLAVOR)
+
+    override fun clearEntitlement() {
+        VeloSecurePrefs.clearProEntitlement(ctx)
+        if (LauncherIconManager.isGoldEnabled(ctx)) {
+            LauncherIconManager.applyLauncherColor(ctx, useGold = false)
+        }
+        _entitlement.value = ProEntitlementState(
+            isProActive = false,
+            source = EntitlementSource.FREE
+        )
+    }
 }

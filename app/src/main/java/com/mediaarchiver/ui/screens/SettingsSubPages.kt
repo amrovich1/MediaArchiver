@@ -9,9 +9,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -46,6 +48,8 @@ import com.mediaarchiver.ui.designsystem.VeloCardTone
 import com.mediaarchiver.ui.designsystem.VeloChip
 import com.mediaarchiver.ui.designsystem.VeloConfirmSheet
 import com.mediaarchiver.ui.designsystem.VeloDS
+import com.mediaarchiver.ui.designsystem.VeloDropdownField
+import com.mediaarchiver.ui.designsystem.VeloDropdownOption
 import com.mediaarchiver.ui.designsystem.VeloIcons
 import com.mediaarchiver.ui.designsystem.VeloRadii
 import com.mediaarchiver.ui.designsystem.VeloSegmentItem
@@ -96,31 +100,20 @@ internal fun AppearanceSettingsSubPage(
     }
 
     SettingsItemCard {
-        Text(
-            text = str(R.string.settings_theme),
-            style = VeloDS.type.title,
-            color = colors.textPrimary
+        val themeOptions = listOf(
+            VeloDropdownOption(ThemeMode.SOFT_DARK, str(R.string.theme_soft_dark)),
+            VeloDropdownOption(ThemeMode.AMOLED, str(R.string.theme_amoled)),
+            VeloDropdownOption(ThemeMode.LIGHT, str(R.string.theme_light)),
+            VeloDropdownOption(ThemeMode.AUTO_TIME, str(R.string.theme_auto_time)),
+            VeloDropdownOption(ThemeMode.SYSTEM, str(R.string.theme_system))
         )
-        Spacer(modifier = Modifier.height(VeloSpacing.xs))
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs),
-            verticalArrangement = Arrangement.spacedBy(VeloSpacing.xs)
-        ) {
-            listOf(
-                ThemeMode.SOFT_DARK to str(R.string.theme_soft_dark),
-                ThemeMode.AMOLED to str(R.string.theme_amoled),
-                ThemeMode.LIGHT to str(R.string.theme_light),
-                ThemeMode.AUTO_TIME to str(R.string.theme_auto_time),
-                ThemeMode.SYSTEM to str(R.string.theme_system)
-            ).forEach { (mode, label) ->
-                VeloChip(
-                    label = label,
-                    selected = prefs.themeMode == mode,
-                    onClick = { viewModel.setThemeMode(mode) },
-                    modifier = Modifier.testTag("theme_${mode.name.lowercase()}")
-                )
-            }
-        }
+        VeloDropdownField(
+            label = str(R.string.settings_theme),
+            options = themeOptions,
+            selected = prefs.themeMode,
+            onSelect = viewModel::setThemeMode,
+            testTag = "theme_dropdown"
+        )
     }
 
     SettingsItemCard {
@@ -168,25 +161,16 @@ internal fun DownloadsSettingsSubPage(
     }
 
     SettingsItemCard {
-        Text(
-            text = str(R.string.settings_default_quality),
-            style = VeloDS.type.title,
-            color = colors.textPrimary
-        )
-        Spacer(modifier = Modifier.height(VeloSpacing.xs))
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs),
-            verticalArrangement = Arrangement.spacedBy(VeloSpacing.xs)
-        ) {
-            listOf(360, 480, 720, 1080, 1440, 2160).forEach { h ->
-                VeloChip(
-                    label = "${h}p",
-                    selected = prefs.defaultMaxHeight == h,
-                    onClick = { viewModel.setDefaultQuality(h) },
-                    numeric = true
-                )
-            }
+        val qualityOptions = listOf(360, 480, 720, 1080, 1440, 2160).map { h ->
+            VeloDropdownOption(h, "${h}p")
         }
+        VeloDropdownField(
+            label = str(R.string.settings_default_quality),
+            options = qualityOptions,
+            selected = prefs.defaultMaxHeight,
+            onSelect = viewModel::setDefaultQuality,
+            testTag = "default_quality_dropdown"
+        )
         Spacer(modifier = Modifier.height(VeloSpacing.sm))
         SettingsSwitchRow(
             title = str(R.string.settings_smart_quality),
@@ -218,25 +202,13 @@ internal fun DownloadsSettingsSubPage(
     }
 
     SettingsItemCard {
-        Text(
-            text = str(R.string.settings_default_audio),
-            style = VeloDS.type.title,
-            color = colors.textPrimary
+        VeloDropdownField(
+            label = str(R.string.settings_default_audio),
+            options = AudioFormat.entries.map { fmt -> VeloDropdownOption(fmt, fmt.label) },
+            selected = prefs.defaultAudioFormat,
+            onSelect = viewModel::setDefaultAudioFormat,
+            testTag = "default_audio_format_dropdown"
         )
-        Spacer(modifier = Modifier.height(VeloSpacing.xs))
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs),
-            verticalArrangement = Arrangement.spacedBy(VeloSpacing.xs)
-        ) {
-            AudioFormat.entries.forEach { fmt ->
-                VeloChip(
-                    label = fmt.label,
-                    selected = prefs.defaultAudioFormat == fmt,
-                    onClick = { viewModel.setDefaultAudioFormat(fmt) },
-                    numeric = true
-                )
-            }
-        }
         Spacer(modifier = Modifier.height(VeloSpacing.sm))
         Text(
             text = str(R.string.settings_audio_bitrate),
@@ -319,20 +291,16 @@ internal fun EngineSettingsSubPage(
             steps = 18,
             modifier = Modifier.testTag("concurrent_downloads_slider")
         )
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs),
-            verticalArrangement = Arrangement.spacedBy(VeloSpacing.xs)
-        ) {
-            listOf(1, 2, 3, 5, 8, 12, 16, 20).forEach { count ->
-                VeloChip(
-                    label = count.toString(),
-                    selected = prefs.maxConcurrentDownloads == count,
-                    numeric = true,
-                    onClick = { viewModel.setMaxConcurrent(count) },
-                    modifier = Modifier.testTag("concurrent_$count")
-                )
-            }
-        }
+        Spacer(modifier = Modifier.height(4.dp))
+        VeloDropdownField(
+            label = "",
+            options = listOf(1, 2, 3, 5, 8, 12, 16, 20).map { count ->
+                VeloDropdownOption(count, "$count")
+            },
+            selected = prefs.maxConcurrentDownloads,
+            onSelect = viewModel::setMaxConcurrent,
+            testTag = "concurrent_dropdown"
+        )
         Spacer(modifier = Modifier.height(8.dp))
         Text(
             text = str(R.string.settings_concurrent_ram_note),
@@ -342,32 +310,26 @@ internal fun EngineSettingsSubPage(
     }
 
     SettingsItemCard {
-        Text(
-            text = str(R.string.settings_concurrent_fragments),
-            style = VeloDS.type.title,
-            color = colors.textPrimary
-        )
-        Spacer(modifier = Modifier.height(4.dp))
-        Text(
-            text = str(R.string.settings_concurrent_fragments_sub),
-            style = VeloDS.type.caption,
-            color = colors.textSecondary
-        )
-        Spacer(modifier = Modifier.height(VeloSpacing.xs))
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs),
-            verticalArrangement = Arrangement.spacedBy(VeloSpacing.xs)
-        ) {
-            (1..8).forEach { count ->
-                VeloChip(
-                    label = count.toString(),
-                    selected = prefs.concurrentFragments == count,
-                    numeric = true,
-                    onClick = { viewModel.setConcurrentFragments(count) },
-                    modifier = Modifier.testTag("concurrent_fragments_$count")
-                )
-            }
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                text = str(R.string.settings_concurrent_fragments),
+                style = VeloDS.type.title,
+                color = colors.textPrimary
+            )
+            Text(
+                text = str(R.string.settings_concurrent_fragments_sub),
+                style = VeloDS.type.caption,
+                color = colors.textSecondary
+            )
         }
+        Spacer(modifier = Modifier.height(VeloSpacing.xs))
+        VeloDropdownField(
+            label = "",
+            options = (1..8).map { count -> VeloDropdownOption(count, "$count") },
+            selected = prefs.concurrentFragments,
+            onSelect = viewModel::setConcurrentFragments,
+            testTag = "concurrent_fragments_dropdown"
+        )
     }
 
     SettingsItemCard {
@@ -409,20 +371,14 @@ internal fun EngineSettingsSubPage(
             steps = 14,
             modifier = Modifier.testTag("direct_segments_slider")
         )
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs),
-            verticalArrangement = Arrangement.spacedBy(VeloSpacing.xs)
-        ) {
-            listOf(1, 2, 4, 8, 12, 16).forEach { count ->
-                VeloChip(
-                    label = count.toString(),
-                    selected = prefs.directSegments == count,
-                    numeric = true,
-                    onClick = { viewModel.setDirectSegments(count) },
-                    modifier = Modifier.testTag("direct_segments_$count")
-                )
-            }
-        }
+        Spacer(modifier = Modifier.height(4.dp))
+        VeloDropdownField(
+            label = "",
+            options = listOf(1, 2, 4, 8, 12, 16).map { count -> VeloDropdownOption(count, "$count") },
+            selected = prefs.directSegments,
+            onSelect = viewModel::setDirectSegments,
+            testTag = "direct_segments_dropdown"
+        )
     }
 
     SettingsItemCard {
@@ -579,7 +535,10 @@ internal fun StorageSettingsSubPage(
         )
         Spacer(modifier = Modifier.height(VeloSpacing.xs))
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(IntrinsicSize.Min),
+            verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs)
         ) {
             VeloButton(
@@ -590,6 +549,7 @@ internal fun StorageSettingsSubPage(
                 onClick = onExportBackup,
                 modifier = Modifier
                     .weight(1f)
+                    .fillMaxHeight()
                     .testTag("settings_export_backup_button")
             )
             VeloButton(
@@ -600,29 +560,20 @@ internal fun StorageSettingsSubPage(
                 onClick = onImportBackup,
                 modifier = Modifier
                     .weight(1f)
+                    .fillMaxHeight()
                     .testTag("settings_import_backup_button")
             )
         }
-        Spacer(modifier = Modifier.height(VeloSpacing.xs))
-        Text(
-            text = str(R.string.trash_retention_label),
-            style = VeloDS.type.caption.copy(fontWeight = FontWeight.SemiBold),
-            color = colors.textSecondary
+        Spacer(modifier = Modifier.height(VeloSpacing.sm))
+        VeloDropdownField(
+            label = str(R.string.trash_retention_label),
+            options = listOf(7, 14, 30, 60).map { days ->
+                VeloDropdownOption(days, str(R.string.trash_retention_days_fmt, days))
+            },
+            selected = prefs.trashRetentionDays,
+            onSelect = viewModel::setTrashRetentionDays,
+            testTag = "trash_retention_dropdown"
         )
-        Spacer(modifier = Modifier.height(VeloSpacing.xs))
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs),
-            verticalArrangement = Arrangement.spacedBy(VeloSpacing.xs)
-        ) {
-            listOf(7, 14, 30, 60).forEach { days ->
-                VeloChip(
-                    label = str(R.string.trash_retention_days_fmt, days),
-                    selected = prefs.trashRetentionDays == days,
-                    numeric = true,
-                    onClick = { viewModel.setTrashRetentionDays(days) }
-                )
-            }
-        }
         Spacer(modifier = Modifier.height(VeloSpacing.xs))
         var confirmClearCache by remember { mutableStateOf(false) }
         VeloConfirmSheet(
@@ -677,28 +628,18 @@ internal fun NetworkSettingsSubPage(
     }
 
     SettingsItemCard {
-        Text(
-            text = str(R.string.settings_speed_limit),
-            style = VeloDS.type.title,
-            color = colors.textPrimary
-        )
-        Spacer(modifier = Modifier.height(VeloSpacing.xs))
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs),
-            verticalArrangement = Arrangement.spacedBy(VeloSpacing.xs)
-        ) {
-            listOf(0, 512, 1024, 2048, 5120).forEach { limit ->
-                val label = if (limit == 0) str(R.string.speed_limit_unlimited)
-                else str(R.string.speed_limit_kbps_fmt, limit)
-                VeloChip(
-                    label = label,
-                    selected = prefs.globalSpeedLimitKbps == limit,
-                    numeric = limit > 0,
-                    onClick = { viewModel.setGlobalSpeedLimitKbps(limit) },
-                    modifier = Modifier.testTag("settings_speed_limit_$limit")
-                )
-            }
+        val speedOptions = listOf(0, 512, 1024, 2048, 5120).map { limit ->
+            val label = if (limit == 0) str(R.string.speed_limit_unlimited)
+            else str(R.string.speed_limit_kbps_fmt, limit)
+            VeloDropdownOption(limit, label)
         }
+        VeloDropdownField(
+            label = str(R.string.settings_speed_limit),
+            options = speedOptions,
+            selected = prefs.globalSpeedLimitKbps,
+            onSelect = viewModel::setGlobalSpeedLimitKbps,
+            testTag = "settings_speed_limit_dropdown"
+        )
     }
 
     SettingsItemCard {
@@ -728,24 +669,21 @@ internal fun NetworkSettingsSubPage(
             color = colors.accent
         )
         Spacer(modifier = Modifier.height(VeloSpacing.xs))
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs),
-            verticalArrangement = Arrangement.spacedBy(VeloSpacing.xs)
-        ) {
-            listOf(0L, 500L, 2048L, 5120L, 10240L).forEach { mb ->
-                val label = when (mb) {
-                    0L -> str(R.string.speed_limit_unlimited)
-                    in 1024L..Long.MAX_VALUE -> "${mb / 1024} GB"
-                    else -> "$mb MB"
-                }
-                VeloChip(
-                    label = label,
-                    selected = prefs.mobileDataQuotaMb == mb,
-                    numeric = mb > 0L,
-                    onClick = { viewModel.setMobileDataQuotaMb(mb) }
-                )
+        val quotaOptions = listOf(0L, 500L, 2048L, 5120L, 10240L).map { mb ->
+            val label = when (mb) {
+                0L -> str(R.string.speed_limit_unlimited)
+                in 1024L..Long.MAX_VALUE -> "${mb / 1024} GB"
+                else -> "$mb MB"
             }
+            VeloDropdownOption(mb, label)
         }
+        VeloDropdownField(
+            label = "",
+            options = quotaOptions,
+            selected = prefs.mobileDataQuotaMb,
+            onSelect = viewModel::setMobileDataQuotaMb,
+            testTag = "mobile_quota_dropdown"
+        )
         if (prefs.mobileDataUsedBytes > 0L) {
             Spacer(modifier = Modifier.height(VeloSpacing.xs))
             VeloButton(
@@ -901,7 +839,10 @@ internal fun AboutSettingsSubPage(
         )
         Spacer(modifier = Modifier.height(VeloSpacing.sm))
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(IntrinsicSize.Min),
+            verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs)
         ) {
             VeloButton(
@@ -911,6 +852,7 @@ internal fun AboutSettingsSubPage(
                 onClick = onOpenDoctor,
                 modifier = Modifier
                     .weight(1f)
+                    .fillMaxHeight()
                     .testTag("download_doctor_button")
             )
             VeloButton(
@@ -920,12 +862,16 @@ internal fun AboutSettingsSubPage(
                 onClick = viewModel::generateDiagnosticsReport,
                 modifier = Modifier
                     .weight(1f)
+                    .fillMaxHeight()
                     .testTag("copy_zero_secret_diag_button")
             )
         }
         Spacer(modifier = Modifier.height(VeloSpacing.xs))
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(IntrinsicSize.Min),
+            verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs)
         ) {
             VeloButton(
@@ -935,6 +881,7 @@ internal fun AboutSettingsSubPage(
                 onClick = onOpenPrivacyPolicy,
                 modifier = Modifier
                     .weight(1f)
+                    .fillMaxHeight()
                     .testTag("about_privacy_policy_button")
             )
             VeloButton(
@@ -944,6 +891,7 @@ internal fun AboutSettingsSubPage(
                 onClick = onOpenLicenses,
                 modifier = Modifier
                     .weight(1f)
+                    .fillMaxHeight()
                     .testTag("about_oss_licenses_button")
             )
         }

@@ -4,8 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -36,6 +34,8 @@ import com.mediaarchiver.ui.designsystem.VeloButtonVariant
 import com.mediaarchiver.ui.designsystem.VeloCardTone
 import com.mediaarchiver.ui.designsystem.VeloChip
 import com.mediaarchiver.ui.designsystem.VeloDS
+import com.mediaarchiver.ui.designsystem.VeloDropdownField
+import com.mediaarchiver.ui.designsystem.VeloDropdownOption
 import com.mediaarchiver.ui.designsystem.VeloIcons
 import com.mediaarchiver.ui.designsystem.VeloRadii
 import com.mediaarchiver.ui.designsystem.VeloSegmentItem
@@ -59,7 +59,6 @@ internal fun categoryDisplayLabel(category: DownloadFileCategory): String = when
     DownloadFileCategory.OTHER -> str(R.string.cat_other)
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun FileProfilesSubPage(
     prefs: UserPreferences,
@@ -96,54 +95,36 @@ internal fun FileProfilesSubPage(
     // 0) Download Preset Profiles (Fast / Highest Quality / Data Saver / Audio Only)
     val activePreset = prefs.presetProfile()
     SettingsItemCard(tone = VeloCardTone.Elevated) {
-        Text(
-            text = str(R.string.preset_profiles_title),
-            style = VeloDS.type.title,
-            color = colors.textPrimary
-        )
-        Spacer(modifier = Modifier.height(VeloSpacing.xs))
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs),
-            verticalArrangement = Arrangement.spacedBy(VeloSpacing.xs)
-        ) {
-            prefs.downloadPresetProfiles.forEach { preset ->
-                VeloChip(
+        VeloDropdownField(
+            label = str(R.string.preset_profiles_title),
+            options = prefs.downloadPresetProfiles.map { preset ->
+                VeloDropdownOption(
+                    value = preset.id,
                     label = if (isArabic) preset.titleAr else preset.titleEn,
-                    selected = prefs.selectedProfileId == preset.id,
-                    onClick = { viewModel.selectPresetProfile(preset.id) },
-                    modifier = Modifier.testTag("preset_profile_${preset.id}")
+                    subtitle = "${if (preset.mediaType == com.mediaarchiver.data.db.MediaType.AUDIO) preset.audioFormat.label else "${preset.maxHeight}p"} • seg ${preset.directSegments} • frag ${preset.concurrentFragments}"
                 )
-            }
-        }
-        Spacer(modifier = Modifier.height(VeloSpacing.xs))
-        Text(
-            text = "${if (activePreset.mediaType == com.mediaarchiver.data.db.MediaType.AUDIO) activePreset.audioFormat.label else "${activePreset.maxHeight}p"} • seg ${activePreset.directSegments} • frag ${activePreset.concurrentFragments}",
-            style = VeloDS.type.monoTabular,
-            color = colors.accent
+            },
+            selected = prefs.selectedProfileId,
+            onSelect = viewModel::selectPresetProfile,
+            testTag = "preset_profile_dropdown"
         )
     }
 
     // 1) File Type Selector & Per-Type Profile Editor
     SettingsItemCard(tone = VeloCardTone.Elevated) {
-        Text(
-            text = str(R.string.profiles_category_title),
-            style = VeloDS.type.title,
-            color = colors.textPrimary
-        )
-        Spacer(modifier = Modifier.height(VeloSpacing.xs))
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs),
-            verticalArrangement = Arrangement.spacedBy(VeloSpacing.xs)
-        ) {
-            DownloadFileCategory.entries.forEach { cat ->
-                VeloChip(
+        VeloDropdownField(
+            label = str(R.string.profiles_category_title),
+            options = DownloadFileCategory.entries.map { cat ->
+                VeloDropdownOption(
+                    value = cat,
                     label = categoryDisplayLabel(cat),
-                    selected = selectedCategory == cat,
-                    onClick = { selectedCategory = cat },
-                    modifier = Modifier.testTag("profile_cat_${cat.name.lowercase()}")
+                    subtitle = "Downloads/Velo/${prefs.profileFor(cat).subfolder}"
                 )
-            }
-        }
+            },
+            selected = selectedCategory,
+            onSelect = { selectedCategory = it },
+            testTag = "profile_cat_dropdown"
+        )
     }
 
     SettingsItemCard {
@@ -226,27 +207,17 @@ internal fun FileProfilesSubPage(
         )
         Spacer(modifier = Modifier.height(VeloSpacing.xs))
 
-        Text(
-            text = str(R.string.speed_limit_title),
-            style = VeloDS.type.caption.copy(fontWeight = FontWeight.SemiBold),
-            color = colors.textSecondary
-        )
-        Spacer(modifier = Modifier.height(VeloSpacing.xs))
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs),
-            verticalArrangement = Arrangement.spacedBy(VeloSpacing.xs)
-        ) {
-            listOf(0, 512, 1024, 2048, 5120).forEach { limit ->
+        VeloDropdownField(
+            label = str(R.string.speed_limit_title),
+            options = listOf(0, 512, 1024, 2048, 5120).map { limit ->
                 val label = if (limit == 0) str(R.string.speed_limit_unlimited)
                 else str(R.string.speed_limit_kbps_fmt, limit)
-                VeloChip(
-                    label = label,
-                    selected = activeProfile.speedLimitKbps == limit,
-                    numeric = limit > 0,
-                    onClick = { viewModel.updateFileProfile(activeProfile.copy(speedLimitKbps = limit)) }
-                )
-            }
-        }
+                VeloDropdownOption(limit, label)
+            },
+            selected = activeProfile.speedLimitKbps,
+            onSelect = { limit -> viewModel.updateFileProfile(activeProfile.copy(speedLimitKbps = limit)) },
+            testTag = "profile_speed_limit_dropdown"
+        )
         Spacer(modifier = Modifier.height(VeloSpacing.xs))
 
         val isApkCategory = selectedCategory == DownloadFileCategory.APK
@@ -456,19 +427,12 @@ internal fun FileProfilesSubPage(
             modifier = Modifier.fillMaxWidth()
         )
         Spacer(modifier = Modifier.height(VeloSpacing.xs))
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs),
-            verticalArrangement = Arrangement.spacedBy(VeloSpacing.xs)
-        ) {
-            listOf(480, 720, 1080, 2160).forEach { h ->
-                VeloChip(
-                    label = "${h}p",
-                    selected = newRuleMaxHeight == h,
-                    numeric = true,
-                    onClick = { newRuleMaxHeight = h }
-                )
-            }
-        }
+        VeloDropdownField(
+            label = if (isArabic) "الجودة المفضلة" else "Preferred quality",
+            options = listOf(480, 720, 1080, 2160).map { h -> VeloDropdownOption(h, "${h}p") },
+            selected = newRuleMaxHeight,
+            onSelect = { newRuleMaxHeight = it }
+        )
         Spacer(modifier = Modifier.height(VeloSpacing.xs))
         VeloButton(
             text = str(R.string.site_rules_add_button),
@@ -501,7 +465,10 @@ internal fun FileProfilesSubPage(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
                         Text(
                             text = rule.hostPattern,
                             style = VeloDS.type.body.copy(fontWeight = FontWeight.SemiBold),

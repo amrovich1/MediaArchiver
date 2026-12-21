@@ -90,7 +90,10 @@ internal fun SettingsCategoryCard(
                     modifier = Modifier.size(20.dp)
                 )
             }
-            Column(modifier = Modifier.weight(1f)) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
                 Text(
                     text = title,
                     style = VeloDS.type.title,
@@ -230,7 +233,11 @@ internal fun SettingsBentoSection(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 56.dp)
-                .clickable { onToggleExpand() }
+                .clickable(
+                    interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                    indication = null,
+                    role = androidx.compose.ui.semantics.Role.Button
+                ) { onToggleExpand() }
                 .padding(horizontal = VeloSpacing.md, vertical = 10.dp)
                 .testTag(sectionTag),
             verticalAlignment = Alignment.CenterVertically,
@@ -251,7 +258,10 @@ internal fun SettingsBentoSection(
                 )
             }
 
-            Column(modifier = Modifier.weight(1f)) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
                 Text(
                     text = title,
                     style = VeloDS.type.title,
@@ -273,7 +283,11 @@ internal fun SettingsBentoSection(
                     modifier = Modifier
                         .size(48.dp)
                         .clip(CircleShape)
-                        .clickable { onReset() }
+                        .clickable(
+                            interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                            indication = null,
+                            role = androidx.compose.ui.semantics.Role.Button
+                        ) { onReset() }
                         .then(if (resetTag != null) Modifier.testTag(resetTag) else Modifier),
                     contentAlignment = Alignment.Center
                 ) {
@@ -337,7 +351,11 @@ internal fun SettingsSwitchRow(
             .fillMaxWidth()
             .heightIn(min = 48.dp)
             .clip(RoundedCornerShape(VeloRadii.md))
-            .clickable { onCheckedChange(!checked) }
+            .clickable(
+                interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                indication = null,
+                role = androidx.compose.ui.semantics.Role.Switch
+            ) { onCheckedChange(!checked) }
             .padding(vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween

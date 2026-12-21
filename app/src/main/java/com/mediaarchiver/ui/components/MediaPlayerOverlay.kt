@@ -230,6 +230,8 @@ fun FullPlayerOverlay(
     onSelectSleepMinutes: (Int) -> Unit,
     onToggleSubtitles: () -> Unit,
     onToggleAudioMode: () -> Unit,
+    onRefreshLink: (() -> Unit)? = null,
+    onRedownload: (() -> Unit)? = null,
     onCollapse: () -> Unit,
     onClose: () -> Unit
 ) {
@@ -368,6 +370,18 @@ fun FullPlayerOverlay(
                         }
 
                         Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (!task.outputUri.isNullOrBlank()) {
+                                IconButton(
+                                    onClick = { showCastSheet = true },
+                                    modifier = Modifier.testTag("player_chip_cast")
+                                ) {
+                                    Icon(
+                                        imageVector = VeloIcons.Public,
+                                        contentDescription = if (isArabicLocale) "بث إلى التلفزيون" else "Cast to TV",
+                                        tint = if (showCastSheet) colors.accent else colors.textPrimary
+                                    )
+                                }
+                            }
                             if (!task.isAudioOnly && !state.audioOnlyPlayback) {
                                 IconButton(
                                     onClick = {
@@ -741,83 +755,117 @@ fun FullPlayerOverlay(
                             }
                         }
 
-                        // Quick Feature Strip (Speed, A-B Loop, Sleep Timer, Subtitles, Audio Mode)
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            VeloChip(
-                                label = "${state.playbackSpeed}x",
-                                selected = state.playbackSpeed != 1.0f,
-                                leadingIcon = VeloIcons.Speed,
-                                numeric = true,
-                                onClick = { showSpeedSheet = true },
-                                modifier = Modifier.testTag("player_chip_speed")
+                        // Compact Non-Scrolling 2-Row 3D Icon Action Grid (Zero clipped chips!)
+                        val playerActions = buildList {
+                            add(
+                                PlayerGridAction(
+                                    label = "${state.playbackSpeed}x",
+                                    icon = VeloIcons.Speed,
+                                    active = state.playbackSpeed != 1.0f,
+                                    tag = "player_chip_speed",
+                                    onClick = { showSpeedSheet = true }
+                                )
                             )
-
-                            VeloChip(
-                                label = when {
-                                    state.loopPointAMs == null -> str(R.string.player_ab_loop)
-                                    state.loopPointBMs == null -> str(R.string.player_ab_set_b)
-                                    else -> str(R.string.player_ab_clear)
-                                },
-                                selected = state.loopPointAMs != null,
-                                leadingIcon = VeloIcons.RepeatLoop,
-                                onClick = onCycleABLoop,
-                                modifier = Modifier.testTag("player_chip_ab")
+                            add(
+                                PlayerGridAction(
+                                    label = when {
+                                        state.loopPointAMs == null -> if (isArabicLocale) "تكرار A-B" else "A-B"
+                                        state.loopPointBMs == null -> if (isArabicLocale) "حدد B" else "Set B"
+                                        else -> if (isArabicLocale) "إيقاف" else "Clear"
+                                    },
+                                    icon = VeloIcons.RepeatLoop,
+                                    active = state.loopPointAMs != null,
+                                    tag = "player_chip_ab",
+                                    onClick = onCycleABLoop
+                                )
                             )
-
                             val sleepLabel = state.sleepRemainingMs?.let { rem ->
                                 val mins = ((rem / 1000L) / 60L).toInt() + 1
                                 "${mins}m"
-                            } ?: str(R.string.player_sleep_title)
-                            VeloChip(
-                                label = sleepLabel,
-                                selected = state.sleepRemainingMs != null,
-                                leadingIcon = VeloIcons.SleepTimer,
-                                onClick = { showSleepSheet = true },
-                                modifier = Modifier.testTag("player_chip_sleep")
+                            } ?: if (isArabicLocale) "النوم" else "Sleep"
+                            add(
+                                PlayerGridAction(
+                                    label = sleepLabel,
+                                    icon = VeloIcons.SleepTimer,
+                                    active = state.sleepRemainingMs != null,
+                                    tag = "player_chip_sleep",
+                                    onClick = { showSleepSheet = true }
+                                )
                             )
-
+                            add(
+                                PlayerGridAction(
+                                    label = if (isArabicLocale) "المعادل" else "EQ",
+                                    icon = VeloIcons.Tune,
+                                    active = showEqualizerSheet,
+                                    tag = "player_chip_eq",
+                                    onClick = { showEqualizerSheet = true }
+                                )
+                            )
                             if (!task.isAudioOnly) {
-                                VeloChip(
-                                    label = str(R.string.player_audio_mode),
-                                    selected = state.audioOnlyPlayback,
-                                    leadingIcon = VeloIcons.Headphones,
-                                    onClick = onToggleAudioMode,
-                                    modifier = Modifier.testTag("player_chip_audio_mode")
-                                )
-
-                                if (state.hasTextTracks || !state.audioOnlyPlayback) {
-                                    VeloChip(
-                                        label = str(R.string.subtitles_title),
-                                        selected = state.subtitlesEnabled && state.hasTextTracks,
-                                        leadingIcon = VeloIcons.Subtitles,
-                                        onClick = onToggleSubtitles,
-                                        modifier = Modifier.testTag("player_chip_subtitles")
+                                add(
+                                    PlayerGridAction(
+                                        label = if (isArabicLocale) "صوت فقط" else "Audio",
+                                        icon = VeloIcons.Headphones,
+                                        active = state.audioOnlyPlayback,
+                                        tag = "player_chip_audio_mode",
+                                        onClick = onToggleAudioMode
                                     )
-                                }
-                            }
-
-                            VeloChip(
-                                label = if (isArabicLocale) "الصوت" else "EQ",
-                                selected = showEqualizerSheet,
-                                leadingIcon = VeloIcons.Tune,
-                                onClick = { showEqualizerSheet = true },
-                                modifier = Modifier.testTag("player_chip_eq")
-                            )
-
-                            if (!task.outputUri.isNullOrBlank()) {
-                                VeloChip(
-                                    label = if (isArabicLocale) "عرض على التلفزيون" else "Cast TV",
-                                    selected = showCastSheet,
-                                    leadingIcon = VeloIcons.Public,
-                                    onClick = { showCastSheet = true },
-                                    modifier = Modifier.testTag("player_chip_cast")
                                 )
+                                add(
+                                    PlayerGridAction(
+                                        label = if (isArabicLocale) "الترجمة" else "Subs",
+                                        icon = VeloIcons.Subtitles,
+                                        active = state.subtitlesEnabled && state.hasTextTracks,
+                                        tag = "player_chip_subtitles",
+                                        onClick = onToggleSubtitles
+                                    )
+                                )
+                            }
+                            if (onRefreshLink != null) {
+                                add(
+                                    PlayerGridAction(
+                                        label = if (isArabicLocale) "تحديث" else "Refresh",
+                                        icon = VeloIcons.Link,
+                                        active = false,
+                                        tag = "player_chip_refresh",
+                                        onClick = onRefreshLink
+                                    )
+                                )
+                            }
+                            if (onRedownload != null) {
+                                add(
+                                    PlayerGridAction(
+                                        label = if (isArabicLocale) "إعادة" else "Re-DL",
+                                        icon = VeloIcons.Refresh,
+                                        active = false,
+                                        tag = "player_chip_redownload",
+                                        onClick = onRedownload
+                                    )
+                                )
+                            }
+                        }
+
+                        val rowChunks = playerActions.chunked(if (playerActions.size <= 6) 3 else 4)
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            rowChunks.forEach { rowItems ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    rowItems.forEach { action ->
+                                        PlayerGridActionTile(
+                                            action = action,
+                                            accentColor = colors.accent,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
+                                    repeat((rowChunks.first().size - rowItems.size).coerceAtLeast(0)) {
+                                        Spacer(modifier = Modifier.weight(1f))
+                                    }
+                                }
                             }
                         }
 
@@ -856,6 +904,87 @@ fun FullPlayerOverlay(
                     onDismiss = { showCastSheet = false }
                 )
             }
+        }
+    }
+}
+
+private data class PlayerGridAction(
+    val label: String,
+    val icon: androidx.compose.ui.graphics.vector.ImageVector,
+    val active: Boolean,
+    val tag: String,
+    val onClick: () -> Unit
+)
+
+@Composable
+private fun PlayerGridActionTile(
+    action: PlayerGridAction,
+    accentColor: Color,
+    modifier: Modifier = Modifier
+) {
+    val colors = VeloDS.colors
+    val reduceMotion = VeloDS.reduceMotion
+    val haptics = rememberVeloHaptics()
+    val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val pressOffset by androidx.compose.animation.core.animateDpAsState(
+        targetValue = if (pressed && !reduceMotion) 2.5.dp else 0.dp,
+        animationSpec = VeloMotion.bouncySpring(reduceMotion),
+        label = "player_grid_tile_y"
+    )
+    val shape = RoundedCornerShape(14.dp)
+    val lipColor = if (action.active) {
+        veloLipColor(accentColor, colors.isDark)
+    } else {
+        colors.hairline.copy(alpha = if (colors.isDark) 0.9f else 0.95f)
+    }
+    val fgColor = if (action.active) accentColor else colors.textPrimary
+
+    Box(
+        modifier = modifier
+            .height(58.dp)
+            .clip(shape)
+            .background(lipColor)
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                role = androidx.compose.ui.semantics.Role.Button
+            ) {
+                haptics.tap()
+                action.onClick()
+            }
+            .padding(bottom = 2.5.dp)
+            .testTag(action.tag)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .offset(y = pressOffset)
+                .clip(shape)
+                .background(if (action.active) accentColor.copy(alpha = if (colors.isDark) 0.18f else 0.12f) else colors.surfaceHigh)
+                .border(
+                    width = if (action.active) 1.5.dp else 1.dp,
+                    color = if (action.active) accentColor else colors.hairline,
+                    shape = shape
+                )
+                .padding(horizontal = 4.dp, vertical = 4.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically)
+        ) {
+            Icon(
+                imageVector = action.icon,
+                contentDescription = action.label,
+                tint = fgColor,
+                modifier = Modifier.size(19.dp)
+            )
+            Text(
+                text = action.label,
+                style = VeloDS.type.caption.copy(fontWeight = FontWeight.Bold),
+                color = fgColor,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }

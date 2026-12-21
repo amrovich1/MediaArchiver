@@ -119,7 +119,7 @@ interface DownloadTaskDao {
     @Query("UPDATE download_tasks SET url = :newUrl, resolutionTrace = :trace, status = 'QUEUED', errorMessage = '', errorCode = '', statusMessage = '', speedText = '', etaText = '', infoJsonPath = '' WHERE id = :id")
     suspend fun updateRefreshedUrl(id: Long, newUrl: String, trace: String)
 
-    @Query("UPDATE download_tasks SET url = :newUrl, engineKind = :engineKind, refererUrl = :refererUrl, customHeadersJson = :customHeadersJson, mimeType = :mimeType, targetFormat = :targetFormat, pageSourceUrl = :pageSourceUrl, infoJsonPath = '', resolutionTrace = :trace, status = 'QUEUED', errorMessage = '', errorCode = '', statusMessage = '', speedText = '', etaText = '', progress = 0.0, downloadedBytes = 0 WHERE id = :id")
+    @Query("UPDATE download_tasks SET url = :newUrl, engineKind = :engineKind, refererUrl = :refererUrl, customHeadersJson = :customHeadersJson, mimeType = :mimeType, targetFormat = :targetFormat, pageSourceUrl = :pageSourceUrl, infoJsonPath = '', resolutionTrace = :trace, status = 'QUEUED', errorMessage = '', errorCode = '', statusMessage = '', speedText = '', etaText = '', progress = 0.0, downloadedBytes = 0, totalBytes = 0, outputUri = NULL, displayPath = '', fileSizeBytes = 0, completedAt = 0 WHERE id = :id")
     suspend fun updateRefreshedTask(
         id: Long,
         newUrl: String,
@@ -132,8 +132,8 @@ interface DownloadTaskDao {
         trace: String
     )
 
-    @Query("UPDATE download_tasks SET url = :sourceUrl, engineKind = 'YTDLP', infoJsonPath = '', status = 'QUEUED', progress = 0.0, downloadedBytes = 0, errorMessage = '', errorCode = '', statusMessage = '', speedText = '', etaText = '', resolutionTrace = '' WHERE id = :id")
-    suspend fun resetForFullReextract(id: Long, sourceUrl: String)
+    @Query("UPDATE download_tasks SET url = :sourceUrl, engineKind = :engineKind, infoJsonPath = '', status = 'QUEUED', progress = 0.0, downloadedBytes = 0, totalBytes = 0, outputUri = NULL, displayPath = '', fileSizeBytes = 0, completedAt = 0, errorMessage = '', errorCode = '', statusMessage = '', speedText = '', etaText = '', resolutionTrace = '' WHERE id = :id")
+    suspend fun resetForFullReextract(id: Long, sourceUrl: String, engineKind: EngineKind)
 
     @Query("UPDATE download_tasks SET resolutionTrace = :trace WHERE id = :id")
     suspend fun updateTrace(id: Long, trace: String)

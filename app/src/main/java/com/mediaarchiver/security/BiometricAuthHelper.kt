@@ -1,6 +1,7 @@
 package com.mediaarchiver.security
 
 import android.content.Context
+import android.os.Build
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
@@ -8,13 +9,20 @@ import androidx.fragment.app.FragmentActivity
 
 object BiometricAuthHelper {
 
-    fun isAvailable(context: Context): Boolean {
-        val manager = BiometricManager.from(context)
-        val result = manager.canAuthenticate(
+    private fun supportedAuthenticators(): Int {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            BiometricManager.Authenticators.BIOMETRIC_STRONG or
+                BiometricManager.Authenticators.BIOMETRIC_WEAK or
+                BiometricManager.Authenticators.DEVICE_CREDENTIAL
+        } else {
             BiometricManager.Authenticators.BIOMETRIC_STRONG or
                 BiometricManager.Authenticators.BIOMETRIC_WEAK
-        )
-        return result == BiometricManager.BIOMETRIC_SUCCESS
+        }
+    }
+
+    fun isAvailable(context: Context): Boolean {
+        val manager = BiometricManager.from(context)
+        return manager.canAuthenticate(supportedAuthenticators()) == BiometricManager.BIOMETRIC_SUCCESS
     }
 
     fun authenticate(
@@ -43,11 +51,14 @@ object BiometricAuthHelper {
                 }
             }
         )
-        val info = BiometricPrompt.PromptInfo.Builder()
+        val builder = BiometricPrompt.PromptInfo.Builder()
             .setTitle(title)
             .setSubtitle(subtitle)
-            .setNegativeButtonText(negativeText)
-            .build()
-        prompt.authenticate(info)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            builder.setAllowedAuthenticators(supportedAuthenticators())
+        } else {
+            builder.setNegativeButtonText(negativeText)
+        }
+        prompt.authenticate(builder.build())
     }
 }

@@ -12,11 +12,11 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -58,6 +58,8 @@ import com.mediaarchiver.ui.designsystem.VeloButtonVariant
 import com.mediaarchiver.ui.designsystem.VeloCardTone
 import com.mediaarchiver.ui.designsystem.VeloChip
 import com.mediaarchiver.ui.designsystem.VeloDS
+import com.mediaarchiver.ui.designsystem.VeloDropdownField
+import com.mediaarchiver.ui.designsystem.VeloDropdownOption
 import com.mediaarchiver.ui.designsystem.VeloIcons
 import com.mediaarchiver.ui.designsystem.VeloRadii
 import com.mediaarchiver.ui.designsystem.VeloSegmentItem
@@ -106,7 +108,10 @@ internal fun GoogleAccountCompactChip(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(VeloSpacing.sm)
         ) {
-            Column(modifier = Modifier.weight(1f)) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
                 Text(
                     text = if (isSignedIn) {
                         prefs.driveAccountName.ifBlank { prefs.driveAccountEmail }
@@ -147,7 +152,6 @@ internal fun GoogleAccountCompactChip(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun GoogleDriveBackupSheet(
     visible: Boolean,
@@ -296,43 +300,40 @@ internal fun GoogleDriveBackupSheet(
                 )
 
                 if (prefs.driveAutoBackupEnabled) {
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs),
-                        verticalArrangement = Arrangement.spacedBy(VeloSpacing.xs)
-                    ) {
-                        listOf(
-                            GoogleDriveBackupSchedule.DAILY to str(R.string.drive_schedule_daily),
-                            GoogleDriveBackupSchedule.WEEKLY to str(R.string.drive_schedule_weekly),
-                            GoogleDriveBackupSchedule.ON_CHANGE to str(R.string.drive_schedule_onchange)
-                        ).forEach { (sched, label) ->
-                            VeloChip(
-                                label = label,
-                                selected = prefs.driveBackupSchedule == sched,
-                                onClick = {
-                                    viewModel.updateDriveConfig(
-                                        autoEnabled = prefs.driveAutoBackupEnabled,
-                                        schedule = sched,
-                                        wifiOnly = prefs.driveWifiOnly,
-                                        restoreMode = restoreMode,
-                                        includeEncryptedCookies = includeCookies
-                                    )
-                                }
+                    VeloDropdownField(
+                        label = if (isArabic) "جدول النسخ الاحتياطي التلقائي" else "Auto Backup Schedule",
+                        options = listOf(
+                            VeloDropdownOption(GoogleDriveBackupSchedule.DAILY, str(R.string.drive_schedule_daily)),
+                            VeloDropdownOption(GoogleDriveBackupSchedule.WEEKLY, str(R.string.drive_schedule_weekly)),
+                            VeloDropdownOption(GoogleDriveBackupSchedule.ON_CHANGE, str(R.string.drive_schedule_onchange))
+                        ),
+                        selected = prefs.driveBackupSchedule,
+                        onSelect = { sched ->
+                            viewModel.updateDriveConfig(
+                                autoEnabled = prefs.driveAutoBackupEnabled,
+                                schedule = sched,
+                                wifiOnly = prefs.driveWifiOnly,
+                                restoreMode = restoreMode,
+                                includeEncryptedCookies = includeCookies
+                            )
+                        },
+                        leadingIcon = VeloIcons.BackupExport
+                    )
+                    SettingsSwitchRow(
+                        title = str(R.string.settings_wifi_only),
+                        subtitle = "",
+                        checked = prefs.driveWifiOnly,
+                        testTag = "drive_wifi_only_switch",
+                        onCheckedChange = { wifi ->
+                            viewModel.updateDriveConfig(
+                                autoEnabled = prefs.driveAutoBackupEnabled,
+                                schedule = prefs.driveBackupSchedule,
+                                wifiOnly = wifi,
+                                restoreMode = restoreMode,
+                                includeEncryptedCookies = includeCookies
                             )
                         }
-                        VeloChip(
-                            label = str(R.string.settings_wifi_only),
-                            selected = prefs.driveWifiOnly,
-                            onClick = {
-                                viewModel.updateDriveConfig(
-                                    autoEnabled = prefs.driveAutoBackupEnabled,
-                                    schedule = prefs.driveBackupSchedule,
-                                    wifiOnly = !prefs.driveWifiOnly,
-                                    restoreMode = restoreMode,
-                                    includeEncryptedCookies = includeCookies
-                                )
-                            }
-                        )
-                    }
+                    )
                 }
 
                 // Restore Mode
@@ -390,7 +391,10 @@ internal fun GoogleDriveBackupSheet(
                 }
 
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(IntrinsicSize.Min),
+                    verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs)
                 ) {
                     VeloButton(
@@ -409,6 +413,7 @@ internal fun GoogleDriveBackupSheet(
                         },
                         modifier = Modifier
                             .weight(1f)
+                            .fillMaxHeight()
                             .testTag("drive_upload_now_button")
                     )
                     VeloButton(
@@ -428,12 +433,16 @@ internal fun GoogleDriveBackupSheet(
                         },
                         modifier = Modifier
                             .weight(1f)
+                            .fillMaxHeight()
                             .testTag("drive_restore_now_button")
                     )
                 }
 
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(IntrinsicSize.Min),
+                    verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs)
                 ) {
                     VeloButton(
@@ -447,13 +456,16 @@ internal fun GoogleDriveBackupSheet(
                         },
                         modifier = Modifier
                             .weight(1f)
+                            .fillMaxHeight()
                             .testTag("drive_delete_remote_button")
                     )
                     VeloButton(
                         text = str(R.string.drive_sign_out_button),
                         variant = VeloButtonVariant.Ghost,
                         onClick = { activity?.let { viewModel.signOutGoogle(it) } },
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
                     )
                 }
             }
@@ -536,7 +548,10 @@ internal fun DownloadDoctorSheet(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
                                 Text(
                                     text = item.title,
                                     style = VeloDS.type.body.copy(fontWeight = FontWeight.SemiBold),
@@ -553,7 +568,11 @@ internal fun DownloadDoctorSheet(
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(VeloRadii.pill))
                                         .background(colors.accentSoft)
-                                        .clickable {
+                                        .clickable(
+                                            interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                                            indication = null,
+                                            role = androidx.compose.ui.semantics.Role.Button
+                                        ) {
                                             when (item.fixType) {
                                                 DoctorFixType.CLEAR_CACHE -> viewModel.clearTempCache { clearedFmt.format(it) }
                                                 DoctorFixType.UPDATE_ENGINE -> viewModel.updateEngine()

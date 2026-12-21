@@ -855,6 +855,10 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         return entitlementManager.redeemSignedCode(rawCode)
     }
 
+    fun clearProEntitlement() {
+        entitlementManager.clearEntitlement()
+    }
+
     fun exportSanitizedBugReportZip(onReady: (File) -> Unit) {
         viewModelScope.launch {
             val zipFile = withContext(Dispatchers.IO) {

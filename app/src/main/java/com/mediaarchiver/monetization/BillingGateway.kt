@@ -17,6 +17,7 @@ interface BillingGateway {
     fun restorePurchases()
     fun openPlayPromoRedemption(activity: Activity)
     fun redeemSignedCode(rawCode: String): CodeRedeemOutcome
+    fun clearEntitlement()
 }
 
 class VeloEntitlementManager(context: Context) {
@@ -46,6 +47,8 @@ class VeloEntitlementManager(context: Context) {
 
     fun redeemSignedCode(rawCode: String): CodeRedeemOutcome =
         gateway.redeemSignedCode(rawCode)
+
+    fun clearEntitlement() = gateway.clearEntitlement()
 
     companion object {
         fun defaultCatalog(): List<ProProductUi> = ProCatalogDefaults.buildDefaultProducts()

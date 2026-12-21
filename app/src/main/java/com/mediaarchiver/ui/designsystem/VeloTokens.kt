@@ -378,35 +378,35 @@ fun buildVeloTypeScale(isArabic: Boolean): VeloTypeScale {
             fontFamily = headingFamily,
             fontWeight = FontWeight.Bold,
             fontSize = 23.sp,
-            lineHeight = 34.sp,
+            lineHeight = if (isArabic) 38.sp else 32.sp,
             letterSpacing = letterSp
         ),
         headline = TextStyle(
             fontFamily = headingFamily,
             fontWeight = FontWeight.Bold,
             fontSize = 20.sp,
-            lineHeight = 30.sp,
+            lineHeight = if (isArabic) 34.sp else 28.sp,
             letterSpacing = letterSp
         ),
         title = TextStyle(
             fontFamily = headingFamily,
             fontWeight = FontWeight.SemiBold,
             fontSize = 15.5.sp,
-            lineHeight = 23.sp,
+            lineHeight = if (isArabic) 27.sp else 22.sp,
             letterSpacing = 0.sp
         ),
         body = TextStyle(
             fontFamily = primaryFamily,
             fontWeight = FontWeight.Normal,
             fontSize = 14.5.sp,
-            lineHeight = 22.sp,
+            lineHeight = if (isArabic) 26.sp else 21.sp,
             letterSpacing = 0.sp
         ),
         caption = TextStyle(
             fontFamily = primaryFamily,
             fontWeight = FontWeight.Medium,
             fontSize = 12.sp,
-            lineHeight = 18.sp,
+            lineHeight = if (isArabic) 22.sp else 17.sp,
             letterSpacing = 0.sp
         ),
         monoTabular = TextStyle(

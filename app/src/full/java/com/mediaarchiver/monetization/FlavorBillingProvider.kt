@@ -3,13 +3,15 @@ package com.mediaarchiver.monetization
 import android.app.Activity
 import android.content.Context
 import com.mediaarchiver.security.VeloSecurePrefs
+import com.mediaarchiver.system.LauncherIconManager
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /**
- * Unrestricted Full flavor billing provider: uses cryptographically signed ECDSA P-256
- * Entitlement Codes (`VELO1.<b64>.<sig>`) stored in hardware-backed encrypted preferences.
+ * Full flavor billing provider: locked to FREE by default for all users (including the owner).
+ * Velo Premium unlocks strictly via cryptographically signed ECDSA P-256 Entitlement Codes
+ * (`VELO1.<b64>.<sig>`) stored in hardware-backed encrypted preferences, and can be revoked anytime.
  */
 object FlavorBillingProvider {
     fun create(ctx: Context): BillingGateway = FullSignedCodeBillingGateway(ctx.applicationContext)
@@ -28,12 +30,12 @@ private class FullSignedCodeBillingGateway(
             saved
         } else {
             ProEntitlementState(
-                isProActive = true,
-                source = EntitlementSource.OWNER_LIFETIME,
-                activeProductId = "owner_full",
+                isProActive = false,
+                source = EntitlementSource.FREE,
+                activeProductId = "",
                 expiresAtMs = 0L,
-                discountPct = 100,
-                note = "Owner Full Edition",
+                discountPct = 0,
+                note = "",
                 billingStatusMessage = ""
             )
         }
@@ -50,8 +52,13 @@ private class FullSignedCodeBillingGateway(
     }
 
     override fun launchPurchase(activity: Activity, plan: ProPlanId) {
-        _entitlement.value = resolveOwnerOrSaved().copy(
-            billingStatusMessage = "Full Edition already unlocks all Velo Premium tools for the owner."
+        val current = resolveOwnerOrSaved()
+        _entitlement.value = current.copy(
+            billingStatusMessage = if (current.isProActive) {
+                ""
+            } else {
+                "Enter a signed activation code via \"Have a redeem code?\" to unlock Velo Premium."
+            }
         )
     }
 
@@ -116,5 +123,20 @@ private class FullSignedCodeBillingGateway(
                 }
             }
         }
+    }
+
+    override fun clearEntitlement() {
+        val current = _entitlement.value
+        if (current.source == EntitlementSource.SIGNED_CODE && current.activeProductId.isNotBlank()) {
+            VeloSecurePrefs.unmarkCodeRedeemed(ctx, current.activeProductId)
+        }
+        VeloSecurePrefs.clearProEntitlement(ctx)
+        if (LauncherIconManager.isGoldEnabled(ctx)) {
+            LauncherIconManager.applyLauncherColor(ctx, useGold = false)
+        }
+        _entitlement.value = ProEntitlementState(
+            isProActive = false,
+            source = EntitlementSource.FREE
+        )
     }
 }

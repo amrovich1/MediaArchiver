@@ -88,7 +88,10 @@ import com.mediaarchiver.ui.screens.OnboardingScreen
 import com.mediaarchiver.ui.screens.ProPaywallSheet
 import com.mediaarchiver.ui.screens.QueueScreen
 import com.mediaarchiver.ui.screens.SettingsScreen
+import com.mediaarchiver.ui.screens.StudioScreen
+import com.mediaarchiver.ui.screens.StudioToolTab
 import com.mediaarchiver.ui.screens.ToolsScreen
+import com.mediaarchiver.ui.screens.VaultScreen
 import com.mediaarchiver.ui.screens.VeloBrowserScreen
 import com.mediaarchiver.ui.screens.findActivityOrNull
 import com.mediaarchiver.ui.theme.LocalLocalizedContext
@@ -128,6 +131,14 @@ sealed interface VeloRoute {
         val targetDomain: String? = null,
         val isLoginFocus: Boolean = false
     ) : VeloRoute
+
+    @Serializable
+    data class Studio(
+        val initialTab: String = "CONVERT"
+    ) : VeloRoute
+
+    @Serializable
+    data object Vault : VeloRoute
 }
 
 private data class NavTab(
@@ -228,7 +239,9 @@ fun VeloApp(
         val navController = rememberNavController()
         val navBackStackEntry by navController.currentBackStackEntryAsState()
         val currentDestination = navBackStackEntry?.destination
-        val isBrowserRoute = currentDestination?.hasRoute<VeloRoute.Browser>() == true
+        val isBrowserRoute = currentDestination?.hasRoute<VeloRoute.Browser>() == true ||
+            currentDestination?.hasRoute<VeloRoute.Studio>() == true ||
+            currentDestination?.hasRoute<VeloRoute.Vault>() == true
         val toastState = rememberVeloToastState()
         var dockCollapsed by remember { mutableStateOf(false) }
         var accountsRefreshTick by remember { mutableIntStateOf(0) }
@@ -502,7 +515,8 @@ fun VeloApp(
                                                 )
                                             },
                                             onShowMessage = { msg -> toastState.show(msg) },
-                                            onOpenSettings = { navigateTo(VeloRoute.Settings) }
+                                            onOpenSettings = { navigateTo(VeloRoute.Settings) },
+                                            onOpenVault = { navController.navigate(VeloRoute.Vault) }
                                         )
                                     }
                                     composable<VeloRoute.Tools> {
@@ -516,6 +530,12 @@ fun VeloApp(
                                                         isLoginFocus = false
                                                     )
                                                 )
+                                            },
+                                            onOpenStudio = { tab ->
+                                                navController.navigate(VeloRoute.Studio(initialTab = tab.name))
+                                            },
+                                            onOpenVault = {
+                                                navController.navigate(VeloRoute.Vault)
                                             },
                                             onOpenPaywall = { showGlobalPaywall = true },
                                             onOpenEngineSettings = {
@@ -533,6 +553,32 @@ fun VeloApp(
                                             onShowMessage = { msg -> toastState.show(msg) }
                                         )
                                     }
+                                    composable<VeloRoute.Studio> { backStackEntry ->
+                                        val route = backStackEntry.toRoute<VeloRoute.Studio>()
+                                        val startTab = runCatching { StudioToolTab.valueOf(route.initialTab) }
+                                            .getOrDefault(StudioToolTab.CONVERT)
+                                        StudioScreen(
+                                            isProActive = entitlement.isProActive,
+                                            initialTab = startTab,
+                                            onOpenPaywall = { showGlobalPaywall = true },
+                                            onShowMessage = { msg -> toastState.show(msg) },
+                                            onBack = { navController.popBackStack() }
+                                        )
+                                    }
+                                    composable<VeloRoute.Vault> {
+                                        VaultScreen(
+                                            libraryViewModel = libraryViewModel,
+                                            onPlayTask = { task, forceAudio ->
+                                                playerViewModel.playTask(
+                                                    task = task,
+                                                    expand = !forceAudio && !task.isAudioOnly,
+                                                    forceAudioOnly = forceAudio
+                                                )
+                                            },
+                                            onShowMessage = { msg -> toastState.show(msg) },
+                                            onBack = { navController.popBackStack() }
+                                        )
+                                    }
                                     composable<VeloRoute.Premium> {
                                         ProPaywallSheet(
                                             visible = true,
@@ -548,6 +594,7 @@ fun VeloApp(
                                                 if (hostActivity != null) settingsViewModel.openPlayPromoRedemption(hostActivity)
                                             },
                                             onRedeemSignedCode = settingsViewModel::redeemEntitlementCode,
+                                            onClearEntitlement = settingsViewModel::clearProEntitlement,
                                             onShowMessage = { msg -> toastState.show(msg) },
                                             onDismiss = { navigateTo(VeloRoute.Capture) }
                                         )
@@ -639,6 +686,23 @@ fun VeloApp(
                     onSelectSleepMinutes = playerViewModel::setSleepTimerMinutes,
                     onToggleSubtitles = playerViewModel::toggleSubtitles,
                     onToggleAudioMode = playerViewModel::toggleAudioOnlyMode,
+                    onRefreshLink = {
+                        playerState.currentTask?.let { t ->
+                            libraryViewModel.refreshExpiredLink(t.id) { ok ->
+                                toastState.show(
+                                    if (ok) appContext.getString(R.string.link_refreshed_toast)
+                                    else appContext.getString(R.string.link_refresh_failed_toast),
+                                    error = !ok
+                                )
+                            }
+                        }
+                    },
+                    onRedownload = {
+                        playerState.currentTask?.let { t ->
+                            libraryViewModel.redownloadTask(t)
+                            toastState.show(appContext.getString(R.string.status_redownloading))
+                        }
+                    },
                     onCollapse = { playerViewModel.setExpanded(false) },
                     onClose = playerViewModel::close
                 )
@@ -685,6 +749,7 @@ fun VeloApp(
                         if (hostActivity != null) settingsViewModel.openPlayPromoRedemption(hostActivity)
                     },
                     onRedeemSignedCode = settingsViewModel::redeemEntitlementCode,
+                    onClearEntitlement = settingsViewModel::clearProEntitlement,
                     onShowMessage = { msg -> toastState.show(msg) },
                     onDismiss = { showGlobalPaywall = false }
                 )
@@ -876,7 +941,10 @@ private fun GlobalSearchResultRow(
                 contentDescription = null,
                 tint = colors.accent
             )
-            Column(modifier = Modifier.weight(1f)) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
                 Text(
                     text = title,
                     style = VeloDS.type.body.copy(fontWeight = FontWeight.SemiBold),

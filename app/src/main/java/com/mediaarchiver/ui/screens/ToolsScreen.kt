@@ -67,6 +67,8 @@ import com.mediaarchiver.ui.theme.LocalLocalizedContext
 fun ToolsScreen(
     entitlement: ProEntitlementState,
     onOpenBrowser: (String) -> Unit,
+    onOpenStudio: (StudioToolTab) -> Unit = {},
+    onOpenVault: () -> Unit = {},
     onOpenPaywall: () -> Unit,
     onOpenEngineSettings: () -> Unit,
     onOpenProfilesSettings: () -> Unit,
@@ -142,27 +144,42 @@ fun ToolsScreen(
 
             // Tool cards: every card launches a real working feature with unified Modern Standard Arabic copy
             ToolActionCard(
-                title = if (isArabic) "تحويل الفيديو إلى صوت" else "Convert video to audio",
-                subtitle = if (isArabic) "صوت M4A بجودة عالية" else "High-quality M4A audio",
-                badgeText = if (isProActive) (if (isArabic) "مفتوح" else "UNLOCKED") else "PRO",
-                badgeColor = if (isProActive) VeloDS.states.success else premiumPalette.labelColor(colors.isDark),
-                accentColor = toolsPalette.primary,
-                softColor = toolsPalette.soft(colors.isDark),
-                icon = VeloIcons.Music,
-                testTag = "tool_card_studio",
-                onClick = { studioPreset = com.mediaarchiver.studio.StudioConversionPreset.AUDIO_AAC; powerSheetTab = PowerToolsTab.STUDIO }
-            )
-
-            ToolActionCard(
-                title = if (isArabic) "ضغط حجم الملف" else "Compress a file",
-                subtitle = if (isArabic) "جودة عالية بحجم أصغر" else "High quality, smaller size",
+                title = if (isArabic) "استوديو Velo الشامل" else "Velo Studio",
+                subtitle = if (isArabic) "تحويل، قص، ضغط، صوت، ترجمة و GIF في صفحة مستقلة" else "Convert, trim, compress, audio, subs & GIF",
                 badgeText = if (isProActive) (if (isArabic) "مفتوح" else "UNLOCKED") else "PRO",
                 badgeColor = if (isProActive) VeloDS.states.success else premiumPalette.labelColor(colors.isDark),
                 accentColor = toolsPalette.primary,
                 softColor = toolsPalette.soft(colors.isDark),
                 icon = VeloIcons.Convert,
+                isLockedPro = !isProActive,
+                testTag = "tool_card_studio_full",
+                onClick = { if (!isProActive) onOpenPaywall() else onOpenStudio(StudioToolTab.CONVERT) }
+            )
+
+            ToolActionCard(
+                title = if (isArabic) "تحويل الفيديو إلى صوت" else "Convert video to audio",
+                subtitle = if (isArabic) "استخراج صوت M4A بجودة عالية" else "High-quality M4A audio",
+                badgeText = if (isProActive) (if (isArabic) "مفتوح" else "UNLOCKED") else "PRO",
+                badgeColor = if (isProActive) VeloDS.states.success else premiumPalette.labelColor(colors.isDark),
+                accentColor = toolsPalette.primary,
+                softColor = toolsPalette.soft(colors.isDark),
+                icon = VeloIcons.Music,
+                isLockedPro = !isProActive,
+                testTag = "tool_card_studio",
+                onClick = { if (!isProActive) onOpenPaywall() else onOpenStudio(StudioToolTab.AUDIO) }
+            )
+
+            ToolActionCard(
+                title = if (isArabic) "ضغط حجم الفيديو" else "Compress a video",
+                subtitle = if (isArabic) "جودة عالية بحجم أصغر" else "High quality, smaller size",
+                badgeText = if (isProActive) (if (isArabic) "مفتوح" else "UNLOCKED") else "PRO",
+                badgeColor = if (isProActive) VeloDS.states.success else premiumPalette.labelColor(colors.isDark),
+                accentColor = toolsPalette.primary,
+                softColor = toolsPalette.soft(colors.isDark),
+                icon = VeloIcons.Speed,
+                isLockedPro = !isProActive,
                 testTag = "tool_card_compress",
-                onClick = { studioPreset = com.mediaarchiver.studio.StudioConversionPreset.COMPRESS_720P; powerSheetTab = PowerToolsTab.STUDIO }
+                onClick = { if (!isProActive) onOpenPaywall() else onOpenStudio(StudioToolTab.COMPRESS) }
             )
 
             ToolActionCard(
@@ -173,8 +190,9 @@ fun ToolsScreen(
                 accentColor = toolsPalette.primary,
                 softColor = toolsPalette.soft(colors.isDark),
                 icon = VeloIcons.QrCode,
+                isLockedPro = !isProActive,
                 testTag = "tool_card_lan_qr",
-                onClick = { powerSheetTab = PowerToolsTab.LAN_QR }
+                onClick = { if (!isProActive) onOpenPaywall() else powerSheetTab = PowerToolsTab.LAN_QR }
             )
 
             ToolActionCard(
@@ -185,8 +203,9 @@ fun ToolsScreen(
                 accentColor = toolsPalette.primary,
                 softColor = toolsPalette.soft(colors.isDark),
                 icon = VeloIcons.Smart,
+                isLockedPro = !isProActive,
                 testTag = "tool_card_automation",
-                onClick = { powerSheetTab = PowerToolsTab.AUTOMATION_WEBDAV }
+                onClick = { if (!isProActive) onOpenPaywall() else powerSheetTab = PowerToolsTab.AUTOMATION_WEBDAV }
             )
 
             ToolActionCard(
@@ -202,15 +221,15 @@ fun ToolsScreen(
             )
 
             ToolActionCard(
-                title = if (isArabic) "قفل الخزنة" else "Vault Lock",
-                subtitle = if (isArabic) "رمز سري إضافي لملفاتك الخاصة" else "An extra secret code for private files",
-                badgeText = if (isProActive) (if (isArabic) "مفتوح" else "UNLOCKED") else "PRO",
-                badgeColor = if (isProActive) VeloDS.states.success else premiumPalette.labelColor(colors.isDark),
+                title = if (isArabic) "الخزنة الخاصة" else "Private Vault",
+                subtitle = if (isArabic) "صفحة مستقلة محمية برمز PIN والبصمة" else "Dedicated page locked with PIN & Passkey",
+                badgeText = if (isArabic) "مجاني" else "FREE",
+                badgeColor = VeloDS.states.success,
                 accentColor = accountsPalette.primary,
                 softColor = accountsPalette.soft(colors.isDark),
                 icon = VeloIcons.Vault,
                 testTag = "tool_card_vault_pin",
-                onClick = { powerSheetTab = PowerToolsTab.DECOY_PIN }
+                onClick = onOpenVault
             )
 
             ToolActionCard(
@@ -273,6 +292,7 @@ private fun ToolActionCard(
     accentColor: Color,
     softColor: Color,
     icon: ImageVector,
+    isLockedPro: Boolean = false,
     testTag: String,
     onClick: () -> Unit
 ) {
@@ -345,8 +365,23 @@ private fun ToolActionCard(
                     )
                 }
             }
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(text = title, style = VeloDS.type.title, color = colors.textPrimary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = title,
+                        style = VeloDS.type.title,
+                        color = colors.textPrimary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    if (isLockedPro) {
+                        com.mediaarchiver.ui.designsystem.VeloProCrownBadge(size = 18.dp)
+                    }
+                }
                 if (!subtitle.isNullOrBlank()) {
                     Text(text = subtitle, style = VeloDS.type.caption, color = colors.textSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }

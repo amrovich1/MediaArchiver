@@ -56,6 +56,7 @@ import com.mediaarchiver.ui.designsystem.VeloDS
 import com.mediaarchiver.ui.designsystem.VeloIcons
 import com.mediaarchiver.ui.designsystem.VeloInfoIconButton
 import com.mediaarchiver.ui.designsystem.VeloMotion
+import com.mediaarchiver.ui.designsystem.VeloProCrownBadge
 import com.mediaarchiver.ui.designsystem.VeloRadii
 import com.mediaarchiver.ui.designsystem.VeloSectionPalette
 import com.mediaarchiver.ui.designsystem.VeloSegmentItem
@@ -341,7 +342,10 @@ internal fun SettingsFoldableGroupCard(
                     }
                 }
 
-            Column(modifier = Modifier.weight(1f)) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
                 Text(
                     text = title,
                     style = VeloDS.type.title.copy(fontWeight = FontWeight.Bold),
@@ -419,7 +423,10 @@ internal fun SettingsSimpleToggleRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        Column(modifier = Modifier.weight(1f)) {
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
             Text(
                 text = title,
                 style = VeloDS.type.body.copy(fontWeight = FontWeight.Medium),
@@ -610,31 +617,28 @@ private fun LogoOptionTile(
                 role = Role.RadioButton,
                 onClick = onClick
             )
-            .padding(horizontal = 10.dp, vertical = 8.dp),
+            .padding(horizontal = 8.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        VeloLogo(size = 34.dp, isGold = isGold)
+        VeloLogo(size = 28.dp, isGold = isGold)
         Text(
             text = label,
-            style = VeloDS.type.caption.copy(fontWeight = FontWeight.Bold),
+            style = VeloDS.type.caption.copy(fontWeight = FontWeight.Bold, fontSize = 11.5.sp),
             color = if (selected) accentColor else colors.textPrimary,
             maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f)
         )
         if (locked) {
-            Icon(
-                imageVector = Icons.Rounded.Lock,
-                contentDescription = null,
-                tint = VeloDS.sections.premium.labelColor(colors.isDark),
-                modifier = Modifier.size(16.dp)
-            )
+            VeloProCrownBadge(size = 18.dp)
         } else if (selected) {
             Icon(
                 imageVector = Icons.Rounded.Check,
                 contentDescription = null,
                 tint = accentColor,
-                modifier = Modifier.size(18.dp)
+                modifier = Modifier.size(16.dp)
             )
         }
     }
@@ -683,7 +687,10 @@ internal fun SettingsDrillInRow(
             tint = tint,
             modifier = Modifier.size(19.dp)
         )
-        Column(modifier = Modifier.weight(1f)) {
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
             Text(
                 text = title,
                 style = VeloDS.type.body.copy(fontWeight = FontWeight.Medium),

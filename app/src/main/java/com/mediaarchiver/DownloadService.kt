@@ -862,25 +862,46 @@ class DownloadService : Service() {
 
     private suspend fun handleRefreshLink(taskId: Long) {
         val task = dao.getById(taskId) ?: return
-        val pageUrl = task.pageSourceUrl.ifBlank { task.refererUrl }.ifBlank { task.url }
+        val candidates = listOf(task.pageSourceUrl, task.refererUrl, task.url)
+            .map { it.trim() }
+            .filter { it.isNotBlank() }
+            .distinct()
+        if (candidates.isEmpty()) {
+            dao.markFailed(taskId, "لا يوجد رابط أصلي لإعادة التحديث", "تعذر تحديث الرابط", System.currentTimeMillis())
+            return
+        }
         dao.updateStatus(taskId, TaskStatus.QUEUED, "جاري تحديث الرابط…")
-        val refreshed = DirectDownloader.refreshExpiredLinkDetailed(
-            ctx = applicationContext,
-            pageUrl = pageUrl,
-            originalTitle = task.title,
-            preferredHeight = task.maxHeight
-        )
+        candidates.forEach { com.mediaarchiver.engine.LinkRouter.invalidateCacheForUrl(it) }
+
+        var matchedSource = candidates.first()
+        var refreshed: DirectDownloader.RefreshedLinkResult? = null
+        for (candidate in candidates) {
+            val res = runCatching {
+                DirectDownloader.refreshExpiredLinkDetailed(
+                    ctx = applicationContext,
+                    pageUrl = candidate,
+                    originalTitle = task.title,
+                    preferredHeight = task.maxHeight
+                )
+            }.getOrNull()
+            if (res != null) {
+                matchedSource = candidate
+                refreshed = res
+                break
+            }
+        }
         if (refreshed != null) {
+            runCatching { Downloader.taskDir(applicationContext, taskId).deleteRecursively() }
             dao.resetRetryCount(taskId)
             dao.updateRefreshedTask(
                 id = taskId,
                 newUrl = refreshed.url,
                 engineKind = refreshed.engineKind,
-                refererUrl = refreshed.refererUrl.ifBlank { pageUrl },
+                refererUrl = refreshed.refererUrl.ifBlank { matchedSource },
                 customHeadersJson = refreshed.headersJson.ifBlank { task.customHeadersJson },
                 mimeType = refreshed.mimeType.ifBlank { task.mimeType },
                 targetFormat = refreshed.targetFormat.ifBlank { task.targetFormat },
-                pageSourceUrl = pageUrl,
+                pageSourceUrl = matchedSource,
                 trace = refreshed.traceReport
             )
             dispatchNextTasks()

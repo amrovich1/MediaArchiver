@@ -87,7 +87,36 @@ data class LibrarySection(
     val items: List<DownloadTaskEntity>
 )
 
-enum class LibraryMediaType { ALL, VIDEO, AUDIO, IMAGE, FILE }
+enum class LibraryMediaType { ALL, VIDEO, IMAGE, PDF, ZIP, OTHER }
+
+fun classifyLibraryCategory(task: DownloadTaskEntity): LibraryMediaType {
+    val mime = task.mimeType.lowercase()
+    val fmt = task.targetFormat.lowercase().trimStart('.')
+    val ext = task.title.substringAfterLast('.', "").lowercase()
+    val displayExt = task.displayPath.substringAfterLast('.', "").lowercase()
+    val allExts = setOf(fmt, ext, displayExt)
+    return when {
+        mime.startsWith("video/") ||
+            (!task.isAudioOnly && (allExts.any { it in setOf("mp4", "mkv", "webm", "mov", "avi", "m4v", "ts", "flv", "3gp") } || (mime.isBlank() && fmt.isBlank()))) ->
+            LibraryMediaType.VIDEO
+        mime.startsWith("image/") ||
+            allExts.any { it in setOf("jpg", "jpeg", "png", "webp", "gif", "bmp", "heic", "heif", "svg") } ->
+            LibraryMediaType.IMAGE
+        mime == "application/pdf" || allExts.any { it == "pdf" } ->
+            LibraryMediaType.PDF
+        mime in setOf(
+            "application/zip",
+            "application/x-zip-compressed",
+            "application/x-rar-compressed",
+            "application/vnd.rar",
+            "application/x-7z-compressed",
+            "application/x-tar",
+            "application/gzip"
+        ) || allExts.any { it in setOf("zip", "rar", "7z", "tar", "gz", "tgz", "bz2", "xz") } ->
+            LibraryMediaType.ZIP
+        else -> LibraryMediaType.OTHER
+    }
+}
 
 data class LibraryFilterState(
     val statusFilter: LibraryFilter = LibraryFilter.ALL,
@@ -230,6 +259,25 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    val allPublicLibraryTasks: StateFlow<List<DownloadTaskEntity>> = archiveRepo.libraryTasks
+        .map { tasks -> tasks.filter { !it.isPrivateVault } }
+        .stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5000),
+            emptyList()
+        )
+
+    val vaultTasks: StateFlow<List<DownloadTaskEntity>> = combine(
+        archiveRepo.libraryTasks,
+        _decoyVaultMode
+    ) { tasks, decoy ->
+        if (decoy) emptyList() else tasks.filter { it.isPrivateVault }
+    }.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5000),
+        emptyList()
+    )
+
     val filteredTasks: StateFlow<List<DownloadTaskEntity>> = combine(
         ftsCandidateTasks,
         taskTagsMap,
@@ -243,15 +291,7 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
             searchUseCase.filterAndSort(tasks, tagMap, query, filters).filter { task ->
                 when (filters.mediaType) {
                     LibraryMediaType.ALL -> true
-                    LibraryMediaType.VIDEO -> task.mimeType.startsWith("video/") ||
-                        (!task.isAudioOnly && task.mimeType.isBlank())
-                    LibraryMediaType.AUDIO -> task.isAudioOnly || task.mimeType.startsWith("audio/")
-                    LibraryMediaType.IMAGE -> task.mimeType.startsWith("image/")
-                    LibraryMediaType.FILE -> !task.isAudioOnly &&
-                        !task.mimeType.startsWith("video/") &&
-                        !task.mimeType.startsWith("audio/") &&
-                        !task.mimeType.startsWith("image/") &&
-                        task.mimeType.isNotBlank()
+                    else -> classifyLibraryCategory(task) == filters.mediaType
                 }
             }
         }
@@ -345,9 +385,11 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun onMediaTypeChange(type: LibraryMediaType) {
-        _filterState.value = _filterState.value.copy(
-            mediaType = if (_filterState.value.mediaType == type) LibraryMediaType.ALL else type
-        )
+        _filterState.value = _filterState.value.copy(mediaType = type)
+    }
+
+    fun clearMediaType() {
+        _filterState.update { it.copy(mediaType = LibraryMediaType.ALL) }
     }
 
     fun onFilterChange(filter: LibraryFilter) {

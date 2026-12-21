@@ -209,7 +209,10 @@ internal fun CaptureRecentsCard(
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(VeloRadii.md))
                                 .background(colors.surfaceLow)
-                                .clickable { onSelectRecent(item.url) }
+                                .clickable(
+                                    interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                                    indication = null
+                                ) { onSelectRecent(item.url) }
                                 .padding(horizontal = 10.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -764,8 +767,12 @@ internal fun PlaylistSelectionBentoCard(
                     style = VeloDS.type.caption.copy(fontWeight = FontWeight.SemiBold),
                     color = colors.accent,
                     modifier = Modifier
+                        .minimumInteractiveComponentSize()
                         .clip(RoundedCornerShape(VeloRadii.sm))
-                        .clickable { onSelectAll(true) }
+                        .clickable(
+                            interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                            indication = null
+                        ) { onSelectAll(true) }
                         .padding(horizontal = 6.dp, vertical = 4.dp)
                 )
                 Text(
@@ -773,8 +780,12 @@ internal fun PlaylistSelectionBentoCard(
                     style = VeloDS.type.caption.copy(fontWeight = FontWeight.SemiBold),
                     color = colors.textSecondary,
                     modifier = Modifier
+                        .minimumInteractiveComponentSize()
                         .clip(RoundedCornerShape(VeloRadii.sm))
-                        .clickable { onSelectAll(false) }
+                        .clickable(
+                            interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                            indication = null
+                        ) { onSelectAll(false) }
                         .padding(horizontal = 6.dp, vertical = 4.dp)
                 )
             }
@@ -822,7 +833,10 @@ internal fun PlaylistSelectionBentoCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(VeloRadii.sm))
-                        .clickable { onToggle(entry.id) }
+                        .clickable(
+                            interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                            indication = null
+                        ) { onToggle(entry.id) }
                         .padding(vertical = 4.dp, horizontal = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -859,7 +873,11 @@ internal fun PlaylistSelectionBentoCard(
                                 color = colors.accentSoft,
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(VeloRadii.sm))
-                                    .clickable { menuExpanded = true }
+                                    .minimumInteractiveComponentSize()
+                                    .clickable(
+                                        interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                                        indication = null
+                                    ) { menuExpanded = true }
                                     .testTag("playlist_item_quality_${entry.id}")
                             ) {
                                 Row(
@@ -1113,8 +1131,12 @@ internal fun PageMediaPickerBentoCard(
                     style = VeloDS.type.caption.copy(fontWeight = FontWeight.SemiBold),
                     color = colors.accent,
                     modifier = Modifier
+                        .minimumInteractiveComponentSize()
                         .clip(RoundedCornerShape(VeloRadii.sm))
-                        .clickable { onSelectAll(true) }
+                        .clickable(
+                            interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                            indication = null
+                        ) { onSelectAll(true) }
                         .padding(horizontal = 6.dp, vertical = 4.dp)
                 )
                 Text(
@@ -1122,8 +1144,12 @@ internal fun PageMediaPickerBentoCard(
                     style = VeloDS.type.caption.copy(fontWeight = FontWeight.SemiBold),
                     color = colors.textSecondary,
                     modifier = Modifier
+                        .minimumInteractiveComponentSize()
                         .clip(RoundedCornerShape(VeloRadii.sm))
-                        .clickable { onSelectAll(false) }
+                        .clickable(
+                            interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                            indication = null
+                        ) { onSelectAll(false) }
                         .padding(horizontal = 6.dp, vertical = 4.dp)
                 )
             }
@@ -1158,7 +1184,10 @@ internal fun PageMediaPickerBentoCard(
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(VeloRadii.md))
                         .background(if (checked) colors.accentSoft.copy(alpha = 0.45f) else colors.surfaceLow)
-                        .clickable { onToggleItem(item.url) }
+                        .clickable(
+                            interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                            indication = null
+                        ) { onToggleItem(item.url) }
                         .padding(horizontal = 8.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)

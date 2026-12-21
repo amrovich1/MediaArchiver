@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -250,18 +251,37 @@ internal fun SubscriptionsSheet(
                                 )
                                 Box(
                                     modifier = Modifier
-                                        .size(36.dp)
+                                        .size(48.dp)
                                         .clip(CircleShape)
-                                        .background(colors.dangerSoft)
-                                        .clickable { onDelete(sub.id) },
+                                        .clickable(
+                                            interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                                            indication = null,
+                                            role = androidx.compose.ui.semantics.Role.Button
+                                        ) { onDelete(sub.id) },
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Icon(
-                                        imageVector = VeloIcons.Delete,
-                                        contentDescription = str(R.string.action_remove),
-                                        tint = colors.danger,
-                                        modifier = Modifier.size(18.dp)
-                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .size(width = 36.dp, height = 38.dp)
+                                            .clip(CircleShape)
+                                            .background(com.mediaarchiver.ui.designsystem.veloLipColor(colors.danger, colors.isDark).copy(alpha = 0.45f))
+                                            .padding(bottom = 2.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .clip(CircleShape)
+                                                .background(colors.dangerSoft),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                imageVector = VeloIcons.Delete,
+                                                contentDescription = str(R.string.action_remove),
+                                                tint = colors.danger,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }

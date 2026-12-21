@@ -12,9 +12,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -60,12 +62,15 @@ import com.mediaarchiver.engine.formatTime
 import com.mediaarchiver.engine.qualityLabel
 import com.mediaarchiver.ui.components.VeloBrandHeader
 import com.mediaarchiver.ui.designsystem.VeloBentoCard
+import com.mediaarchiver.ui.designsystem.VeloBottomSheet
 import com.mediaarchiver.ui.designsystem.VeloButton
 import com.mediaarchiver.ui.designsystem.VeloButtonVariant
 import com.mediaarchiver.ui.designsystem.VeloCardTone
 import com.mediaarchiver.ui.designsystem.VeloChip
 import com.mediaarchiver.ui.designsystem.VeloDS
 import com.mediaarchiver.ui.designsystem.VeloDialog
+import com.mediaarchiver.ui.designsystem.VeloDropdownField
+import com.mediaarchiver.ui.designsystem.VeloDropdownOption
 import com.mediaarchiver.ui.designsystem.VeloGoogleRingPill
 import com.mediaarchiver.ui.designsystem.VeloIcons
 import com.mediaarchiver.ui.designsystem.VeloMotion
@@ -111,6 +116,7 @@ fun CaptureScreen(
     val homePalette = VeloDS.sections.homeCapture
 
     var showAdvancedSheet by rememberSaveable { mutableStateOf(false) }
+    var showUniversalAdvancedSheet by rememberSaveable { mutableStateOf(false) }
     var showSubscribeDialog by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
@@ -665,6 +671,56 @@ fun CaptureScreen(
                     }
                 }
 
+                // Inline icon-only Advanced Options (start) & Advanced Request (end) right below/on each preview card
+                val showPreviewCornerIcons = state.urlInput.isNotBlank() && (
+                    state.inspect is InspectUi.Ready ||
+                        state.inspect is InspectUi.DirectReady ||
+                        state.inspect is InspectUi.PageMediaReady ||
+                        state.inspect is InspectUi.TorrentReady ||
+                        state.inspect is InspectUi.Loading
+                    )
+                val isYtDlpPreview = state.inspect !is InspectUi.DirectReady &&
+                    state.inspect !is InspectUi.PageMediaReady &&
+                    state.inspect !is InspectUi.TorrentReady
+                if (showPreviewCornerIcons) {
+                    val hasCustomReq = state.customHeadersInput.isNotBlank() ||
+                        state.refererInput.isNotBlank() ||
+                        state.mirrorsInput.isNotBlank() ||
+                        state.expectedChecksumInput.isNotBlank() ||
+                        state.selectedAccountDomain.isNotBlank()
+                    val hasAdvOpts = state.clipEnabled ||
+                        state.selectedSubtitleLang != null ||
+                        state.scheduledDelayMinutes > 0 ||
+                        state.requireCharging ||
+                        state.taskSpeedLimitKbps > 0
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 2.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (isYtDlpPreview) {
+                            CapturePreviewCornerIconButton(
+                                icon = VeloIcons.Tune,
+                                contentDesc = str(R.string.capture_advanced_title),
+                                active = hasAdvOpts,
+                                onClick = { showAdvancedSheet = true },
+                                modifier = Modifier.testTag("capture_advanced_sheet_button")
+                            )
+                        } else {
+                            Spacer(modifier = Modifier.size(48.dp))
+                        }
+                        CapturePreviewCornerIconButton(
+                            icon = VeloIcons.Privacy,
+                            contentDesc = str(R.string.universal_advanced_title),
+                            active = hasCustomReq,
+                            onClick = { showUniversalAdvancedSheet = true },
+                            modifier = Modifier.testTag("capture_universal_advanced_button")
+                        )
+                    }
+                }
+
                 if (state.inspect is InspectUi.Ready ||
                     state.inspect is InspectUi.DirectReady ||
                     state.inspect is InspectUi.PageMediaReady
@@ -687,42 +743,24 @@ fun CaptureScreen(
                     )
                 }
 
-                // Quality / Audio Format Card
+                // Quality / Audio Format Card (compact 3D dropdown — zero chip wrapping/scrolling)
                 if (isYtDlpFlow && state.audioOnly) {
                     VeloBentoCard(tone = VeloCardTone.Default, modifier = Modifier.fillMaxWidth()) {
-                        Text(
-                            text = str(R.string.audio_format_title),
-                            style = VeloDS.type.title,
-                            color = colors.textPrimary
-                        )
-                        Spacer(modifier = Modifier.height(VeloSpacing.xs))
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs),
-                            verticalArrangement = Arrangement.spacedBy(VeloSpacing.xs)
-                        ) {
-                            AudioFormat.entries.forEach { fmt ->
+                        VeloDropdownField(
+                            label = str(R.string.audio_format_title),
+                            options = AudioFormat.entries.map { fmt ->
                                 val sizeHint = if (info != null && info.audioBytes > 0 && fmt == AudioFormat.M4A) {
                                     " • ${formatBytes(info.audioBytes)}"
                                 } else ""
-                                VeloChip(
-                                    label = fmt.label + sizeHint,
-                                    selected = state.audioFormat == fmt,
-                                    onClick = { viewModel.setAudioFormat(fmt) },
-                                    numeric = true,
-                                    modifier = Modifier.testTag("audio_fmt_${fmt.ext}")
-                                )
-                            }
-                        }
+                                VeloDropdownOption(fmt, fmt.label + sizeHint)
+                            },
+                            selected = state.audioFormat,
+                            onSelect = viewModel::setAudioFormat,
+                            testTag = "audio_fmt_dropdown"
+                        )
                     }
                 } else if (isYtDlpFlow && info != null && !(info.isPlaylist && state.playlistPerVideoMode)) {
                     VeloBentoCard(tone = VeloCardTone.Default, modifier = Modifier.fillMaxWidth()) {
-                        Text(
-                            text = if (info.isPlaylist) str(R.string.playlist_global_quality_title)
-                            else str(R.string.quality_title),
-                            style = VeloDS.type.title,
-                            color = colors.textPrimary
-                        )
-                        Spacer(modifier = Modifier.height(VeloSpacing.xs))
                         val displayQualities = if (info.qualities.isNotEmpty()) {
                             info.qualities
                         } else if (info.isPlaylist) {
@@ -737,108 +775,27 @@ fun CaptureScreen(
                                 color = colors.textSecondary
                             )
                         } else {
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs),
-                                verticalArrangement = Arrangement.spacedBy(VeloSpacing.xs)
-                            ) {
-                                displayQualities.forEach { q ->
-                                    val sizeHint = if (q.bytes > 0) " • ${formatBytes(q.bytes)}" else ""
-                                    val isSelected = if (state.selectedQualityUrl.isNotBlank() && q.streamUrl.isNotBlank()) {
-                                        state.selectedQualityUrl == q.streamUrl
-                                    } else {
-                                        state.selectedHeight == q.height
-                                    }
-                                    val chipTag = if (displayQualities.count { it.height == q.height } > 1 && q.formatId.isNotBlank()) {
-                                        "quality_${q.height}_${q.formatId}"
-                                    } else {
-                                        "quality_${q.height}"
-                                    }
-                                    VeloChip(
-                                        label = qualityLabel(q) + sizeHint,
-                                        selected = isSelected,
-                                        onClick = { viewModel.selectQuality(q) },
-                                        numeric = true,
-                                        modifier = Modifier.testTag(chipTag)
-                                    )
+                            val currentSelected = displayQualities.firstOrNull { q ->
+                                if (state.selectedQualityUrl.isNotBlank() && q.streamUrl.isNotBlank()) {
+                                    state.selectedQualityUrl == q.streamUrl
+                                } else {
+                                    state.selectedHeight == q.height
                                 }
-                            }
-                        }
-                    }
-                }
-
-                if (isYtDlpFlow) {
-                // Compact Advanced Options Sheet Trigger (Clip, Chapters, Conversion, Scheduling, Speed, Template)
-                val activeDetails = listOfNotNull(
-                    if (!state.audioOnly) state.videoContainer.label else "${state.audioBitrateKbps}k",
-                    if (state.clipEnabled) str(R.string.clip_enable) else null,
-                    state.selectedSubtitleLang?.uppercase(),
-                    if (state.scheduledDelayMinutes > 0) "+${state.scheduledDelayMinutes}m" else null,
-                    if (state.requireCharging) str(R.string.schedule_charging_badge) else null,
-                    if (state.taskSpeedLimitKbps > 0) "${state.taskSpeedLimitKbps}K" else null
-                )
-                VeloBentoCard(
-                    tone = VeloCardTone.Low,
-                    contentPadding = PaddingValues(horizontal = VeloSpacing.md, vertical = VeloSpacing.sm),
-                    onClick = { showAdvancedSheet = true },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("capture_advanced_sheet_button")
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(
-                                imageVector = VeloIcons.Tune,
-                                contentDescription = null,
-                                tint = colors.accent,
-                                modifier = Modifier.size(18.dp)
+                            } ?: displayQualities.first()
+                            VeloDropdownField(
+                                label = if (info.isPlaylist) str(R.string.playlist_global_quality_title)
+                                else str(R.string.quality_title),
+                                options = displayQualities.map { q ->
+                                    val sizeHint = if (q.bytes > 0) " • ${formatBytes(q.bytes)}" else ""
+                                    VeloDropdownOption(q, qualityLabel(q) + sizeHint)
+                                },
+                                selected = currentSelected,
+                                onSelect = viewModel::selectQuality,
+                                testTag = "capture_quality_dropdown"
                             )
-                            Column {
-                                Text(
-                                    text = str(R.string.capture_advanced_title),
-                                    style = VeloDS.type.body.copy(fontWeight = FontWeight.SemiBold),
-                                    color = colors.textPrimary
-                                )
-                                if (activeDetails.isNotEmpty()) Text(
-                                    text = activeDetails.joinToString(" • "),
-                                    style = VeloDS.type.caption,
-                                    color = colors.accent,
-                                    maxLines = 3,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
                         }
-                        Icon(
-                            imageVector = VeloIcons.ExpandMore,
-                            contentDescription = null,
-                            tint = colors.textSecondary
-                        )
                     }
                 }
-                }
-
-                if (state.urlInput.isNotBlank()) UniversalAdvancedOptionsCard(
-                    state = state,
-                    onUpdateAdvanced = { referer, headers, user, pass, mirrors, checksum, domain ->
-                        viewModel.updateAdvancedOptions(
-                            referer = referer,
-                            customHeaders = headers,
-                            basicAuthUser = user,
-                            basicAuthPass = pass,
-                            mirrors = mirrors,
-                            expectedChecksum = checksum,
-                            selectedAccountDomain = domain
-                        )
-                    },
-                    onNavigateToAccounts = onNavigateToAccounts
-                )
 
                 Spacer(modifier = Modifier.height(4.dp))
             }
@@ -869,7 +826,9 @@ fun CaptureScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .height(IntrinsicSize.Min)
                         .padding(horizontal = VeloSpacing.md, vertical = VeloSpacing.xs),
+                    verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs)
                 ) {
                     if (torrentReady != null) {
@@ -881,6 +840,7 @@ fun CaptureScreen(
                             onClick = { viewModel.submitDownload(prioritize = true) },
                             modifier = Modifier
                                 .weight(1.3f)
+                                .fillMaxHeight()
                                 .testTag("download_torrent_button")
                         )
                         VeloButton(
@@ -891,6 +851,7 @@ fun CaptureScreen(
                             onClick = { viewModel.submitDownload(prioritize = false) },
                             modifier = Modifier
                                 .weight(1f)
+                                .fillMaxHeight()
                                 .testTag("queue_torrent_button")
                         )
                     } else if (pageMedia != null) {
@@ -902,6 +863,7 @@ fun CaptureScreen(
                             onClick = { viewModel.submitDownload(prioritize = true) },
                             modifier = Modifier
                                 .weight(1.3f)
+                                .fillMaxHeight()
                                 .testTag("download_scraped_button")
                         )
                         VeloButton(
@@ -912,6 +874,7 @@ fun CaptureScreen(
                             onClick = { viewModel.submitDownload(prioritize = false) },
                             modifier = Modifier
                                 .weight(1f)
+                                .fillMaxHeight()
                                 .testTag("queue_scraped_button")
                         )
                     } else if (isPlaylist) {
@@ -942,6 +905,7 @@ fun CaptureScreen(
                             onClick = { viewModel.submitDownload(prioritize = true) },
                             modifier = Modifier
                                 .weight(1.3f)
+                                .fillMaxHeight()
                                 .testTag("download_now_button")
                         )
                         VeloButton(
@@ -952,6 +916,7 @@ fun CaptureScreen(
                             onClick = { viewModel.submitDownload(prioritize = false) },
                             modifier = Modifier
                                 .weight(1f)
+                                .fillMaxHeight()
                                 .testTag("add_to_queue_button")
                         )
                     }
@@ -995,6 +960,43 @@ fun CaptureScreen(
         onSetRequireCharging = viewModel::setRequireCharging,
         onDismiss = { showAdvancedSheet = false }
     )
+
+    VeloBottomSheet(
+        visible = showUniversalAdvancedSheet,
+        onDismiss = { showUniversalAdvancedSheet = false }
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(VeloSpacing.sm)
+        ) {
+            UniversalAdvancedOptionsCard(
+                state = state,
+                onUpdateAdvanced = { referer, headers, user, pass, mirrors, checksum, domain ->
+                    viewModel.updateAdvancedOptions(
+                        referer = referer,
+                        customHeaders = headers,
+                        basicAuthUser = user,
+                        basicAuthPass = pass,
+                        mirrors = mirrors,
+                        expectedChecksum = checksum,
+                        selectedAccountDomain = domain
+                    )
+                },
+                onNavigateToAccounts = {
+                    showUniversalAdvancedSheet = false
+                    onNavigateToAccounts()
+                }
+            )
+            VeloButton(
+                text = str(R.string.action_close),
+                variant = VeloButtonVariant.Ghost,
+                fillWidth = true,
+                onClick = { showUniversalAdvancedSheet = false }
+            )
+        }
+    }
 
     SubscribeFeedDialog(
         visible = showSubscribeDialog,
@@ -1214,3 +1216,62 @@ private fun HomeQuickCard(
         }
     }
 }
+
+@Composable
+private fun CapturePreviewCornerIconButton(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    contentDesc: String,
+    active: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = VeloDS.colors
+    val reduceMotion = VeloDS.reduceMotion
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val lipHeight = 3.dp
+    val pressOffsetY by animateDpAsState(
+        targetValue = if (pressed && !reduceMotion) lipHeight else 0.dp,
+        animationSpec = VeloMotion.bouncySpring(reduceMotion),
+        label = "preview_corner_icon_y"
+    )
+    val shape = RoundedCornerShape(14.dp)
+    val bg = if (active) colors.accent else colors.surface
+    val lip = if (active) veloLipColor(colors.accent, false) else if (colors.isDark) Color(0xFF0E1626) else Color(0xFFCBD5E1)
+    val tint = if (active) Color.White else colors.accent
+
+    Box(
+        modifier = modifier
+            .minimumInteractiveComponentSize()
+            .size(48.dp)
+            .clip(shape)
+            .background(lip)
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                role = Role.Button,
+                onClick = onClick
+            )
+            .padding(bottom = lipHeight),
+        contentAlignment = Alignment.Center,
+        propagateMinConstraints = true
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .offset(y = pressOffsetY)
+                .clip(shape)
+                .background(bg)
+                .border(1.5.dp, if (active) colors.accent else colors.hairline, shape),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDesc,
+                tint = tint,
+                modifier = Modifier.size(22.dp)
+            )
+        }
+    }
+}
+

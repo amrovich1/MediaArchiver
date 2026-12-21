@@ -324,21 +324,20 @@ fun CastDevicesSheet(
                 devices.forEach { dev ->
                     VeloBentoCard(
                         tone = VeloCardTone.Elevated,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                scope.launch {
-                                    val res = DlnaCastManager.castMediaUrl(dev, mediaUrl, mediaTitle)
-                                    onStatusMessage(
-                                        if (res.isSuccess) {
-                                            if (isAr) "تم البث إلى ${dev.friendlyName}" else "Casting to ${dev.friendlyName}"
-                                        } else {
-                                            res.exceptionOrNull()?.message ?: "Cast failed"
-                                        }
-                                    )
-                                    onDismiss()
-                                }
+                        onClick = {
+                            scope.launch {
+                                val res = DlnaCastManager.castMediaUrl(dev, mediaUrl, mediaTitle)
+                                onStatusMessage(
+                                    if (res.isSuccess) {
+                                        if (isAr) "تم البث إلى ${dev.friendlyName}" else "Casting to ${dev.friendlyName}"
+                                    } else {
+                                        res.exceptionOrNull()?.message ?: "Cast failed"
+                                    }
+                                )
+                                onDismiss()
                             }
+                        },
+                        modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
                             text = dev.friendlyName,

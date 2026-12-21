@@ -59,10 +59,10 @@ object VeloMotion {
 
     /**
      * Approved Premium pure-gold shine timings:
-     * ONE sweep crossing ~2.3s inside a 4.8s cycle (no ping-pong, rest between sweeps).
+     * ONE vivid 2.0s sweep crossing inside every 4.0s cycle (rest between sweeps).
      */
-    const val GOLD_SWEEP_CYCLE_MS = 4800
-    const val GOLD_SWEEP_ACTIVE_FRACTION = 2300f / 4800f
+    const val GOLD_SWEEP_CYCLE_MS = 4000
+    const val GOLD_SWEEP_ACTIVE_FRACTION = 2000f / 4000f
 
     /** Logo shine: ONE 2s sweep inside a 5s cycle (approved logo timing). */
     const val LOGO_SHINE_CYCLE_MS = 5000
@@ -194,7 +194,7 @@ fun Modifier.veloGoldSweep(
             val t = rawT * rawT * (3f - 2f * rawT)
             val span = size.width + size.height
             val centerOffset = -0.35f * span + t * (1.70f * span)
-            val band = 0.28f * span
+            val band = 0.34f * span
             val startPos = if (isRtl) {
                 Offset(size.width - (centerOffset - band) * 0.6f, (centerOffset - band) * 0.6f)
             } else {
@@ -209,9 +209,9 @@ fun Modifier.veloGoldSweep(
                 brush = Brush.linearGradient(
                     colorStops = arrayOf(
                         0.00f to goldBaseMid.copy(alpha = 0f),
-                        0.39f to goldPeak.copy(alpha = 0f),
-                        0.50f to goldPeak.copy(alpha = 0.95f),
-                        0.61f to goldPeak.copy(alpha = 0f),
+                        0.36f to goldPeak.copy(alpha = 0f),
+                        0.50f to goldPeak.copy(alpha = 0.98f),
+                        0.64f to goldPeak.copy(alpha = 0f),
                         1.00f to goldBaseMid.copy(alpha = 0f)
                     ),
                     start = startPos,
@@ -304,31 +304,48 @@ fun VeloCelebrationBurst(
     triggerKey: Int,
     onFinished: () -> Unit,
     modifier: Modifier = Modifier,
-    accentColor: Color = VeloDS.states.success
+    accentColor: Color = VeloDS.states.success,
+    isGoldPremium: Boolean = false
 ) {
     val reduceMotion = VeloDS.reduceMotion
     val fullMotion = !reduceMotion && VeloDS.motionLevel == "full"
     val progress = remember { Animatable(0f) }
 
-    val particles = remember(accentColor) {
-        val palette = listOf(
-            VeloDS.sections.premium.primary,
-            Color(0xFFF6C453),
-            VeloDS.states.success,
-            VeloDS.sections.homeCapture.primary,
-            accentColor,
-            VeloDS.sections.library.primary,
-            VeloDS.sections.tools.primary
-        )
-        List(22) { idx ->
-            val angle = (idx * (360f / 22f) + (idx % 3) * 7f) * (Math.PI / 180.0)
+    val particles = remember(accentColor, isGoldPremium) {
+        val palette = if (isGoldPremium) {
+            listOf(
+                Color(0xFFFFF8D6),
+                Color(0xFFF6C453),
+                Color(0xFFE3A81C),
+                Color(0xFFD99A16),
+                Color(0xFFFFDF80),
+                Color(0xFFB97E10)
+            )
+        } else {
+            listOf(
+                VeloDS.sections.premium.primary,
+                Color(0xFFF6C453),
+                VeloDS.states.success,
+                VeloDS.sections.homeCapture.primary,
+                accentColor,
+                VeloDS.sections.library.primary,
+                VeloDS.sections.tools.primary
+            )
+        }
+        val count = if (isGoldPremium) 38 else 22
+        List(count) { idx ->
+            val angle = (idx * (360f / count) + (idx % 3) * 6f) * (Math.PI / 180.0)
             CelebrationParticle(
                 angleRad = angle.toFloat(),
-                speed = 0.62f + (idx % 5) * 0.14f,
-                sizeDp = if (idx % 3 == 0) 8f else 6f,
+                speed = if (isGoldPremium) 0.50f + (idx % 6) * 0.16f else 0.62f + (idx % 5) * 0.14f,
+                sizeDp = if (isGoldPremium) {
+                    if (idx % 3 == 0) 11f else 7.5f
+                } else {
+                    if (idx % 3 == 0) 8f else 6f
+                },
                 color = palette[idx % palette.size],
                 isCircle = idx % 2 == 0,
-                spinDeg = if (idx % 2 == 0) 180f else -240f
+                spinDeg = if (idx % 2 == 0) 240f else -300f
             )
         }
     }
@@ -342,7 +359,10 @@ fun VeloCelebrationBurst(
         progress.snapTo(0f)
         progress.animateTo(
             targetValue = 1f,
-            animationSpec = tween(durationMillis = 950, easing = CubicBezierEasing(0.16f, 1f, 0.3f, 1f))
+            animationSpec = tween(
+                durationMillis = if (isGoldPremium) 1500 else 950,
+                easing = CubicBezierEasing(0.16f, 1f, 0.3f, 1f)
+            )
         )
         onFinished()
     }
@@ -350,51 +370,79 @@ fun VeloCelebrationBurst(
     if (triggerKey <= 0 || !fullMotion || progress.value >= 1f) return
 
     val t = progress.value
+    val badgeFill = if (isGoldPremium) Color(0xFFE3A81C) else VeloDS.states.success
+    val badgeLip = if (isGoldPremium) Color(0xFF8A5A00) else veloLipColor(VeloDS.states.success)
+    val badgeGlyph = if (isGoldPremium) Color(0xFF3E2200) else Color.White
+
     Canvas(modifier = modifier.fillMaxSize()) {
         val cx = size.width * 0.5f
-        val cy = size.height * 0.24f
-        val maxRadius = size.minDimension * 0.36f
+        val cy = size.height * if (isGoldPremium) 0.36f else 0.24f
+        val maxRadius = size.minDimension * if (isGoldPremium) 0.48f else 0.36f
         val fade = (1f - ((t - 0.55f) / 0.45f).coerceIn(0f, 1f))
 
-        // Expanding celebratory ring + bouncy checkmark badge
+        // Expanding celebratory ring + bouncy badge pop
         val badgeScale = when {
-            t < 0.25f -> (t / 0.25f) * 1.18f
-            t < 0.42f -> 1.18f - ((t - 0.25f) / 0.17f) * 0.18f
+            t < 0.22f -> (t / 0.22f) * 1.24f
+            t < 0.40f -> 1.24f - ((t - 0.22f) / 0.18f) * 0.24f
             else -> 1f
         }
-        val badgeRadius = 26.dp.toPx() * badgeScale
-        drawCircle(
-            color = VeloDS.states.success.copy(alpha = 0.22f * fade),
-            radius = badgeRadius * (1.2f + t * 0.6f),
-            center = Offset(cx, cy)
-        )
-        drawCircle(
-            color = veloLipColor(VeloDS.states.success).copy(alpha = fade),
-            radius = badgeRadius,
-            center = Offset(cx, cy + 3.dp.toPx() * badgeScale)
-        )
-        drawCircle(
-            color = VeloDS.states.success.copy(alpha = fade),
-            radius = badgeRadius,
-            center = Offset(cx, cy)
-        )
-        val checkPath = Path().apply {
-            moveTo(cx - badgeRadius * 0.38f, cy + badgeRadius * 0.02f)
-            lineTo(cx - badgeRadius * 0.10f, cy + badgeRadius * 0.30f)
-            lineTo(cx + badgeRadius * 0.42f, cy - badgeRadius * 0.26f)
+        val badgeRadius = (if (isGoldPremium) 34.dp else 26.dp).toPx() * badgeScale
+        if (isGoldPremium) {
+            drawCircle(
+                color = Color(0xFFFFF8D6).copy(alpha = 0.28f * fade),
+                radius = badgeRadius * (1.4f + t * 1.4f),
+                center = Offset(cx, cy)
+            )
         }
-        drawPath(
-            path = checkPath,
-            color = Color.White.copy(alpha = fade),
-            style = Stroke(width = 4.5.dp.toPx() * badgeScale, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        drawCircle(
+            color = badgeFill.copy(alpha = (if (isGoldPremium) 0.32f else 0.22f) * fade),
+            radius = badgeRadius * (1.2f + t * 0.7f),
+            center = Offset(cx, cy)
         )
+        drawCircle(
+            color = badgeLip.copy(alpha = fade),
+            radius = badgeRadius,
+            center = Offset(cx, cy + 3.5.dp.toPx() * badgeScale)
+        )
+        drawCircle(
+            color = badgeFill.copy(alpha = fade),
+            radius = badgeRadius,
+            center = Offset(cx, cy)
+        )
+        if (isGoldPremium) {
+            // Golden crown glyph inside badge
+            val crownW = badgeRadius * 1.05f
+            val crownH = badgeRadius * 0.68f
+            val crownPath = Path().apply {
+                moveTo(cx - crownW * 0.5f, cy + crownH * 0.42f)
+                lineTo(cx - crownW * 0.58f, cy - crownH * 0.28f)
+                lineTo(cx - crownW * 0.22f, cy + crownH * 0.04f)
+                lineTo(cx, cy - crownH * 0.52f)
+                lineTo(cx + crownW * 0.22f, cy + crownH * 0.04f)
+                lineTo(cx + crownW * 0.58f, cy - crownH * 0.28f)
+                lineTo(cx + crownW * 0.5f, cy + crownH * 0.42f)
+                close()
+            }
+            drawPath(path = crownPath, color = Color(0xFFFFF8D6).copy(alpha = fade))
+        } else {
+            val checkPath = Path().apply {
+                moveTo(cx - badgeRadius * 0.38f, cy + badgeRadius * 0.02f)
+                lineTo(cx - badgeRadius * 0.10f, cy + badgeRadius * 0.30f)
+                lineTo(cx + badgeRadius * 0.42f, cy - badgeRadius * 0.26f)
+            }
+            drawPath(
+                path = checkPath,
+                color = badgeGlyph.copy(alpha = fade),
+                style = Stroke(width = 4.5.dp.toPx() * badgeScale, cap = StrokeCap.Round, join = StrokeJoin.Round)
+            )
+        }
 
         // Confetti burst radiating outward with gentle gravity
         particles.forEach { p ->
             val dist = maxRadius * p.speed * t
             val px = cx + cos(p.angleRad) * dist
-            val py = cy + sin(p.angleRad) * dist + (t * t * 44.dp.toPx())
-            val pSize = p.sizeDp.dp.toPx() * (1f - t * 0.35f)
+            val py = cy + sin(p.angleRad) * dist + (t * t * (if (isGoldPremium) 58.dp else 44.dp).toPx())
+            val pSize = p.sizeDp.dp.toPx() * (1f - t * 0.30f)
             val c = p.color.copy(alpha = fade)
             if (p.isCircle) {
                 drawCircle(color = c, radius = pSize * 0.55f, center = Offset(px, py))
