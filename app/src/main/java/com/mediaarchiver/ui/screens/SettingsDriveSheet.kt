@@ -589,18 +589,7 @@ internal fun DownloadDoctorSheet(
                                                         )
                                                     }
                                                 }
-                                                DoctorFixType.OPEN_BATTERY_SETTINGS -> {
-                                                    runCatching {
-                                                        context.startActivity(
-                                                            Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
-                                                                .setData(Uri.parse("package:${context.packageName}"))
-                                                        )
-                                                    }.onFailure {
-                                                        runCatching {
-                                                            context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
-                                                        }
-                                                    }
-                                                }
+                                                DoctorFixType.OPEN_BATTERY_SETTINGS -> openBatterySettings(context)
                                                 DoctorFixType.NONE -> Unit
                                             }
                                         }
@@ -624,5 +613,33 @@ internal fun DownloadDoctorSheet(
                 )
             }
         }
+    }
+}
+
+/** Tries the direct prompt, then the system list, then the app page, and always says what happened. */
+private fun openBatterySettings(context: android.content.Context) {
+    val ar = context.resources.configuration.locales[0]?.language == "ar"
+    fun say(arabic: String, english: String) =
+        android.widget.Toast.makeText(context, if (ar) arabic else english, android.widget.Toast.LENGTH_LONG).show()
+    fun open(intent: Intent) = runCatching {
+        context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }.isSuccess
+
+    val power = context.getSystemService(android.content.Context.POWER_SERVICE) as android.os.PowerManager
+    if (power.isIgnoringBatteryOptimizations(context.packageName)) {
+        say("البطارية مضبوطة بالفعل: Velo غير مقيّد", "Already set: Velo is not battery-restricted")
+        return
+    }
+    val app = Uri.parse("package:${context.packageName}")
+    // Without the manifest permission Android closes the direct prompt silently.
+    val canPrompt = context.checkSelfPermission("android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS") ==
+        android.content.pm.PackageManager.PERMISSION_GRANTED
+    if (canPrompt && open(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).setData(app))) return
+    if (open(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))) {
+        say("اختر «كل التطبيقات» ثم Velo ثم «عدم التحسين»", "Choose All apps, then Velo, then Don’t optimise")
+    } else if (open(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).setData(app))) {
+        say("افتح «البطارية» ثم اختر «غير مقيّد»", "Open Battery, then choose Unrestricted")
+    } else {
+        say("تعذّر فتح إعدادات النظام. افتحها يدوياً", "Couldn’t open system settings. Open them manually")
     }
 }

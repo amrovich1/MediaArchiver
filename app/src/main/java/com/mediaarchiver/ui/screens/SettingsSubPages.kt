@@ -846,16 +846,6 @@ internal fun AboutSettingsSubPage(
             horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs)
         ) {
             VeloButton(
-                text = str(R.string.doctor_title),
-                leadingIcon = VeloIcons.Fix,
-                variant = VeloButtonVariant.Primary,
-                onClick = onOpenDoctor,
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .testTag("download_doctor_button")
-            )
-            VeloButton(
                 text = str(R.string.doctor_copy_diagnostics),
                 leadingIcon = VeloIcons.Copy,
                 variant = VeloButtonVariant.Secondary,
@@ -867,34 +857,6 @@ internal fun AboutSettingsSubPage(
             )
         }
         Spacer(modifier = Modifier.height(VeloSpacing.xs))
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(IntrinsicSize.Min),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs)
-        ) {
-            VeloButton(
-                text = if (isArabicLocale) "سياسة الخصوصية" else "Privacy Policy",
-                leadingIcon = VeloIcons.Privacy,
-                variant = VeloButtonVariant.Ghost,
-                onClick = onOpenPrivacyPolicy,
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .testTag("about_privacy_policy_button")
-            )
-            VeloButton(
-                text = if (isArabicLocale) "التراخيص" else "Licenses",
-                leadingIcon = VeloIcons.Info,
-                variant = VeloButtonVariant.Ghost,
-                onClick = onOpenLicenses,
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .testTag("about_oss_licenses_button")
-            )
-        }
         Spacer(modifier = Modifier.height(VeloSpacing.xs))
         VeloButton(
             text = if (isArabicLocale) "تصدير تقرير أخطاء معقّم (ZIP)" else "Export Sanitized Bug Report (ZIP)",

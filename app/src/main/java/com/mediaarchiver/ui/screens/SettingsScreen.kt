@@ -461,32 +461,6 @@ fun SettingsScreen(
                                 isArabic = isArabic,
                                 onClick = { activeSectionName = SettingsSection.DOWNLOADS.name }
                             )
-                            SettingsSimpleToggleRow(
-                                title = str(R.string.settings_wifi_only),
-                                checked = prefs.wifiOnly,
-                                isArabic = isArabic,
-                                onCheckedChange = viewModel::setWifiOnly,
-                                infoBenefit = if (isArabic) "يحمي باقة الهاتف ويحمّل عبر الواي فاي فقط."
-                                else "Protects your mobile data by downloading on Wi-Fi only.",
-                                infoUseCase = if (isArabic) "مفيد للملفات الكبيرة والفيديوهات عالية الجودة."
-                                else "Helpful for large files and high-resolution videos."
-                            )
-                            SettingsSimpleToggleRow(
-                                title = str(R.string.settings_confirm_size),
-                                checked = prefs.confirmBeforeDownload,
-                                isArabic = isArabic,
-                                onCheckedChange = viewModel::setConfirmBeforeDownload,
-                                infoBenefit = if (isArabic) "يعرض حجم الملف قبل بدء التحميل."
-                                else "Shows estimated file size before starting a download."
-                            )
-                            SettingsSimpleToggleRow(
-                                title = str(R.string.settings_smart_quality),
-                                checked = prefs.smartQualityEnabled,
-                                isArabic = isArabic,
-                                onCheckedChange = viewModel::setSmartQualityEnabled,
-                                infoBenefit = if (isArabic) "يقترح أنسب جودة حسب سرعة الإنترنت الحالية."
-                                else "Recommends the best quality for your current connection."
-                            )
                             SettingsDrillInRow(
                                 title = networkTitle,
                                 icon = VeloIcons.Wifi,
@@ -610,31 +584,6 @@ fun SettingsScreen(
                             liveValue = if (uiState.hasCookies) str(R.string.settings_cookies_loaded_short) else null,
                             headerTag = "section_privacy"
                         ) {
-                            SettingsSimpleToggleRow(
-                                title = if (isArabic) "إخفاء التطبيق من التطبيقات الحديثة" else "Hide in Recents",
-                                checked = prefs.hideInRecents,
-                                isArabic = isArabic,
-                                onCheckedChange = viewModel::setHideInRecents,
-                                infoBenefit = if (isArabic) "يخفي معاينة Velo من شاشة التطبيقات الحديثة." else "Hides Velo preview in the recents screen.",
-                                infoRisk = if (isArabic) "ممكن يصعّب الرجوع السريع للتطبيق من التطبيقات الحديثة." else "Returning from recents may be less convenient."
-                            )
-                            SettingsSimpleToggleRow(
-                                title = str(R.string.accounts_biometric_title),
-                                checked = prefs.privateVaultBiometricLock,
-                                isArabic = isArabic,
-                                onCheckedChange = viewModel::setPrivateVaultBiometricLock,
-                                infoBenefit = if (isArabic) "يحمي الخزنة الخاصة ببصمتك." else "Protects the private vault with your fingerprint.",
-                                infoRisk = if (isArabic) "إذا لم تتوفر البصمة فستحتاج إلى رمز الخزنة." else "If fingerprint is unavailable you will need the vault PIN."
-                            )
-                            SettingsSimpleToggleRow(
-                                title = if (isArabic) "وضع التصفح الخفي افتراضياً" else "Incognito by default",
-                                checked = prefs.incognitoModeDefault,
-                                isArabic = isArabic,
-                                onCheckedChange = viewModel::setIncognitoModeDefault,
-                                infoBenefit = if (isArabic) "يفتح متصفح Velo من غير حفظ سجل التصفح." else "Opens Velo browser without saving browsing history.",
-                                infoRisk = if (isArabic) "ممكن تحتاج تسجل دخولك في المواقع كل مرة." else "You may need to sign in to sites again."
-                            )
-
                             SettingsNestedAdvancedAccordion(
                                 expanded = privacyAdvExpanded,
                                 isArabic = isArabic,

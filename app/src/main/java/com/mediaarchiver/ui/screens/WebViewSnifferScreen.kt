@@ -1,5 +1,9 @@
 package com.mediaarchiver.ui.screens
 
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.EnterTransition
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.ContextWrapper
@@ -126,6 +130,9 @@ fun VeloBrowserScreen(
     val focusManager = LocalFocusManager.current
     val colors = VeloDS.colors
     val scope = rememberCoroutineScope()
+    var barsHidden by remember { mutableStateOf(false) }
+    var confirmEntries by remember { mutableStateOf<List<CapturedBrowserMedia>>(emptyList()) }
+    val arabicUi = isArabicUi()
 
     val startUrl = remember(initialUrl) {
         cleanUrl(initialUrl) ?: "https://google.com"
@@ -456,6 +463,11 @@ fun VeloBrowserScreen(
             containerColor = colors.background,
             contentWindowInsets = WindowInsets(0),
             topBar = {
+                AnimatedVisibility(
+                    visible = !barsHidden,
+                    enter = if (VeloDS.reduceMotion) EnterTransition.None else expandVertically(),
+                    exit = if (VeloDS.reduceMotion) ExitTransition.None else shrinkVertically()
+                ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -576,32 +588,11 @@ fun VeloBrowserScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs)
                     ) {
-                        VeloTextField(
+                        UrlField(
                             value = urlFieldText,
                             onValueChange = { urlFieldText = it },
-                            placeholder = "https://",
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(
-                                imeAction = ImeAction.Go,
-                                keyboardType = KeyboardType.Uri
-                            ),
-                            keyboardActions = KeyboardActions(onGo = { navigateUrl(urlFieldText) }),
-                            trailingContent = {
-                                IconButton(
-                                    onClick = { navigateUrl(urlFieldText) },
-                                    modifier = Modifier.size(48.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
-                                        contentDescription = str(R.string.browser_go),
-                                        tint = colors.accent,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
-                            },
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("browser_url_input")
+                            onGo = { navigateUrl(urlFieldText) },
+                            modifier = Modifier.weight(1f).testTag("browser_url_input")
                         )
                     }
 
@@ -704,8 +695,14 @@ fun VeloBrowserScreen(
                         )
                     }
                 }
+                }
             },
             bottomBar = {
+                AnimatedVisibility(
+                    visible = !barsHidden,
+                    enter = if (VeloDS.reduceMotion) EnterTransition.None else expandVertically(),
+                    exit = if (VeloDS.reduceMotion) ExitTransition.None else shrinkVertically()
+                ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -798,6 +795,7 @@ fun VeloBrowserScreen(
                         modifier = Modifier.testTag("browser_ytdlp_page_button")
                     )
                 }
+                }
             }
         ) { innerPadding ->
             Box(
@@ -834,6 +832,10 @@ fun VeloBrowserScreen(
                                     ViewGroup.LayoutParams.MATCH_PARENT
                                 )
                                 setBackgroundColor(AndroidColor.WHITE)
+                                setOnScrollChangeListener { _, _, y, _, oldY ->
+                                    if (y - oldY > 12 && y > 80) barsHidden = true
+                                    else if (oldY - y > 12 || y == 0) barsHidden = false
+                                }
                             }
                             VeloBrowserEngine.configureWebViewSettings(
                                 webView = wv,
@@ -1152,7 +1154,42 @@ fun VeloBrowserScreen(
                 }
             }
         }
+        if (barsHidden) {
+            VeloButton(
+                text = if (arabicUi) "إظهار الأشرطة" else "Show bars",
+                variant = VeloButtonVariant.Secondary,
+                compact = true,
+                onClick = { barsHidden = false },
+                modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding()
+            )
+        }
 
+
+        if (confirmEntries.isNotEmpty()) {
+            ConfirmCaptureDialog(
+                entries = confirmEntries,
+                onClose = { confirmEntries = emptyList() },
+                onConfirm = {
+                    val chosen = confirmEntries
+                    confirmEntries = emptyList()
+                    showCapturedSheet = false
+                    val pageTitle = (popupWebView ?: primaryWebView)?.title.orEmpty()
+                    val items = chosen.map { enrichItemForEnqueue(it) }
+                    scope.launch {
+                        val checked = withContext(Dispatchers.IO) {
+                            items.map { it to preflight(it.url, it.referer, it.userAgent, it.cookieHeader, arabicUi) }
+                        }
+                        val good = checked.filter { it.second == null }.map { (item, _) ->
+                            val ext = item.fileName.substringAfterLast('.', "")
+                            if (pageTitle.isBlank() || ext.isBlank() || ext.length > 5) item
+                            else item.copy(fileName = pageTitle.take(80).replace(Regex("[\\\\/:*?\"<>|]"), " ") + "." + ext)
+                        }
+                        checked.firstNotNullOfOrNull { it.second }?.let { onShowMessage(it, true) }
+                        if (good.isNotEmpty()) onDownloadSniffed(good)
+                    }
+                }
+            )
+        }
         BrowserCapturedMediaSheet(
             visible = showCapturedSheet,
             items = capturedMedia,
@@ -1182,18 +1219,9 @@ fun VeloBrowserScreen(
                     }
                 }
             },
-            onDownloadSingle = { entry ->
-                showCapturedSheet = false
-                onDownloadSniffed(listOf(enrichItemForEnqueue(entry)))
-            },
-            onDownloadSelected = { selectedEntries ->
-                showCapturedSheet = false
-                val enriched = selectedEntries.map { enrichItemForEnqueue(it) }
-                if (enriched.isNotEmpty()) {
-                    onDownloadSniffed(enriched)
-                }
-            },
-            onClearAll = {
+            onDownloadSingle = { entry -> confirmEntries = listOf(entry) },
+                onDownloadSelected = { selected -> confirmEntries = selected.toList() },
+                onClearAll = {
                 candidateBuffer.clear()
                 capturedByKey.clear()
                 capturedMedia = emptyList()

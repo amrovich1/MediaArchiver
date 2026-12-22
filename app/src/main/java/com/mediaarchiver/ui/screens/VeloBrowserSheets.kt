@@ -207,13 +207,8 @@ private fun CapturedMediaRow(
     onDownload: () -> Unit
 ) {
     val colors = VeloDS.colors
-    val badgeLabel = when (entry.kind) {
-        SniffMediaKind.HLS_MANIFEST -> "HLS"
-        SniffMediaKind.DASH_MANIFEST -> "DASH"
-        SniffMediaKind.VIDEO -> "VIDEO"
-        SniffMediaKind.AUDIO -> "AUDIO"
-        SniffMediaKind.ARCHIVE_OR_DOC -> "FILE"
-    }
+    val ar = isArabicUi()
+    val badgeLabel = simpleName(entry, ar).substringBefore(" ·")
     val badgeColor = when (entry.kind) {
         SniffMediaKind.HLS_MANIFEST, SniffMediaKind.DASH_MANIFEST -> colors.accent
         SniffMediaKind.VIDEO -> colors.success
@@ -247,7 +242,7 @@ private fun CapturedMediaRow(
                 )
             }
             Text(
-                text = entry.item.fileName,
+                text = simpleName(entry, ar),
                 style = VeloDS.type.body.copy(fontWeight = FontWeight.SemiBold),
                 color = colors.textPrimary,
                 maxLines = 3,
