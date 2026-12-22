@@ -1316,6 +1316,48 @@ object VeloSecurePrefs {
             .apply()
     }
 
+    /** Keeps the salt so the decoy PIN stays valid. */
+    fun setVaultRealPin(ctx: Context, pin: String): Boolean {
+        val salt = getPrefs(ctx).getString(KEY_VAULT_PIN_SALT, "").orEmpty()
+        if (salt.isBlank()) return false
+        val hash = VaultSecurityPlus.hashPin(pin, salt)
+        if (hash == getPrefs(ctx).getString(KEY_VAULT_DECOY_PIN_HASH, "")) return false
+        getPrefs(ctx).edit().putString(KEY_VAULT_REAL_PIN_HASH, hash).apply()
+        return true
+    }
+
+    /** Blank removes the decoy PIN. */
+    fun setVaultDecoyPin(ctx: Context, pin: String): Boolean {
+        val salt = getPrefs(ctx).getString(KEY_VAULT_PIN_SALT, "").orEmpty()
+        if (salt.isBlank()) return false
+        val hash = if (pin.isBlank()) "" else VaultSecurityPlus.hashPin(pin, salt)
+        if (hash.isNotBlank() && hash == getPrefs(ctx).getString(KEY_VAULT_REAL_PIN_HASH, "")) return false
+        getPrefs(ctx).edit().putString(KEY_VAULT_DECOY_PIN_HASH, hash).apply()
+        return true
+    }
+
+    fun hasVaultRecovery(ctx: Context): Boolean =
+        !getPrefs(ctx).getString("vault_recovery_hash", "").isNullOrBlank()
+
+    fun saveVaultRecovery(ctx: Context, code: String) {
+        val salt = VaultSecurityPlus.generateSaltB64()
+        getPrefs(ctx).edit()
+            .putString("vault_recovery_salt", salt)
+            .putString("vault_recovery_hash", VaultSecurityPlus.hashPin(code, salt))
+            .apply()
+    }
+
+    fun clearVaultRecovery(ctx: Context) {
+        getPrefs(ctx).edit().remove("vault_recovery_hash").remove("vault_recovery_salt").apply()
+    }
+
+    fun checkVaultRecovery(ctx: Context, code: String): Boolean {
+        val salt = getPrefs(ctx).getString("vault_recovery_salt", "").orEmpty()
+        val clean = code.uppercase().filter { it.isLetterOrDigit() }
+        return salt.isNotBlank() &&
+            VaultSecurityPlus.hashPin(clean, salt) == getPrefs(ctx).getString("vault_recovery_hash", "")
+    }
+
     fun verifyVaultPin(ctx: Context, enteredPin: String): VaultPinUnlockOutcome {
         val prefs = getPrefs(ctx)
         val salt = prefs.getString(KEY_VAULT_PIN_SALT, "").orEmpty()

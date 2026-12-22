@@ -185,10 +185,10 @@ interface DownloadTaskDao {
     @Query("UPDATE download_tasks SET status = 'QUEUED' WHERE status = 'DOWNLOADING'")
     suspend fun recoverInterruptedDownloads()
 
-    @Query("UPDATE download_tasks SET deletedAtMs = :deletedAtMs WHERE id = :id")
+    @Query("UPDATE download_tasks SET deletedAtMs = :deletedAtMs WHERE id = :id AND isPrivateVault = 0")
     suspend fun moveToTrash(id: Long, deletedAtMs: Long)
 
-    @Query("UPDATE download_tasks SET deletedAtMs = :deletedAtMs WHERE id IN (:ids)")
+    @Query("UPDATE download_tasks SET deletedAtMs = :deletedAtMs WHERE id IN (:ids) AND isPrivateVault = 0")
     suspend fun moveToTrashByIds(ids: List<Long>, deletedAtMs: Long)
 
     @Query("UPDATE download_tasks SET deletedAtMs = 0 WHERE id = :id")

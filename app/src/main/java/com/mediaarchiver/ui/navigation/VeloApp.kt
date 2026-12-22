@@ -248,6 +248,7 @@ fun VeloApp(
         var showGlobalSearch by remember { mutableStateOf(false) }
         var showHomeDriveSheet by remember { mutableStateOf(false) }
         var showGlobalPaywall by remember { mutableStateOf(false) }
+        com.mediaarchiver.ui.screens.VaultHost(libraryViewModel)
         val allLibraryTasks by repository.libraryTasks.collectAsStateWithLifecycle(initialValue = emptyList())
         val allQueueTasks by queueViewModel.queueTasks.collectAsStateWithLifecycle()
 

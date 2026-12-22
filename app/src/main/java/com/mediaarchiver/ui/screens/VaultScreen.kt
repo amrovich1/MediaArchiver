@@ -1,5 +1,7 @@
 package com.mediaarchiver.ui.screens
 
+import com.mediaarchiver.ui.designsystem.VeloDialog
+import androidx.compose.runtime.LaunchedEffect
 import android.content.Context
 import android.content.ContextWrapper
 import androidx.activity.compose.BackHandler
@@ -98,6 +100,21 @@ fun VaultScreen(
 
     val biometricAvailable = remember(context) {
         context.findVaultFragmentActivity()?.let { BiometricAuthHelper.isAvailable(it) } == true
+    }
+
+    var dialog by remember { mutableStateOf<VaultDialog?>(null) }
+    var viewing by remember { mutableStateOf<DownloadTaskEntity?>(null) }
+    var deleting by remember { mutableStateOf<DownloadTaskEntity?>(null) }
+    val isDecoy by libraryViewModel.decoyVaultMode.collectAsStateWithLifecycle()
+
+    LaunchedEffect(isUnlocked, isDecoy, hasPinConfigured) {
+        if (!isUnlocked) {
+            viewing = null
+            deleting = null
+            if (dialog != VaultDialog.RECOVER) dialog = null
+        } else if (!isDecoy && !VeloSecurePrefs.hasVaultRecovery(context)) {
+            dialog = VaultDialog.SHOW_CODE
+        }
     }
 
     fun tryBiometricUnlock() {
@@ -362,6 +379,14 @@ fun VaultScreen(
                         }
                     }
 
+                    if (hasPinConfigured) {
+                        VeloButton(
+                            text = if (isArabic) "نسيت الرمز؟" else "Forgot PIN?",
+                            variant = VeloButtonVariant.Ghost,
+                            onClick = { dialog = VaultDialog.RECOVER }
+                        )
+                    }
+
                     VeloButton(
                         text = if (!hasPinConfigured) {
                             if (setupStepConfirm) (if (isArabic) "تأكيد وحفظ الرمز" else "Confirm & Save PIN")
@@ -401,11 +426,7 @@ fun VaultScreen(
                         variant = VeloButtonVariant.Secondary,
                         accentColor = vaultPalette.primary,
                         onClick = {
-                            hasPinConfigured = false
-                            setupStepConfirm = false
-                            pendingFirstPin = ""
-                            pinBuffer = ""
-                            libraryViewModel.setPrivateVaultUnlocked(false)
+                            dialog = VaultDialog.CHANGE_PIN
                         },
                         modifier = Modifier.weight(1f).testTag("vault_change_pin_button")
                     )
@@ -418,6 +439,12 @@ fun VaultScreen(
                         modifier = Modifier.weight(1f).testTag("vault_lock_button")
                     )
                 }
+
+                VeloButton(
+                    text = if (isArabic) "الرمز المموّه" else "Decoy PIN",
+                    variant = VeloButtonVariant.Ghost,
+                    onClick = { dialog = VaultDialog.DECOY }
+                )
 
                 if (vaultTasks.isEmpty()) {
                     Box(
@@ -440,7 +467,10 @@ fun VaultScreen(
                             VeloBentoCard(
                                 tone = VeloCardTone.Default,
                                 contentPadding = PaddingValues(12.dp),
-                                onClick = { onPlayTask(task, task.isAudioOnly) },
+                                onClick = {
+                                    if (isViewableInVault(task)) viewing = task
+                                    else onPlayTask(task, task.isAudioOnly)
+                                },
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Row(
@@ -491,6 +521,13 @@ fun VaultScreen(
                                             )
                                         }
                                     }
+                                    IconButton(onClick = { deleting = task }) {
+                                        Icon(
+                                            imageVector = VeloIcons.Delete,
+                                            contentDescription = if (isArabic) "حذف نهائي" else "Delete forever",
+                                            tint = colors.danger
+                                        )
+                                    }
                                     IconButton(
                                         onClick = {
                                             libraryViewModel.togglePrivateVault(task, onFail = {
@@ -513,6 +550,27 @@ fun VaultScreen(
                 }
             }
         }
+
+        dialog?.let { VaultPinDialog(it, isArabic, onShowMessage) { dialog = null } }
+        VeloDialog(
+            visible = deleting != null,
+            onDismiss = { deleting = null },
+            title = if (isArabic) "حذف نهائي؟" else "Delete forever?",
+            confirmLabel = if (isArabic) "حذف" else "Delete",
+            dismissLabel = str(R.string.action_cancel),
+            destructive = true,
+            onConfirm = {
+                deleting?.let { libraryViewModel.deleteItem(it, true) }
+                deleting = null
+            }
+        ) {
+            Text(
+                text = if (isArabic) "لا يمكن استرجاع هذا الملف بعد الحذف." else "This file can’t be recovered.",
+                style = VeloDS.type.body,
+                color = colors.textSecondary
+            )
+        }
+        viewing?.let { VaultViewer(it, isArabic) { viewing = null } }
     }
 }
 

@@ -1234,9 +1234,7 @@ fun LibraryScreen(
                         onShowMessage(if (isArabicVault) "الرمز غير صحيح" else "Incorrect PIN")
                     }
                     VaultPinUnlockOutcome.NOT_CONFIGURED -> {
-                        viewModel.setDecoyVaultMode(false)
-                        viewModel.setPrivateVaultUnlocked(true)
-                        viewModel.onFilterChange(LibraryFilter.PRIVATE_VAULT)
+                        onShowMessage(if (isArabicVault) "أنشئ رمز PIN من صفحة الخزنة أولاً" else "Create a PIN on the Vault page first")
                         showVaultPinPrompt = false
                         vaultPinEntry = ""
                     }

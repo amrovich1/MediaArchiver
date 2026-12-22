@@ -815,6 +815,10 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
             if (_detailTaskId.value == task.id) {
                 _detailTaskId.value = null
             }
+            if (task.isPrivateVault) {
+                com.mediaarchiver.security.VaultStore.delete(getApplication(), task.id)
+                return@launch
+            }
             repository.moveToTrash(task.id)
         }
     }
