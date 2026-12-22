@@ -1316,13 +1316,27 @@ object VeloSecurePrefs {
             .apply()
     }
 
+    fun vaultPinLength(ctx: Context): Int = getPrefs(ctx).getInt("vault_pin_length", 0)
+
+    fun saveVaultPinLength(ctx: Context, length: Int) {
+        getPrefs(ctx).edit().putInt("vault_pin_length", length).apply()
+    }
+
+    /** For PINs made before lengths were stored; skipped with a decoy, whose length may differ. */
+    fun learnVaultPinLength(ctx: Context, length: Int) {
+        if (getPrefs(ctx).getString(KEY_VAULT_DECOY_PIN_HASH, "").isNullOrBlank()) saveVaultPinLength(ctx, length)
+    }
+
     /** Keeps the salt so the decoy PIN stays valid. */
     fun setVaultRealPin(ctx: Context, pin: String): Boolean {
         val salt = getPrefs(ctx).getString(KEY_VAULT_PIN_SALT, "").orEmpty()
         if (salt.isBlank()) return false
         val hash = VaultSecurityPlus.hashPin(pin, salt)
         if (hash == getPrefs(ctx).getString(KEY_VAULT_DECOY_PIN_HASH, "")) return false
-        getPrefs(ctx).edit().putString(KEY_VAULT_REAL_PIN_HASH, hash).apply()
+        val changedLength = pin.length != vaultPinLength(ctx)
+        getPrefs(ctx).edit().putString(KEY_VAULT_REAL_PIN_HASH, hash).apply {
+            if (changedLength) remove(KEY_VAULT_DECOY_PIN_HASH)
+        }.putInt("vault_pin_length", pin.length).apply()
         return true
     }
 
@@ -1330,6 +1344,7 @@ object VeloSecurePrefs {
     fun setVaultDecoyPin(ctx: Context, pin: String): Boolean {
         val salt = getPrefs(ctx).getString(KEY_VAULT_PIN_SALT, "").orEmpty()
         if (salt.isBlank()) return false
+        if (pin.isNotBlank() && vaultPinLength(ctx) > 0 && pin.length != vaultPinLength(ctx)) return false
         val hash = if (pin.isBlank()) "" else VaultSecurityPlus.hashPin(pin, salt)
         if (hash.isNotBlank() && hash == getPrefs(ctx).getString(KEY_VAULT_REAL_PIN_HASH, "")) return false
         getPrefs(ctx).edit().putString(KEY_VAULT_DECOY_PIN_HASH, hash).apply()

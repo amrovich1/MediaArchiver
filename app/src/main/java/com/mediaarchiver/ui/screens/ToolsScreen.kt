@@ -1,5 +1,7 @@
 package com.mediaarchiver.ui.screens
 
+import androidx.compose.material.icons.rounded.CloudSync
+import androidx.compose.material.icons.Icons
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -84,8 +86,17 @@ fun ToolsScreen(
     val isArabic = LocalLocalizedContext.current.resources.configuration.locales[0]?.language == "ar"
     val isProActive = entitlement.isProActive
 
-    var powerSheetTab by remember { mutableStateOf<PowerToolsTab?>(null) }
-    var studioPreset by remember { mutableStateOf(com.mediaarchiver.studio.StudioConversionPreset.AUDIO_AAC) }
+    var toolPage by remember { mutableStateOf<ToolPage?>(null) }
+    toolPage?.let { page ->
+        VeloToolPage(
+            page = page,
+            isProActive = isProActive,
+            onOpenPaywall = onOpenPaywall,
+            onShowMessage = onShowMessage,
+            onBack = { toolPage = null }
+        )
+        return
+    }
 
     Box(
         modifier = modifier.fillMaxSize(),
@@ -192,7 +203,7 @@ fun ToolsScreen(
                 icon = VeloIcons.QrCode,
                 isLockedPro = !isProActive,
                 testTag = "tool_card_lan_qr",
-                onClick = { if (!isProActive) onOpenPaywall() else powerSheetTab = PowerToolsTab.LAN_QR }
+                onClick = { if (!isProActive) onOpenPaywall() else toolPage = ToolPage.LAN }
             )
 
             ToolActionCard(
@@ -205,7 +216,20 @@ fun ToolsScreen(
                 icon = VeloIcons.Smart,
                 isLockedPro = !isProActive,
                 testTag = "tool_card_automation",
-                onClick = { if (!isProActive) onOpenPaywall() else powerSheetTab = PowerToolsTab.AUTOMATION_WEBDAV }
+                onClick = { if (!isProActive) onOpenPaywall() else toolPage = ToolPage.AUTOMATION }
+            )
+
+            ToolActionCard(
+                title = if (isArabic) "المزامنة السحابية" else "Cloud sync",
+                subtitle = if (isArabic) "ارفع تحميلاتك إلى خادمك" else "Upload downloads to your server",
+                badgeText = if (isProActive) (if (isArabic) "مفتوح" else "UNLOCKED") else "PRO",
+                badgeColor = if (isProActive) VeloDS.states.success else premiumPalette.labelColor(colors.isDark),
+                accentColor = toolsPalette.primary,
+                softColor = toolsPalette.soft(colors.isDark),
+                icon = Icons.Rounded.CloudSync,
+                isLockedPro = !isProActive,
+                testTag = "tool_card_cloud_sync",
+                onClick = { if (!isProActive) onOpenPaywall() else toolPage = ToolPage.SYNC }
             )
 
             ToolActionCard(
@@ -272,15 +296,6 @@ fun ToolsScreen(
         }
     }
 
-    VeloPowerToolsSheet(
-        visible = powerSheetTab != null,
-        initialTab = powerSheetTab ?: PowerToolsTab.STUDIO,
-        initialStudioPreset = studioPreset,
-        isProActive = isProActive,
-        onOpenPaywall = onOpenPaywall,
-        onShowMessage = onShowMessage,
-        onDismiss = { powerSheetTab = null }
-    )
 }
 
 @Composable

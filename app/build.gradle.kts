@@ -41,6 +41,8 @@ android {
         }
         create("full") {
             dimension = "distribution"
+            // Private owner APK only: -PveloOwner=true unlocks Premium for whoever installs it.
+            buildConfigField("boolean", "OWNER_BUILD", "${project.findProperty("veloOwner") == "true"}")
             buildConfigField("boolean", "IS_PLAY_EDITION", "false")
             buildConfigField("boolean", "ENABLE_YTDLP", "true")
             buildConfigField("boolean", "ENABLE_SELF_UPDATER", "true")

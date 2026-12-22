@@ -139,7 +139,7 @@ internal fun VaultPinDialog(
             !removingDecoy && (pin.length < 4 || pin != again) ->
                 if (ar) "أدخل رمزين متطابقين من 4 إلى 6 أرقام" else "Enter two matching 4–6 digit PINs"
             mode == VaultDialog.DECOY && !VeloSecurePrefs.setVaultDecoyPin(context, pin) ->
-                if (ar) "اختر رمزاً مختلفاً" else "Choose a different PIN"
+                if (ar) "اختر رمزاً مختلفاً بنفس عدد أرقام رمزك" else "Use a different PIN with the same length as yours"
             mode != VaultDialog.DECOY && !VeloSecurePrefs.setVaultRealPin(context, pin) ->
                 if (ar) "اختر رمزاً مختلفاً" else "Choose a different PIN"
             else -> null

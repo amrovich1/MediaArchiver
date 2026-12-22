@@ -1,5 +1,17 @@
 package com.mediaarchiver.ui.screens
 
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.material.icons.automirrored.rounded.Backspace
+import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.animateColorAsState
 import com.mediaarchiver.ui.designsystem.VeloDialog
 import androidx.compose.runtime.LaunchedEffect
 import android.content.Context
@@ -117,6 +129,27 @@ fun VaultScreen(
         }
     }
 
+    var success by remember { mutableStateOf<Boolean?>(null) } // value = decoy
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    val reduce = VeloDS.reduceMotion
+    val dotColor by animateColorAsState(
+        if (success != null) Color(0xFF58CC02) else vaultPalette.primary, label = "vault_dot"
+    )
+    val dotScale by animateFloatAsState(
+        if (success != null && !reduce) 1.25f else 1f,
+        animationSpec = VeloMotion.bouncySpring(reduce), label = "vault_pop"
+    )
+    LaunchedEffect(success) {
+        val decoy = success ?: return@LaunchedEffect
+        if (!reduce) kotlinx.coroutines.delay(550)
+        if (lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) {
+            libraryViewModel.setDecoyVaultMode(decoy)
+            libraryViewModel.setPrivateVaultUnlocked(true)
+        }
+        pinBuffer = ""
+        success = null
+    }
+
     fun tryBiometricUnlock() {
         val act = context.findVaultFragmentActivity() ?: return
         BiometricAuthHelper.authenticate(
@@ -133,7 +166,7 @@ fun VaultScreen(
     }
 
     fun onDigit(digit: String) {
-        if (pinBuffer.length >= 6) return
+        if (success != null || pinBuffer.length >= 6) return
         errorMsg = null
         pinBuffer += digit
     }
@@ -145,7 +178,7 @@ fun VaultScreen(
         }
     }
 
-    fun submitPin() {
+    fun submitPin(final: Boolean = true) {
         if (pinBuffer.length < 4) {
             errorMsg = if (isArabic) "أدخل 4 أرقام على الأقل" else "Enter at least 4 digits"
             return
@@ -159,6 +192,7 @@ fun VaultScreen(
             } else {
                 if (pinBuffer == pendingFirstPin) {
                     VeloSecurePrefs.setVaultPins(context, pinBuffer, "")
+                    VeloSecurePrefs.saveVaultPinLength(context, pinBuffer.length)
                     hasPinConfigured = true
                     setupStepConfirm = false
                     pendingFirstPin = ""
@@ -177,18 +211,15 @@ fun VaultScreen(
         } else {
             when (VeloSecurePrefs.verifyVaultPin(context, pinBuffer)) {
                 VaultPinUnlockOutcome.REAL_VAULT -> {
-                    libraryViewModel.setDecoyVaultMode(false)
-                    libraryViewModel.setPrivateVaultUnlocked(true)
-                    pinBuffer = ""
+                    VeloSecurePrefs.learnVaultPinLength(context, pinBuffer.length)
                     errorMsg = null
+                    success = false
                 }
                 VaultPinUnlockOutcome.DECOY_EMPTY_VAULT -> {
-                    libraryViewModel.setDecoyVaultMode(true)
-                    libraryViewModel.setPrivateVaultUnlocked(true)
-                    pinBuffer = ""
                     errorMsg = null
+                    success = true
                 }
-                VaultPinUnlockOutcome.INVALID_PIN -> {
+                VaultPinUnlockOutcome.INVALID_PIN -> if (final) {
                     errorMsg = if (isArabic) "رمز PIN غير صحيح" else "Incorrect PIN"
                     pinBuffer = ""
                 }
@@ -197,6 +228,14 @@ fun VaultScreen(
                     pinBuffer = ""
                 }
             }
+        }
+    }
+
+    fun autoSubmit() {
+        if (!hasPinConfigured || success != null) return
+        val length = VeloSecurePrefs.vaultPinLength(context)
+        if (pinBuffer.length >= 4 && (length == 0 || pinBuffer.length == length)) {
+            submitPin(final = length > 0 || pinBuffer.length == 6)
         }
     }
 
@@ -289,7 +328,8 @@ fun VaultScreen(
                 Column(
                     modifier = Modifier
                         .weight(1f)
-                        .fillMaxWidth(),
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(VeloSpacing.md, Alignment.CenterVertically)
                 ) {
@@ -314,9 +354,10 @@ fun VaultScreen(
                             Box(
                                 modifier = Modifier
                                     .size(if (filled) 16.dp else 13.dp)
+                                    .graphicsLayer { scaleX = dotScale; scaleY = dotScale }
                                     .clip(CircleShape)
-                                    .background(if (filled) vaultPalette.primary else colors.surfaceHigh)
-                                    .border(1.5.dp, if (filled) vaultPalette.primary else colors.hairline, CircleShape)
+                                    .background(if (filled) dotColor else colors.surfaceHigh)
+                                    .border(1.5.dp, if (filled) dotColor else colors.hairline, CircleShape)
                             )
                         }
                     }
@@ -337,6 +378,7 @@ fun VaultScreen(
                         listOf("7", "8", "9"),
                         listOf("BIO", "0", "DEL")
                     )
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                     Column(
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                         modifier = Modifier.widthIn(max = 300.dp)
@@ -361,7 +403,7 @@ fun VaultScreen(
                                         }
                                         "DEL" -> VaultKeyButton(
                                             label = null,
-                                            icon = VeloIcons.Back,
+                                            icon = Icons.AutoMirrored.Rounded.Backspace,
                                             accentColor = colors.textSecondary,
                                             modifier = Modifier.weight(1f).testTag("vault_del_key"),
                                             onClick = ::onBackspace
@@ -371,12 +413,13 @@ fun VaultScreen(
                                             icon = null,
                                             accentColor = colors.textPrimary,
                                             modifier = Modifier.weight(1f).testTag("vault_key_$key"),
-                                            onClick = { onDigit(key) }
+                                            onClick = { onDigit(key); autoSubmit() }
                                         )
                                     }
                                 }
                             }
                         }
+                    }
                     }
 
                     if (hasPinConfigured) {
@@ -387,6 +430,7 @@ fun VaultScreen(
                         )
                     }
 
+                    if (!hasPinConfigured) {
                     VeloButton(
                         text = if (!hasPinConfigured) {
                             if (setupStepConfirm) (if (isArabic) "تأكيد وحفظ الرمز" else "Confirm & Save PIN")
@@ -398,9 +442,10 @@ fun VaultScreen(
                         variant = VeloButtonVariant.Primary,
                         accentColor = vaultPalette.primary,
                         fillWidth = true,
-                        onClick = ::submitPin,
+                        onClick = { submitPin() },
                         modifier = Modifier.widthIn(max = 300.dp).testTag("vault_submit_pin")
                     )
+                    }
 
                     if (biometricAvailable && hasPinConfigured) {
                         VeloButton(
@@ -587,6 +632,11 @@ private fun VaultKeyButton(
     val haptics = rememberVeloHaptics()
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
+    val keyColor by animateColorAsState(
+        targetValue = if (pressed) lerp(colors.surface, VeloDS.sections.accounts.primary, 0.28f) else colors.surface,
+        animationSpec = tween(if (pressed) 40 else 320),
+        label = "vault_key_color"
+    )
     val pressOffset by animateDpAsState(
         targetValue = if (pressed && !reduceMotion) 3.dp else 0.dp,
         animationSpec = VeloMotion.bouncySpring(reduceMotion),
@@ -613,7 +663,7 @@ private fun VaultKeyButton(
                 .fillMaxSize()
                 .offset(y = pressOffset)
                 .clip(shape)
-                .background(colors.surface)
+                .background(keyColor)
                 .border(1.5.dp, colors.hairline, shape),
             contentAlignment = Alignment.Center
         ) {

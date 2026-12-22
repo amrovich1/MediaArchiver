@@ -2,6 +2,10 @@ package com.mediaarchiver.monetization
 
 import android.app.Activity
 import android.content.Context
+import com.mediaarchiver.BuildConfig
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import com.mediaarchiver.security.VeloSecurePrefs
 import com.mediaarchiver.system.LauncherIconManager
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -24,7 +28,27 @@ private class FullSignedCodeBillingGateway(
     override val supportsPlayBilling: Boolean = false
     override val supportsOfflineSignedCodes: Boolean = true
 
+    private val authority: EntitlementAuthority = OfflineSignedAuthority
+
+    private fun revalidate() {
+        val current = _entitlement.value
+        if (BuildConfig.OWNER_BUILD || current.activeProductId.isBlank()) return
+        CoroutineScope(Dispatchers.Main).launch {
+            val status = authority.status(current.activeProductId)
+            val expiry = status.expiresAtMs
+            if (status.revoked || (expiry != null && expiry < System.currentTimeMillis())) clearEntitlement()
+        }
+    }
+
     private fun resolveOwnerOrSaved(): ProEntitlementState {
+        if (BuildConfig.OWNER_BUILD) {
+            return ProEntitlementState(
+                isProActive = true,
+                source = EntitlementSource.SIGNED_CODE,
+                activeProductId = "owner",
+                discountPct = 100
+            )
+        }
         val saved = VeloSecurePrefs.loadProEntitlement(ctx)
         return if (saved.isProActive && !saved.isExpiredAt()) {
             saved
@@ -49,6 +73,7 @@ private class FullSignedCodeBillingGateway(
 
     override fun start() {
         _entitlement.value = resolveOwnerOrSaved()
+        revalidate()
     }
 
     override fun launchPurchase(activity: Activity, plan: ProPlanId) {
@@ -71,7 +96,7 @@ private class FullSignedCodeBillingGateway(
     }
 
     override fun redeemSignedCode(rawCode: String): CodeRedeemOutcome {
-        when (val verified = EntitlementCodeVerifier.verify(rawCode)) {
+        when (val verified = authority.verify(rawCode)) {
             is CodeVerifyResult.Invalid -> {
                 return CodeRedeemOutcome.Rejected(verified.reason)
             }
@@ -126,10 +151,6 @@ private class FullSignedCodeBillingGateway(
     }
 
     override fun clearEntitlement() {
-        val current = _entitlement.value
-        if (current.source == EntitlementSource.SIGNED_CODE && current.activeProductId.isNotBlank()) {
-            VeloSecurePrefs.unmarkCodeRedeemed(ctx, current.activeProductId)
-        }
         VeloSecurePrefs.clearProEntitlement(ctx)
         if (LauncherIconManager.isGoldEnabled(ctx)) {
             LauncherIconManager.applyLauncherColor(ctx, useGold = false)

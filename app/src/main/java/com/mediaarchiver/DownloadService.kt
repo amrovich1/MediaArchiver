@@ -297,7 +297,8 @@ class DownloadService : Service() {
             for (task in candidates) {
                 val autoMatch = com.mediaarchiver.domain.AutomationRecipesEngine.evaluate(
                     task.pageSourceUrl.ifBlank { task.url },
-                    automationRules
+                    automationRules,
+                    task.isAudioOnly
                 )
                 val needsCharging = task.requireCharging || currentPrefs.scheduleChargingOnly
                 when {
@@ -440,7 +441,8 @@ class DownloadService : Service() {
             profileCategory = category,
             profileSubfolder = com.mediaarchiver.domain.AutomationRecipesEngine.evaluate(
                 task.pageSourceUrl.ifBlank { task.url },
-                com.mediaarchiver.security.VeloSecurePrefs.loadAutomationRules(this)
+                com.mediaarchiver.security.VeloSecurePrefs.loadAutomationRules(this),
+                    task.isAudioOnly
             )?.targetSubfolder?.takeIf { it.isNotBlank() } ?: profile.subfolder,
             existsPolicy = profile.existsPolicy,
             openAfterDownload = profile.openAfterDownload,

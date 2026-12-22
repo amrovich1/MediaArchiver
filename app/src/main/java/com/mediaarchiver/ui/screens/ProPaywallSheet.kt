@@ -115,6 +115,15 @@ fun ProPaywallSheet(
 
     var selectedPlan by remember(visible) { mutableStateOf(ProPlanId.YEARLY) }
     var showRedeemSheet by remember(visible) { mutableStateOf(false) }
+    var payPlan by remember { mutableStateOf<ProPlanId?>(null) }
+    payPlan?.let { plan ->
+        ManualPaymentDialog(
+            price = manualPrice(plan, entitlement.discountPct),
+            discountPct = entitlement.discountPct,
+            onHaveCode = { payPlan = null; showRedeemSheet = true },
+            onClose = { payPlan = null }
+        )
+    }
     var codeDraft by remember(showRedeemSheet) { mutableStateOf("") }
     var previewPayload by remember(showRedeemSheet) { mutableStateOf<VerifiedEntitlementPayload?>(null) }
     var previewError by remember(showRedeemSheet) { mutableStateOf<String?>(null) }
@@ -553,7 +562,9 @@ fun ProPaywallSheet(
                                     }
                                     Spacer(modifier = Modifier.width(8.dp))
                                     Text(
-                                        text = if (item.isAvailableFromStore) item.formattedPrice else plan.egpLabel,
+                                        text = if (item.isAvailableFromStore) item.formattedPrice
+                                            else if (!supportsPlayBilling && entitlement.discountPct in 1..99) "EGP ${manualPrice(plan, entitlement.discountPct)}"
+                                            else plan.egpLabel,
                                         style = VeloDS.type.title.copy(fontWeight = FontWeight.ExtraBold),
                                         color = Color(0xFFB45309),
                                         maxLines = 1,
@@ -587,7 +598,7 @@ fun ProPaywallSheet(
                                 if (supportsPlayBilling) {
                                     onPurchasePlan(selectedPlan)
                                 } else {
-                                    showRedeemSheet = true
+                                    payPlan = selectedPlan
                                 }
                             }
                             .padding(bottom = ctaLip)
@@ -908,4 +919,57 @@ private fun reasonMessage(reason: CodeRejectReason, isArabic: Boolean): String =
     CodeRejectReason.ALREADY_REDEEMED -> if (isArabic) "تم استخدام هذا الكود مسبقاً" else "Code already redeemed"
     CodeRejectReason.MALFORMED -> if (isArabic) "صيغة الكود غير صحيحة" else "Malformed entitlement code"
     CodeRejectReason.UNSUPPORTED_FOR_FLAVOR -> if (isArabic) "استخدم كود خصم Play" else "Use Play Promo Code"
+}
+
+private fun manualPrice(plan: ProPlanId, discountPct: Int): Int {
+    val base = when (plan) {
+        ProPlanId.WEEKLY -> 19
+        ProPlanId.MONTHLY -> 49
+        ProPlanId.YEARLY -> 299
+        ProPlanId.LIFETIME -> 599
+    }
+    val off = if (discountPct in 1..99) discountPct else 0
+    return (base * (100 - off) + 99) / 100
+}
+
+@Composable
+private fun ManualPaymentDialog(price: Int, discountPct: Int, onHaveCode: () -> Unit, onClose: () -> Unit) {
+    val ar = LocalLocalizedContext.current.resources.configuration.locales[0]?.language == "ar"
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+    val numbers = listOf(
+        "InstaPay" to com.mediaarchiver.monetization.FlavorPayment.INSTAPAY,
+        "Vodafone Cash" to com.mediaarchiver.monetization.FlavorPayment.VODAFONE_CASH
+    ).filter { it.second.isNotBlank() }
+    androidx.compose.ui.window.Dialog(
+        onDismissRequest = onClose,
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+    com.mediaarchiver.ui.designsystem.VeloDialog(
+        visible = true,
+        onDismiss = onClose,
+        title = if (ar) "الدفع: $price جنيه" else "Pay EGP $price",
+        confirmLabel = if (ar) "لدي كود التفعيل" else "I have my code",
+        dismissLabel = if (ar) "إغلاق" else "Close",
+        onConfirm = onHaveCode
+    ) {
+        if (discountPct in 1..99) {
+            Text(if (ar) "بعد خصم $discountPct%" else "After $discountPct% off", color = VeloDS.colors.textSecondary)
+        }
+        Text(
+            if (numbers.isEmpty()) {
+                if (ar) "تواصل مع مالك التطبيق للدفع واستلام الكود." else "Contact the app owner to pay and get your code."
+            } else {
+                if (ar) "حوّل المبلغ ثم أرسل الإيصال للمالك لتستلم الكود. اضغط على الرقم لنسخه." else "Transfer the amount, send the receipt to the owner, and receive your code. Tap a number to copy."
+            },
+            color = VeloDS.colors.textPrimary
+        )
+        numbers.forEach { (name, number) ->
+            com.mediaarchiver.ui.designsystem.VeloButton(
+                text = "$name: $number",
+                variant = com.mediaarchiver.ui.designsystem.VeloButtonVariant.Secondary,
+                onClick = { clipboard.setText(androidx.compose.ui.text.AnnotatedString(number)) }
+            )
+        }
+    }
+    }
 }

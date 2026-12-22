@@ -89,7 +89,6 @@ fun SettingsScreen(
     var paywallFocusRedeem by remember { mutableStateOf(false) }
     var confirmClearCache by remember { mutableStateOf(false) }
     var confirmResetSection by remember { mutableStateOf<SettingsSection?>(null) }
-    var powerToolsTab by remember { mutableStateOf<PowerToolsTab?>(null) }
     var showPrivacySheet by remember { mutableStateOf(false) }
     var showLicensesSheet by remember { mutableStateOf(false) }
     var activeSectionName by remember { mutableStateOf<String?>(null) } // closed per entry, identity rule
@@ -654,15 +653,6 @@ fun SettingsScreen(
                                     else "Never share cookie files; Velo stores them encrypted locally only.",
                                     onClick = { activeSectionName = SettingsSection.PRIVACY.name }
                                 )
-                                SettingsDrillInRow(
-                                    title = if (isArabic) "رمز الخزنة والرمز المموه (PIN)" else "Vault PIN & Decoy Mode",
-                                    icon = VeloIcons.Privacy,
-                                    tint = VeloDS.sections.browser.primary,
-                                    isArabic = isArabic,
-                                    infoBenefit = if (isArabic) "رمز سري للخزنة ورمز مموه يفتح مكتبة عادية." else "A vault PIN plus a decoy PIN that opens a normal library.",
-                                    infoRisk = if (isArabic) "لو نسيت الرمز ممكن تفقد الوصول للخزنة." else "Forgetting the PIN can lock you out of the vault.",
-                                    onClick = { powerToolsTab = PowerToolsTab.DECOY_PIN }
-                                )
                             }
                         }
                     }
@@ -881,17 +871,6 @@ fun SettingsScreen(
             initialFocusRedeem = paywallFocusRedeem
         )
 
-        VeloPowerToolsSheet(
-            visible = powerToolsTab != null,
-            initialTab = powerToolsTab ?: PowerToolsTab.STUDIO,
-            isProActive = entitlement.isProActive,
-            onOpenPaywall = {
-                powerToolsTab = null
-                showProPaywallSheet = true
-            },
-            onShowMessage = onShowMessage,
-            onDismiss = { powerToolsTab = null }
-        )
 
         PrivacyPolicySheet(
             visible = showPrivacySheet,
