@@ -134,6 +134,7 @@ private class FullSignedCodeBillingGateway(
                     )
                 } else {
                     val coupon = _entitlement.value.copy(
+                        discountPlan = payload.plan,
                         discountPct = payload.discountPct,
                         note = payload.note
                     )

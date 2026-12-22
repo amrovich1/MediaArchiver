@@ -48,6 +48,8 @@ object LanQrHelper {
             while (interfaces.hasMoreElements()) {
                 val nif = interfaces.nextElement()
                 if (!nif.isUp || nif.isLoopback) continue
+                // Mobile data and VPN addresses are not reachable from the local network.
+                if (listOf("rmnet", "ccmni", "tun", "dummy").any { nif.name.startsWith(it) }) continue
                 val addrs = nif.inetAddresses
                 while (addrs.hasMoreElements()) {
                     val addr = addrs.nextElement()
@@ -80,12 +82,17 @@ class LanTransferHttpServer(private val ctx: Context) {
     var serverPort: Int = 0
         private set
 
-    private val shareToken: String = UUID.randomUUID().toString().replace("-", "").take(16)
+    @Volatile
+    private var shareToken: String = ""
+
+    /** New secret for every session, so old links and codes stop working. */
+    private fun newToken(): String = UUID.randomUUID().toString().replace("-", "").take(16)
 
     fun start(
         onFileReceivedFromPc: (savedName: String) -> Unit
     ): String {
         stop()
+        shareToken = newToken()
         val ss = ServerSocket(0)
         serverSocket = ss
         serverPort = ss.localPort
@@ -94,10 +101,10 @@ class LanTransferHttpServer(private val ctx: Context) {
         scope.launch {
             while (!ss.isClosed) {
                 val client = runCatching { ss.accept() }.getOrNull() ?: break
-                launch { handleClient(client, onFileReceivedFromPc) }
+                launch { runCatching { handleClient(client, onFileReceivedFromPc) } }
             }
         }
-        return "http://$ip:$serverPort/"
+        return "http://$ip:$serverPort/p/$shareToken"
     }
 
     fun shareDownloadUrl(): String? {
@@ -110,6 +117,7 @@ class LanTransferHttpServer(private val ctx: Context) {
         runCatching { serverSocket?.close() }
         serverSocket = null
         serverPort = 0
+        shareUri = null
     }
 
     private fun handleClient(
@@ -160,7 +168,7 @@ class LanTransferHttpServer(private val ctx: Context) {
                 return
             }
 
-            if (method == "POST" && path.startsWith("/upload")) {
+            if (method == "POST" && path.startsWith("/upload/$shareToken?")) {
                 val contentLength = Regex("""(?im)^Content-Length:\s*(\d+)""")
                     .find(headerStr)?.groupValues?.getOrNull(1)?.toLongOrNull() ?: 0L
                 val rawName = Regex("""[?&]name=([^&\s]+)""").find(path)?.groupValues?.getOrNull(1)
@@ -208,26 +216,32 @@ class LanTransferHttpServer(private val ctx: Context) {
             }
 
             // Serve clean browser upload portal UI
+            if (method != "GET" || path != "/p/$shareToken") {
+                writeTextResponse(output, "403 Forbidden", "Scan the code shown on your phone. امسح الكود الظاهر على الموبايل.")
+                return
+            }
             val html = """
-                <!DOCTYPE html>
-                <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-                <title>Velo Send from PC</title>
-                <style>body{font-family:sans-serif;background:#0e1116;color:#f4f6fb;padding:24px;max-width:520px;margin:auto}
-                .card{background:#181d26;padding:20px;border-radius:14px;border:1px solid #2b3240}
-                button{background:#38d39f;color:#081014;border:none;padding:12px 18px;border-radius:10px;font-weight:700;cursor:pointer;margin-top:12px}
-                </style></head><body>
-                <div class="card"><h2>Velo — Send from PC</h2>
-                <p>Select any file from your computer to transfer directly over Wi-Fi into <b>Downloads/Velo/FromPC</b>:</p>
-                <input type="file" id="f"><br>
-                <button onclick="send()">Send to Phone</button>
-                <p id="s"></p></div>
-                <script>
+                <!doctype html><html><head><meta charset="utf-8">
+                <meta name="viewport" content="width=device-width,initial-scale=1"><title>Velo</title>
+                <style>
+                body{font-family:system-ui,sans-serif;background:#0b1220;color:#f8fafc;display:grid;place-items:center;min-height:100vh;margin:0}
+                main{background:#152033;border:2px solid #243049;border-radius:24px;padding:28px;width:min(90vw,380px);text-align:center}
+                input{width:100%;margin:16px 0;color:#f8fafc}
+                button{width:100%;background:#58cc02;color:#fff;border:0;border-bottom:4px solid #46a302;padding:14px;border-radius:16px;font-size:16px;font-weight:800;cursor:pointer}
+                button:disabled{opacity:.5}
+                </style></head><body><main>
+                <h2>Velo</h2><p dir="rtl">اختر ملفاً لإرساله للموبايل</p><p>Pick a file to send to your phone</p>
+                <input type="file" id="f"><button id="b" onclick="send()">إرسال · Send</button><p id="s"></p>
+                </main><script>
                 async function send(){
-                  const file=document.getElementById('f').files[0];
+                  const file=document.getElementById('f').files[0], s=document.getElementById('s'), b=document.getElementById('b');
                   if(!file){return;}
-                  document.getElementById('s').textContent='Uploading...';
-                  const res=await fetch('/upload?name='+encodeURIComponent(file.name),{method:'POST',body:file});
-                  document.getElementById('s').textContent=await res.text();
+                  b.disabled=true; s.textContent='جارٍ الإرسال… Sending…';
+                  try{
+                    const res=await fetch('/upload/$shareToken?name='+encodeURIComponent(file.name),{method:'POST',body:file});
+                    s.textContent=res.ok?'✓ تم الإرسال · Sent':'✗ فشل الإرسال · Failed';
+                  }catch(e){s.textContent='✗ الموبايل غير متاح · Phone not reachable';}
+                  b.disabled=false;
                 }
                 </script></body></html>
             """.trimIndent()

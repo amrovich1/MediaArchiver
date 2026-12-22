@@ -12,7 +12,7 @@ Usage:
   2) Issue a signed code (e.g. 100% off for 30 days, or 0 days = Lifetime):
      python3 tools/generate_code.py --priv tools/velo_private.pem --id VIP2026-01 --pct 100 --days 30 --note "Launch Gift"
      python3 tools/generate_code.py --priv tools/velo_private.pem --id LIFE-01 --pct 100 --days 0 --note "Lifetime VIP"
-     python3 tools/generate_code.py --priv tools/velo_private.pem --id PROMO50 --pct 50 --days 30 --exp-days 14
+     python3 tools/generate_code.py --priv tools/velo_private.pem --id PROMO50 --plan yearly --pct 50 --days 30 --exp-days 14
 """
 
 import argparse
@@ -40,17 +40,21 @@ def keygen(priv_path: str, pub_path: str) -> None:
     print(spki_b64)
 
 
-def sign_code(priv_path: str, code_id: str, pct: int, days: int, exp_days: int, note: str) -> str:
+def sign_code(priv_path: str, code_id: str, pct: int, days: int, exp_days: int, note: str, plan: str = "") -> str:
     if not (1 <= pct <= 100):
         raise ValueError("--pct must be 1..100")
     if days < 0:
         raise ValueError("--days must be >= 0 (0 = Lifetime)")
+    if pct < 100 and not plan:
+        raise ValueError("--plan is required for a discount code")
     payload = {
         "id": code_id.strip(),
         "pct": pct,
         "days": days,
         "tier": "pro",
     }
+    if plan:
+        payload["plan"] = plan
     if exp_days > 0:
         payload["exp"] = int(time.time()) + exp_days * 86400
     if note:
@@ -81,6 +85,7 @@ def main() -> int:
     parser.add_argument("--days", type=int, default=30, help="Entitlement days (0 = Lifetime)")
     parser.add_argument("--exp-days", type=int, default=0, help="Redemption deadline in days from now (0 = no expiry)")
     parser.add_argument("--note", default="", help="Optional label shown on activation")
+    parser.add_argument("--plan", choices=["weekly", "monthly", "yearly", "lifetime"], default="", help="Plan a discount applies to (required when --pct < 100)")
     args = parser.parse_args()
 
     if args.keygen:
@@ -92,7 +97,7 @@ def main() -> int:
         print(f"Private key not found at {args.priv}. Run --keygen first.", file=sys.stderr)
         return 1
 
-    code = sign_code(args.priv, args.id, args.pct, args.days, args.exp_days, args.note)
+    code = sign_code(args.priv, args.id, args.pct, args.days, args.exp_days, args.note, args.plan)
     print(code)
     return 0
 

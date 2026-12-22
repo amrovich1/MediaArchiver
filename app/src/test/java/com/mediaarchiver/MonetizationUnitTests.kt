@@ -93,7 +93,7 @@ class MonetizationUnitTests {
 
         val discountCode = signEntitlementCode(
             kp,
-            """{"id":"HALF-30D","pct":50,"days":30,"exp":1800000000,"tier":"pro","note":"Half off"}"""
+            """{"id":"HALF-30D","plan":"monthly","pct":50,"days":30,"exp":1800000000,"tier":"pro","note":"Half off"}"""
         )
         val discountRes = EntitlementCodeVerifier.verify(
             rawCode = discountCode,

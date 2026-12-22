@@ -17,7 +17,8 @@ data class VerifiedEntitlementPayload(
     val durationDays: Int, // 0 = Lifetime
     val expiresAtEpochSec: Long, // 0 = no redemption deadline
     val tier: String,
-    val note: String
+    val note: String,
+    val plan: String = "" // ProPlanId name a discount belongs to
 )
 
 sealed interface CodeVerifyResult {
@@ -86,6 +87,10 @@ object EntitlementCodeVerifier {
         if (codeId.isBlank() || pct !in 1..100 || days < 0) {
             return CodeVerifyResult.Invalid(CodeRejectReason.MALFORMED)
         }
+        val plan = obj["plan"]?.jsonPrimitive?.content?.trim()?.uppercase().orEmpty()
+        if (pct < 100 && ProPlanId.entries.none { it.name == plan }) {
+            return CodeVerifyResult.Invalid(CodeRejectReason.PLAN_MISSING)
+        }
         if (exp > 0L && nowEpochSec > exp) {
             return CodeVerifyResult.Invalid(CodeRejectReason.EXPIRED)
         }
@@ -93,6 +98,7 @@ object EntitlementCodeVerifier {
         return CodeVerifyResult.Valid(
             VerifiedEntitlementPayload(
                 codeId = codeId,
+                plan = plan,
                 discountPct = pct,
                 durationDays = days,
                 expiresAtEpochSec = exp,

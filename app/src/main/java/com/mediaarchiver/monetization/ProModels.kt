@@ -73,6 +73,7 @@ data class ProEntitlementState(
     val activeProductId: String = "",
     val expiresAtMs: Long = 0L, // 0L = Lifetime or inactive
     val discountPct: Int = 0, // Active discount coupon percentage (1..100)
+    val discountPlan: String = "",
     val note: String = "",
     val isPendingPurchase: Boolean = false,
     val billingStatusMessage: String = ""
@@ -119,5 +120,10 @@ enum class CodeRejectReason {
     INVALID_SIGNATURE,
     EXPIRED,
     ALREADY_REDEEMED,
-    UNSUPPORTED_FOR_FLAVOR
+    UNSUPPORTED_FOR_FLAVOR,
+    PLAN_MISSING
 }
+
+/** A coupon only discounts the plan it was issued for. */
+fun ProEntitlementState.discountFor(plan: ProPlanId): Int =
+    if (discountPct in 1..99 && discountPlan == plan.name) discountPct else 0

@@ -488,7 +488,10 @@ fun VaultScreen(
                 VeloButton(
                     text = if (isArabic) "الرمز المموّه" else "Decoy PIN",
                     variant = VeloButtonVariant.Ghost,
-                    onClick = { dialog = VaultDialog.DECOY }
+                    onClick = {
+                        if (VeloSecurePrefs.loadProEntitlement(context).isProActive) dialog = VaultDialog.DECOY
+                        else onShowMessage(if (isArabic) "الرمز المموّه ميزة Premium" else "Decoy PIN is a Premium feature")
+                    }
                 )
 
                 if (vaultTasks.isEmpty()) {

@@ -1193,6 +1193,7 @@ object VeloSecurePrefs {
             activeProductId = productId,
             expiresAtMs = expiresMs,
             discountPct = discountPct,
+            discountPlan = prefs.getString("pro_discount_plan", "").orEmpty(),
             note = note
         )
         if (state.isExpiredAt()) {
@@ -1209,6 +1210,7 @@ object VeloSecurePrefs {
             .putString(KEY_PRO_PRODUCT, state.activeProductId)
             .putLong(KEY_PRO_EXPIRES_MS, state.expiresAtMs)
             .putInt(KEY_PRO_DISCOUNT_PCT, state.discountPct)
+            .putString("pro_discount_plan", state.discountPlan)
             .putString(KEY_PRO_NOTE, state.note)
             .apply()
     }

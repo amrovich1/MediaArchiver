@@ -1,5 +1,6 @@
 package com.mediaarchiver.domain
 
+import kotlinx.coroutines.flow.MutableStateFlow
 import android.content.Context
 import android.net.Uri
 import androidx.work.Constraints
@@ -120,62 +121,91 @@ class WebDavSyncWorker(
 ) : CoroutineWorker(appContext, params) {
 
     override suspend fun doWork(): Result {
-        val config = VeloSecurePrefs.loadWebDavConfig(applicationContext)
-        if (!config.enabled || config.serverBaseUrl.isBlank()) {
-            return Result.success()
-        }
-        val baseUrl = config.serverBaseUrl.trimEnd('/')
-        val dao = VeloDatabase.getInstance(applicationContext).downloadTaskDao()
-        val recentCompleted = dao.getCompletedTasksOnce().takeLast(5)
-        if (recentCompleted.isEmpty()) return Result.success()
-
-        val tempDir = File(applicationContext.cacheDir, "webdav_stage").apply { mkdirs() }
+        val ctx = applicationContext
+        val config = VeloSecurePrefs.loadWebDavConfig(ctx)
+        if (!config.enabled || config.serverBaseUrl.isBlank()) return finish(Status(DONE))
+        val base = config.serverBaseUrl.trimEnd('/')
+        val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val sentKey = "sent_" + base.hashCode()
+        val sent = prefs.getStringSet(sentKey, emptySet()).orEmpty().toMutableSet()
+        // The query already excludes Secret Vault and trashed items.
+        val pending = VeloDatabase.getInstance(ctx).downloadTaskDao().getCompletedTasksOnce()
+            .filter { !it.isPrivateVault && !it.outputUri.isNullOrBlank() && it.id.toString() !in sent }
+        val dir = File(ctx.cacheDir, "webdav_stage").apply { mkdirs() }
         var uploaded = 0
-        for (task in recentCompleted) {
-            val uriStr = task.outputUri ?: continue
-            val uri = runCatching { Uri.parse(uriStr) }.getOrNull() ?: continue
-            val fileName = VeloUrlSecurity.sanitizeFileName("${task.title}.${task.targetFormat.ifBlank { "bin" }}")
-            val stageFile = File(tempDir, fileName)
-            val copied = runCatching {
-                applicationContext.contentResolver.openInputStream(uri)?.use { src ->
-                    FileOutputStream(stageFile).use { fos -> src.copyTo(fos) }
-                    true
-                } ?: false
-            }.getOrDefault(false)
-            if (copied && stageFile.exists() && stageFile.length() > 0L) {
-                val destUrl = "$baseUrl/${Uri.encode(fileName)}"
-                val res = WebDavClient.uploadFile(
-                    remoteFileUrl = destUrl,
-                    localFile = stageFile,
+        var failed = 0
+        var lastError = ""
+        for ((index, task) in pending.withIndex()) {
+            live.value = Status(RUNNING, index, pending.size)
+            // The id keeps two files with the same title from overwriting each other.
+            val name = VeloUrlSecurity.sanitizeFileName(
+                "${task.title.take(80)}_${task.id}.${task.targetFormat.ifBlank { "bin" }}"
+            )
+            val stage = File(dir, name)
+            try {
+                ctx.contentResolver.openInputStream(Uri.parse(task.outputUri))?.use { input ->
+                    FileOutputStream(stage).use { input.copyTo(it) }
+                } ?: error("unreadable")
+                val code = WebDavClient.uploadFile(
+                    remoteFileUrl = "$base/${Uri.encode(name)}",
+                    localFile = stage,
                     username = config.username,
                     password = config.password
-                )
-                if (res.isSuccess) uploaded++
-                stageFile.delete()
+                ).getOrThrow()
+                if (code !in 200..299) error("HTTP $code")
+                sent.add(task.id.toString())
+                prefs.edit().putStringSet(sentKey, sent.toSet()).apply()
+                uploaded++
+            } catch (e: Exception) {
+                failed++
+                lastError = e.message.orEmpty()
+            } finally {
+                stage.delete()
             }
         }
-        return if (uploaded > 0 || recentCompleted.all { it.status == TaskStatus.COMPLETED }) {
-            Result.success()
-        } else {
-            Result.retry()
-        }
+        val result = finish(Status(DONE, uploaded, pending.size, failed, lastError))
+        return if (failed > 0 && runAttemptCount < 2) Result.retry() else result
     }
+
+    private fun finish(status: Status): Result {
+        live.value = status
+        if (status.total > 0) {
+            applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                .putLong("last_at", System.currentTimeMillis())
+                .putInt("last_ok", status.done)
+                .putInt("last_failed", status.failed)
+                .putString("last_error", status.error)
+                .apply()
+        }
+        return Result.success()
+    }
+
+    data class Status(
+        val phase: Int,
+        val done: Int = 0,
+        val total: Int = 0,
+        val failed: Int = 0,
+        val error: String = ""
+    )
 
     companion object {
         private const val WORK_NAME = "velo_webdav_sync"
+        const val PREFS = "velo_sync_state"
+        const val QUEUED = 1
+        const val RUNNING = 2
+        const val DONE = 3
+        val live = MutableStateFlow<Status?>(null)
 
         fun triggerImmediateSync(context: Context, wifiOnly: Boolean) {
             val constraints = Constraints.Builder()
                 .setRequiredNetworkType(if (wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED)
                 .build()
-            val req = OneTimeWorkRequestBuilder<WebDavSyncWorker>()
+            val request = OneTimeWorkRequestBuilder<WebDavSyncWorker>()
                 .setConstraints(constraints)
                 .build()
-            WorkManager.getInstance(context).enqueueUniqueWork(
-                WORK_NAME,
-                ExistingWorkPolicy.REPLACE,
-                req
-            )
+            if (live.value?.phase != RUNNING) live.value = Status(QUEUED)
+            WorkManager.getInstance(context)
+                .enqueueUniqueWork(WORK_NAME, ExistingWorkPolicy.APPEND_OR_REPLACE, request)
         }
     }
 }

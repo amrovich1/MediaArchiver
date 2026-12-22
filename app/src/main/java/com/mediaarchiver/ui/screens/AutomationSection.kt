@@ -6,7 +6,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.material3.Switch
+import com.mediaarchiver.ui.designsystem.VeloToggle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -112,7 +112,7 @@ internal fun AutomationSection(
             )
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(if (ar) "على الواي فاي فقط" else "Wi-Fi only", color = primary, modifier = Modifier.weight(1f))
-                Switch(checked = draft.wifiOnly, onCheckedChange = { draft = draft.copy(wifiOnly = it) })
+                VeloToggle(checked = draft.wifiOnly, onCheckedChange = { draft = draft.copy(wifiOnly = it) })
             }
             VeloButton(
                 text = if (draft.id.isBlank()) {
@@ -143,7 +143,7 @@ internal fun AutomationSection(
                     color = if (rule.enabled) primary else secondary,
                     modifier = Modifier.weight(1f)
                 )
-                Switch(
+                VeloToggle(
                     checked = rule.enabled,
                     onCheckedChange = { on -> persist(rules.map { if (it.id == rule.id) it.copy(enabled = on) else it }) }
                 )
