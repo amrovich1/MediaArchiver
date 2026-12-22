@@ -1,5 +1,6 @@
 package com.mediaarchiver.studio
 
+import kotlinx.coroutines.ensureActive
 import android.content.Context
 import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
@@ -93,6 +94,9 @@ object MediaConversionStudio {
         return saved
     }
 
+    const val GIF_MAX_MS = 60_000L
+    const val GIF_MAX_FRAMES = 900
+
     suspend fun trimUri(
         ctx: Context,
         inputUri: Uri,
@@ -139,6 +143,7 @@ object MediaConversionStudio {
         durationMs: Long,
         fps: Int = 6,
         maxWidth: Int = 320,
+        colors: Int = 256,
         onProgress: (Float) -> Unit = {}
     ): SavedMediaResult = withContext(Dispatchers.IO) {
         val safeBase = VeloUrlSecurity.sanitizeFileName(baseName).substringBeforeLast('.').ifBlank { "velo_gif" }
@@ -146,45 +151,46 @@ object MediaConversionStudio {
         val outFile = File(tmpDir, "${safeBase}.gif")
         if (outFile.exists()) outFile.delete()
 
-        val clampedDuration = durationMs.coerceIn(1000L, 10_000L)
-        val clampedFps = fps.coerceIn(3, 12)
-        val frameCount = ((clampedDuration / 1000f) * clampedFps).toInt().coerceIn(4, 48)
-        val stepMs = clampedDuration / frameCount.coerceAtLeast(1)
-        val delayCs = (100 / clampedFps).coerceAtLeast(5)
+        val duration = durationMs.coerceIn(500L, GIF_MAX_MS)
+        val rate = fps.coerceIn(1, 30)
+        val frameCount = (duration * rate / 1000L).toInt().coerceIn(2, GIF_MAX_FRAMES)
+        val stepUs = duration * 1000L / frameCount
 
         val retriever = MediaMetadataRetriever()
-        val frames = mutableListOf<Bitmap>()
+        var width = 0
+        var height = 0
+        // Frames are decoded one at a time, so long clips don't run out of memory.
+        fun frame(index: Int): Bitmap? {
+            val timeUs = startMs.coerceAtLeast(0L) * 1000L + index * stepUs
+            val raw = retriever.getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST) ?: return null
+            if (width == 0) {
+                width = minOf(maxWidth, raw.width).coerceAtLeast(64)
+                height = (raw.height * width / raw.width).coerceAtLeast(2)
+            }
+            val scaled = Bitmap.createScaledBitmap(raw, width, height, true)
+            if (scaled !== raw) raw.recycle()
+            return scaled
+        }
         try {
             retriever.setDataSource(ctx, inputUri)
-            for (i in 0 until frameCount) {
-                val timeUs = (startMs.coerceAtLeast(0L) + i * stepMs) * 1000L
-                val raw = retriever.getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
-                if (raw != null) {
-                    val ratio = (maxWidth.toFloat() / raw.width.coerceAtLeast(1)).coerceAtMost(1f)
-                    val w = (raw.width * ratio).toInt().coerceAtLeast(64)
-                    val h = (raw.height * ratio).toInt().coerceAtLeast(64)
-                    val scaled = Bitmap.createScaledBitmap(raw, w, h, true)
-                    if (scaled !== raw) raw.recycle()
-                    frames.add(scaled)
+            val samples = (0 until 8).mapNotNull { frame(it * frameCount / 8) }
+            if (samples.isEmpty()) throw IllegalStateException("No video frames could be decoded from this file")
+            FileOutputStream(outFile).buffered().use { out ->
+                val gif = StreamingGifEncoder(out, width, height, samples, colors)
+                samples.forEach { it.recycle() }
+                for (i in 0 until frameCount) {
+                    ensureActive()
+                    val bitmap = frame(i) ?: continue
+                    // Rounding per frame keeps the total playback time accurate.
+                    val delay = ((i + 1) * duration / frameCount / 10 - i * duration / frameCount / 10).toInt()
+                    gif.add(bitmap, delay.coerceAtLeast(2))
+                    bitmap.recycle()
+                    onProgress((i + 1f) / frameCount)
                 }
-                onProgress(((i + 1).toFloat() / frameCount) * 0.65f)
+                gif.finish()
             }
         } finally {
             runCatching { retriever.release() }
-        }
-
-        if (frames.isEmpty()) {
-            throw IllegalStateException("No video frames could be decoded from this file")
-        }
-
-        try {
-            FileOutputStream(outFile).use { fos ->
-                SimpleGif89aEncoder.encode(frames, delayCs, fos) { frac ->
-                    onProgress(0.65f + frac * 0.35f)
-                }
-            }
-        } finally {
-            frames.forEach { if (!it.isRecycled) it.recycle() }
         }
 
         val saved = DirectDownloader.saveDirectToDownloads(
@@ -331,129 +337,3 @@ object MediaConversionStudio {
  * Pure-Kotlin compact animated GIF89a writer using a fixed 6-6-6 RGB palette (216 colors)
  * and uncompressed/simple LZW blocks so exported GIFs open universally on Android & web.
  */
-private object SimpleGif89aEncoder {
-    private const val COLOR_TABLE_SIZE = 256
-
-    fun encode(
-        frames: List<Bitmap>,
-        delayCs: Int,
-        out: FileOutputStream,
-        onProgress: (Float) -> Unit
-    ) {
-        val w = frames.first().width
-        val h = frames.first().height
-        out.write("GIF89a".toByteArray(Charsets.US_ASCII))
-        writeShort(out, w)
-        writeShort(out, h)
-        out.write(0xF7) // Global Color Table Flag = 1, 8-bit (256 colors)
-        out.write(0x00) // Background color index
-        out.write(0x00) // Pixel aspect ratio
-
-        // 216 web-safe 6x6x6 cube + 40 grays = 256 entries
-        for (r in 0..5) {
-            for (g in 0..5) {
-                for (b in 0..5) {
-                    out.write(r * 51)
-                    out.write(g * 51)
-                    out.write(b * 51)
-                }
-            }
-        }
-        for (i in 0 until (COLOR_TABLE_SIZE - 216)) {
-            val v = (i * 255 / 39).coerceIn(0, 255)
-            out.write(v); out.write(v); out.write(v)
-        }
-
-        // Netscape 2.0 loop forever extension
-        out.write(byteArrayOf(0x21, 0xFF.toByte(), 0x0B))
-        out.write("NETSCAPE2.0".toByteArray(Charsets.US_ASCII))
-        out.write(byteArrayOf(0x03, 0x01, 0x00, 0x00, 0x00))
-
-        val pixels = IntArray(w * h)
-        val indexed = ByteArray(w * h)
-
-        frames.forEachIndexed { idx, bmp ->
-            val src = if (bmp.width == w && bmp.height == h) bmp else Bitmap.createScaledBitmap(bmp, w, h, true)
-            src.getPixels(pixels, 0, w, 0, 0, w, h)
-            if (src !== bmp) src.recycle()
-
-            for (i in pixels.indices) {
-                val c = pixels[i]
-                val r = ((c shr 16) and 0xFF) / 51
-                val g = ((c shr 8) and 0xFF) / 51
-                val b = (c and 0xFF) / 51
-                indexed[i] = (r * 36 + g * 6 + b).toByte()
-            }
-
-            // Graphic Control Extension
-            out.write(byteArrayOf(0x21, 0xF9.toByte(), 0x04, 0x04))
-            writeShort(out, delayCs)
-            out.write(byteArrayOf(0x00, 0x00))
-
-            // Image Descriptor
-            out.write(0x2C)
-            writeShort(out, 0)
-            writeShort(out, 0)
-            writeShort(out, w)
-            writeShort(out, h)
-            out.write(0x00)
-
-            // LZW stream (8-bit min code size with periodic clear codes so decoder table never overflows)
-            writeLzwStream(out, indexed)
-            onProgress((idx + 1).toFloat() / frames.size)
-        }
-
-        out.write(0x3B) // Trailer
-        out.flush()
-    }
-
-    private fun writeLzwStream(out: FileOutputStream, data: ByteArray) {
-        val minCodeSize = 8
-        val clearCode = 1 shl minCodeSize
-        val eofCode = clearCode + 1
-        out.write(minCodeSize)
-
-        val buf = ByteArrayOutputStream()
-        var bitBuf = 0
-        var bitCount = 0
-        fun emit(code: Int, bits: Int) {
-            bitBuf = bitBuf or (code shl bitCount)
-            bitCount += bits
-            while (bitCount >= 8) {
-                buf.write(bitBuf and 0xFF)
-                bitBuf = bitBuf ushr 8
-                bitCount -= 8
-            }
-        }
-
-        // Emit raw 9-bit codes with periodic clear codes (always valid GIF89a, zero dictionary corruption)
-        val codeBits = 9
-        var emittedSinceClear = 0
-        emit(clearCode, codeBits)
-        for (b in data) {
-            if (emittedSinceClear >= 250) {
-                emit(clearCode, codeBits)
-                emittedSinceClear = 0
-            }
-            emit(b.toInt() and 0xFF, codeBits)
-            emittedSinceClear++
-        }
-        emit(eofCode, codeBits)
-        if (bitCount > 0) buf.write(bitBuf and 0xFF)
-
-        val bytes = buf.toByteArray()
-        var pos = 0
-        while (pos < bytes.size) {
-            val chunk = minOf(255, bytes.size - pos)
-            out.write(chunk)
-            out.write(bytes, pos, chunk)
-            pos += chunk
-        }
-        out.write(0x00) // Block terminator
-    }
-
-    private fun writeShort(out: FileOutputStream, v: Int) {
-        out.write(v and 0xFF)
-        out.write((v shr 8) and 0xFF)
-    }
-}

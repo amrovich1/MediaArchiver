@@ -128,7 +128,9 @@ fun StudioScreen(
     var gifStartSec by remember { mutableFloatStateOf(0f) }
     var gifDurationSec by remember { mutableFloatStateOf(4f) }
     var gifFps by remember { mutableIntStateOf(6) }
-    var gifWidth by remember { mutableIntStateOf(320) }
+    var gifWidth by remember { mutableIntStateOf(360) }
+    var gifColors by remember { mutableIntStateOf(256) }
+    var showRangeEditor by remember { mutableStateOf(false) }
 
     var running by remember { mutableStateOf(false) }
     var progress by remember { mutableFloatStateOf(0f) }
@@ -150,11 +152,41 @@ fun StudioScreen(
             if (dur > 0L) {
                 val durSec = (dur / 1000f).coerceAtLeast(1f)
                 trimStartSec = 0f
-                trimEndSec = durSec.coerceAtMost(30f)
+                trimEndSec = durSec
                 gifStartSec = 0f
                 gifDurationSec = durSec.coerceAtMost(4f)
             }
         }
+    }
+
+    val editorUri = pickedUri
+    if (showRangeEditor && editorUri != null && pickedDurationMs > 0L) {
+        val isGif = selectedTab == StudioToolTab.GIF
+        RangeEditorDialog(
+            uri = editorUri,
+            durationSec = pickedDurationMs / 1000f,
+            isGif = isGif,
+            initial = if (isGif) {
+                RangeChoice(gifStartSec, gifStartSec + gifDurationSec, gifFps, gifWidth, gifColors)
+            } else {
+                RangeChoice(trimStartSec, trimEndSec, gifFps, gifWidth, gifColors)
+            },
+            isArabic = isArabic,
+            onClose = { showRangeEditor = false },
+            onDone = { choice ->
+                if (isGif) {
+                    gifStartSec = choice.start
+                    gifDurationSec = choice.end - choice.start
+                    gifFps = choice.fps
+                    gifWidth = choice.width
+                    gifColors = choice.colors
+                } else {
+                    trimStartSec = choice.start
+                    trimEndSec = choice.end
+                }
+                showRangeEditor = false
+            }
+        )
     }
 
     fun requireProOrRun(action: () -> Unit) {
@@ -168,6 +200,7 @@ fun StudioScreen(
     fun pickForTab() {
         val mimes = when (selectedTab) {
             StudioToolTab.SUBTITLES -> arrayOf("text/*", "application/x-subrip", "application/octet-stream")
+            StudioToolTab.COMPRESS -> arrayOf("*/*")
             else -> arrayOf("video/*", "audio/*")
         }
         mediaPicker.launch(mimes)
@@ -370,79 +403,13 @@ fun StudioScreen(
                                 )
                             }
 
-                            StudioToolTab.TRIM -> {
-                                val maxDur = (pickedDurationMs / 1000f).coerceAtLeast(30f)
-                                Text(
-                                    text = if (isArabic) "قص مقطع من الفيديو" else "Trim Video Clip",
-                                    style = VeloDS.type.title.copy(fontWeight = FontWeight.Bold),
-                                    color = colors.textPrimary
-                                )
-                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Text(
-                                        text = if (isArabic) "بداية القص: ${formatTime(trimStartSec.toInt())}" else "Start: ${formatTime(trimStartSec.toInt())}",
-                                        style = VeloDS.type.monoTabular,
-                                        color = colors.textSecondary
-                                    )
-                                    VeloSlider(
-                                        value = trimStartSec.coerceIn(0f, maxDur),
-                                        onValueChange = {
-                                            trimStartSec = it
-                                            if (trimEndSec <= it + 1f) trimEndSec = (it + 2f).coerceAtMost(maxDur)
-                                        },
-                                        valueRange = 0f..maxDur
-                                    )
-                                }
-                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Text(
-                                        text = if (isArabic) "نهاية القص: ${formatTime(trimEndSec.toInt())}" else "End: ${formatTime(trimEndSec.toInt())}",
-                                        style = VeloDS.type.monoTabular,
-                                        color = colors.textSecondary
-                                    )
-                                    VeloSlider(
-                                        value = trimEndSec.coerceIn(1f, maxDur),
-                                        onValueChange = {
-                                            trimEndSec = it.coerceAtLeast(trimStartSec + 1f)
-                                        },
-                                        valueRange = 1f..maxDur
-                                    )
-                                }
-                            }
+                            StudioToolTab.TRIM -> RangeSummary(
+                                isArabic, trimStartSec, trimEndSec, pickedUri != null
+                            ) { showRangeEditor = true }
 
-                            StudioToolTab.COMPRESS -> {
-                                Text(
-                                    text = if (isArabic) "ضغط حجم الفيديو" else "Compress Video Size",
-                                    style = VeloDS.type.title.copy(fontWeight = FontWeight.Bold),
-                                    color = colors.textPrimary
-                                )
-                                VeloDropdownField(
-                                    label = if (isArabic) "مستوى الضغط" else "Compression profile",
-                                    selected = compressPreset,
-                                    options = listOf(
-                                        VeloDropdownOption(StudioConversionPreset.COMPRESS_720P, if (isArabic) "متوازن 720p (جودة عالية)" else "Balanced 720p (High quality)"),
-                                        VeloDropdownOption(StudioConversionPreset.COMPRESS_480P, if (isArabic) "اقتصادي 480p (أصغر حجم)" else "Compact 480p (Smallest size)")
-                                    ),
-                                    onSelect = { compressPreset = it },
-                                    accentColor = toolsPalette.primary
-                                )
-                            }
+                            StudioToolTab.COMPRESS -> StudioPanel(false, pickedUri, isArabic, { requireProOrRun(it) }, onShowMessage)
 
-                            StudioToolTab.AUDIO -> {
-                                Text(
-                                    text = if (isArabic) "أدوات الصوت" else "Audio Tools",
-                                    style = VeloDS.type.title.copy(fontWeight = FontWeight.Bold),
-                                    color = colors.textPrimary
-                                )
-                                VeloDropdownField(
-                                    label = if (isArabic) "العملية الصوتية" else "Audio operation",
-                                    selected = audioPreset,
-                                    options = listOf(
-                                        VeloDropdownOption(StudioConversionPreset.AUDIO_AAC, if (isArabic) "استخراج الصوت (M4A AAC)" else "Extract Audio (M4A AAC)"),
-                                        VeloDropdownOption(StudioConversionPreset.MUTE_VIDEO, if (isArabic) "كتم الفيديو وإزالة الصوت" else "Mute Video (Remove audio)")
-                                    ),
-                                    onSelect = { audioPreset = it },
-                                    accentColor = toolsPalette.primary
-                                )
-                            }
+                            StudioToolTab.AUDIO -> StudioPanel(true, pickedUri, isArabic, { requireProOrRun(it) }, onShowMessage)
 
                             StudioToolTab.SUBTITLES -> {
                                 Text(
@@ -462,49 +429,9 @@ fun StudioScreen(
                                 )
                             }
 
-                            StudioToolTab.GIF -> {
-                                val maxStart = (pickedDurationMs / 1000f).coerceAtLeast(20f)
-                                Text(
-                                    text = if (isArabic) "صانع صور GIF المتحركة" else "Animated GIF Maker",
-                                    style = VeloDS.type.title.copy(fontWeight = FontWeight.Bold),
-                                    color = colors.textPrimary
-                                )
-                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Text(
-                                        text = if (isArabic) "البداية: ${formatTime(gifStartSec.toInt())}" else "Start: ${formatTime(gifStartSec.toInt())}",
-                                        style = VeloDS.type.monoTabular,
-                                        color = colors.textSecondary
-                                    )
-                                    VeloSlider(
-                                        value = gifStartSec.coerceIn(0f, maxStart),
-                                        onValueChange = { gifStartSec = it },
-                                        valueRange = 0f..maxStart
-                                    )
-                                }
-                                VeloDropdownField(
-                                    label = if (isArabic) "المدة" else "Duration",
-                                    selected = gifDurationSec.toInt().coerceIn(2, 8),
-                                    options = listOf(2, 4, 6, 8).map { s ->
-                                        VeloDropdownOption(s, if (isArabic) "$s ثوانٍ" else "$s seconds")
-                                    },
-                                    onSelect = { gifDurationSec = it.toFloat() },
-                                    accentColor = toolsPalette.primary
-                                )
-                                VeloDropdownField(
-                                    label = if (isArabic) "الدقة والإطارات" else "Quality & FPS",
-                                    selected = Pair(gifWidth, gifFps),
-                                    options = listOf(
-                                        VeloDropdownOption(Pair(240, 5), if (isArabic) "خفيف (240px • 5fps)" else "Light (240px • 5fps)"),
-                                        VeloDropdownOption(Pair(320, 6), if (isArabic) "متوازن (320px • 6fps)" else "Balanced (320px • 6fps)"),
-                                        VeloDropdownOption(Pair(400, 8), if (isArabic) "عالي (400px • 8fps)" else "Crisp (400px • 8fps)")
-                                    ),
-                                    onSelect = {
-                                        gifWidth = it.first
-                                        gifFps = it.second
-                                    },
-                                    accentColor = toolsPalette.primary
-                                )
-                            }
+                            StudioToolTab.GIF -> RangeSummary(
+                                isArabic, gifStartSec, gifStartSec + gifDurationSec, pickedUri != null
+                            ) { showRangeEditor = true }
                         }
 
                         if (running) {
@@ -526,7 +453,7 @@ fun StudioScreen(
                             )
                         }
 
-                        VeloButton(
+                        if (selectedTab != StudioToolTab.COMPRESS && selectedTab != StudioToolTab.AUDIO) VeloButton(
                             text = when {
                                 running -> if (isArabic) "جاري المعالجة..." else "Processing..."
                                 !isProActive -> if (isArabic) "فتح عبر Velo Premium" else "Unlock with Velo Premium"
@@ -597,6 +524,7 @@ fun StudioScreen(
                                                     durationMs = (gifDurationSec * 1000f).toLong(),
                                                     fps = gifFps,
                                                     maxWidth = gifWidth,
+                                                    colors = gifColors,
                                                     onProgress = { progress = it }
                                                 )
                                             }
