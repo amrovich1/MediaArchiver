@@ -483,10 +483,19 @@ fun VaultScreen(
                                             style = VeloDS.type.monoTabular,
                                             color = colors.textSecondary
                                         )
+                                        if (!com.mediaarchiver.security.VaultStore.isEncrypted(task)) {
+                                            Text(
+                                                text = if (isArabic) "غير مشفّر بعد" else "Not encrypted yet",
+                                                style = VeloDS.type.caption,
+                                                color = colors.danger
+                                            )
+                                        }
                                     }
                                     IconButton(
                                         onClick = {
-                                            libraryViewModel.togglePrivateVault(task) {
+                                            libraryViewModel.togglePrivateVault(task, onFail = {
+                                                onShowMessage(if (isArabic) "تعذّر إخراج الملف. تأكد من المساحة المتاحة" else "Couldn’t restore the file. Check free space")
+                                            }) {
                                                 onShowMessage(if (isArabic) "تم إخراج الملف من الخزنة" else "Removed from Vault")
                                             }
                                         }

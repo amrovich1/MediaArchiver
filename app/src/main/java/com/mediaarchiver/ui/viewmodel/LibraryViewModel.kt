@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Calendar
@@ -149,6 +150,10 @@ data class LibraryFilterState(
 class LibraryViewModel(application: Application) : AndroidViewModel(application) {
 
     private val container = VeloAppContainer.from(application)
+
+    init {
+        com.mediaarchiver.security.VaultStore.wipePlayCache(application)
+    }
     private val repository = container.downloadRepository
     private val archiveRepo = container.archiveRepository
     private val settingsStore = container.settingsStore
@@ -717,6 +722,9 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         _privateVaultUnlocked.value = unlocked
         if (!unlocked) {
             _decoyVaultMode.value = false
+            com.mediaarchiver.security.VaultStore.wipePlayCache(getApplication())
+        } else if (!_decoyVaultMode.value) {
+            encryptLegacyVaultItems()
         }
     }
 
@@ -724,11 +732,26 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         _decoyVaultMode.value = decoy
     }
 
-    fun togglePrivateVault(task: DownloadTaskEntity, onDone: (Boolean) -> Unit = {}) {
+    fun togglePrivateVault(
+        task: DownloadTaskEntity,
+        onFail: () -> Unit = {},
+        onDone: (Boolean) -> Unit = {}
+    ) {
         val nextPrivate = !task.isPrivateVault
         viewModelScope.launch {
-            archiveRepo.setPrivateVault(task.id, nextPrivate)
-            onDone(nextPrivate)
+            val store = com.mediaarchiver.security.VaultStore
+            val ok = if (nextPrivate) store.moveIn(getApplication(), task.id)
+            else store.moveOut(getApplication(), task.id)
+            if (ok) onDone(nextPrivate) else onFail()
+        }
+    }
+
+    /** Items flagged by older versions were never encrypted. */
+    private fun encryptLegacyVaultItems() {
+        viewModelScope.launch {
+            archiveRepo.libraryTasks.first()
+                .filter { it.isPrivateVault && !com.mediaarchiver.security.VaultStore.isEncrypted(it) }
+                .forEach { com.mediaarchiver.security.VaultStore.moveIn(getApplication(), it.id) }
         }
     }
 

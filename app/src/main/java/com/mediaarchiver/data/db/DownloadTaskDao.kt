@@ -33,10 +33,10 @@ interface DownloadTaskDao {
     @Query("SELECT * FROM download_tasks ORDER BY id ASC")
     suspend fun getAllTasks(): List<DownloadTaskEntity>
 
-    @Query("SELECT * FROM download_tasks WHERE status IN ('COMPLETED', 'FAILED') AND deletedAtMs = 0")
+    @Query("SELECT * FROM download_tasks WHERE status IN ('COMPLETED', 'FAILED') AND deletedAtMs = 0 AND isPrivateVault = 0")
     suspend fun getAllLibraryTasksOnce(): List<DownloadTaskEntity>
 
-    @Query("SELECT * FROM download_tasks WHERE status = 'COMPLETED' AND deletedAtMs = 0")
+    @Query("SELECT * FROM download_tasks WHERE status = 'COMPLETED' AND deletedAtMs = 0 AND isPrivateVault = 0")
     suspend fun getCompletedTasksOnce(): List<DownloadTaskEntity>
 
     @Query("SELECT COUNT(*) FROM download_tasks WHERE status IN ('QUEUED', 'DOWNLOADING', 'PAUSED')")
@@ -157,6 +157,9 @@ interface DownloadTaskDao {
 
     @Query("UPDATE download_tasks SET isPrivateVault = :isPrivate WHERE id = :id")
     suspend fun setPrivateVault(id: Long, isPrivate: Boolean)
+
+    @Query("UPDATE download_tasks SET isPrivateVault = :isPrivate, outputUri = :uri, displayPath = :path WHERE id = :id")
+    suspend fun setVaultLocation(id: Long, isPrivate: Boolean, uri: String, path: String)
 
     @Query("UPDATE download_tasks SET notes = :notes WHERE id = :id")
     suspend fun updateNotes(id: Long, notes: String)

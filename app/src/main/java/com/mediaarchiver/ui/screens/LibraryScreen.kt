@@ -176,6 +176,7 @@ fun LibraryScreen(
     val trashEmptiedFmt = str(R.string.trash_emptied_toast)
     val addedToVaultMsg = str(R.string.private_vault_added_toast)
     val removedFromVaultMsg = str(R.string.private_vault_removed_toast)
+    val vaultFailMsg = if (LocalLocalizedContext.current.resources.configuration.locales[0]?.language == "ar") "تعذّر نقل الملف. لم يُحذف أي شيء" else "Couldn’t move the file. Nothing was deleted"
     val biometricTitle = str(R.string.private_vault_unlock_title)
     val biometricSubtitle = str(R.string.private_vault_unlock_subtitle)
     val biometricCancel = str(R.string.action_cancel)
@@ -320,7 +321,7 @@ fun LibraryScreen(
                         },
                         onRenameRequest = { renameTarget = currentDetail },
                         onTogglePrivateVault = {
-                            viewModel.togglePrivateVault(currentDetail) { nowPrivate ->
+                            viewModel.togglePrivateVault(currentDetail, onFail = { onShowMessage(vaultFailMsg) }) { nowPrivate ->
                                 onShowMessage(if (nowPrivate) addedToVaultMsg else removedFromVaultMsg)
                             }
                         },

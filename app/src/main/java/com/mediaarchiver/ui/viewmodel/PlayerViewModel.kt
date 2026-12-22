@@ -165,6 +165,14 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         forceAudioOnly: Boolean = task.isAudioOnly
     ) {
         val uriStr = task.outputUri ?: return
+        if (com.mediaarchiver.security.VaultStore.isEncrypted(task)) {
+            viewModelScope.launch {
+                val plain = com.mediaarchiver.security.VaultStore.openForPlayback(appContext, task)
+                    ?: return@launch
+                playTask(task.copy(outputUri = plain.toString()), expand, forceAudioOnly)
+            }
+            return
+        }
         val uri = Uri.parse(uriStr)
 
         _uiState.update {

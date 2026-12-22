@@ -1,7 +1,5 @@
 package com.mediaarchiver.security
 
-import android.content.Context
-import java.io.File
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.Base64
@@ -14,8 +12,7 @@ enum class VaultPinUnlockOutcome {
 }
 
 /**
- * Provides salted SHA-256 Primary + Decoy PIN verification for the Private Vault,
- * plus Tink StreamingAEAD file encryption/decryption for locked vault items.
+ * Provides salted SHA-256 Primary + Decoy PIN verification for the Private Vault.
  */
 object VaultSecurityPlus {
 
@@ -49,22 +46,4 @@ object VaultSecurityPlus {
             else -> VaultPinUnlockOutcome.INVALID_PIN
         }
     }
-
-    fun encryptVaultFile(ctx: Context, plainFile: File, destEncrypted: File): Boolean = runCatching {
-        val aad = "velo_vault_${plainFile.name}".toByteArray(Charsets.UTF_8)
-        val out = VeloTinkCrypto.openEncryptingStream(ctx, destEncrypted, aad) ?: return false
-        out.use { encOut ->
-            plainFile.inputStream().use { src -> src.copyTo(encOut) }
-        }
-        destEncrypted.exists() && destEncrypted.length() > 0L
-    }.getOrDefault(false)
-
-    fun decryptVaultFile(ctx: Context, encryptedFile: File, originalName: String, destPlain: File): Boolean = runCatching {
-        val aad = "velo_vault_${originalName}".toByteArray(Charsets.UTF_8)
-        val src = VeloTinkCrypto.openDecryptingStream(ctx, encryptedFile, aad) ?: return false
-        src.use { decIn ->
-            destPlain.outputStream().use { out -> decIn.copyTo(out) }
-        }
-        destPlain.exists() && destPlain.length() > 0L
-    }.getOrDefault(false)
 }
