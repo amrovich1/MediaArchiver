@@ -64,6 +64,7 @@ import com.mediaarchiver.R
 import com.mediaarchiver.monetization.CodeRedeemOutcome
 import com.mediaarchiver.monetization.CodeRejectReason
 import com.mediaarchiver.monetization.CodeVerifyResult
+import com.mediaarchiver.monetization.discountFor
 import com.mediaarchiver.monetization.EntitlementCodeVerifier
 import com.mediaarchiver.monetization.EntitlementSource
 import com.mediaarchiver.monetization.ProEntitlementState
