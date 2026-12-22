@@ -197,9 +197,12 @@ fun StudioScreen(
         }
     }
 
+    var toolOpen by rememberSaveable { mutableStateOf(initialTab != StudioToolTab.CONVERT) }
+    BackHandler(enabled = toolOpen) { toolOpen = false }
+
     fun pickForTab() {
         val mimes = when (selectedTab) {
-            StudioToolTab.SUBTITLES -> arrayOf("text/*", "application/x-subrip", "application/octet-stream")
+            StudioToolTab.SUBTITLES -> arrayOf("video/*", "audio/*")
             StudioToolTab.COMPRESS -> arrayOf("*/*")
             else -> arrayOf("video/*", "audio/*")
         }
@@ -220,91 +223,25 @@ fun StudioScreen(
                 .padding(horizontal = VeloSpacing.md, vertical = VeloSpacing.sm),
             verticalArrangement = Arrangement.spacedBy(VeloSpacing.sm)
         ) {
-            // Standalone Top Header
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    IconButton(
-                        onClick = onBack,
-                        modifier = Modifier.testTag("studio_back_button")
-                    ) {
-                        Icon(
-                            imageVector = VeloIcons.Back,
-                            contentDescription = str(R.string.onboarding_back),
-                            tint = colors.textPrimary
-                        )
-                    }
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(CircleShape)
-                            .background(toolsPalette.gradient()),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = VeloIcons.Convert,
-                            contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Text(
-                                text = if (isArabic) "استوديو Velo" else "Velo Studio",
-                                style = VeloDS.type.headline.copy(fontWeight = FontWeight.Bold),
-                                color = colors.textPrimary,
-                                maxLines = 1
-                            )
-                            if (!isProActive) {
-                                VeloProCrownBadge(size = 20.dp)
-                            }
-                        }
-                        Text(
-                            text = if (isArabic) "تحويل وقص وضغط وصوت وترجمة و GIF محلياً" else "Local convert, trim, compress, audio, subs & GIF",
-                            style = VeloDS.type.caption,
-                            color = colors.textSecondary,
-                            maxLines = 2
-                        )
-                    }
+            if (!toolOpen) {
+                StudioHeader(
+                    title = if (isArabic) "استوديو Velo" else "Velo Studio",
+                    hint = if (isArabic) "كل الأدوات تعمل على موبايلك" else "Every tool runs on your phone",
+                    showCrown = !isProActive,
+                    onBack = onBack
+                )
+                StudioHome(isArabic) { tab ->
+                    selectedTab = tab
+                    lastSavedPath = null
+                    toolOpen = true
                 }
-            }
-
-            // Clean Non-Scrolling 2x3 Tab Grid (Zero horizontal scroll!)
-            val rows = StudioToolTab.entries.chunked(3)
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                rows.forEach { rowTabs ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        rowTabs.forEach { tab ->
-                            StudioTabTile(
-                                tab = tab,
-                                selected = selectedTab == tab,
-                                isArabic = isArabic,
-                                accentColor = toolsPalette.primary,
-                                modifier = Modifier.weight(1f),
-                                onClick = {
-                                    selectedTab = tab
-                                    lastSavedPath = null
-                                }
-                            )
-                        }
-                    }
-                }
-            }
-
+            } else {
+                StudioHeader(
+                    title = if (isArabic) selectedTab.titleAr else selectedTab.titleEn,
+                    hint = studioHint(selectedTab, isArabic),
+                    showCrown = !isProActive,
+                    onBack = { toolOpen = false }
+                )
             // Source File Picker Card
             VeloBentoCard(
                 tone = VeloCardTone.Default,
@@ -411,23 +348,7 @@ fun StudioScreen(
 
                             StudioToolTab.AUDIO -> StudioPanel(true, pickedUri, isArabic, { requireProOrRun(it) }, onShowMessage)
 
-                            StudioToolTab.SUBTITLES -> {
-                                Text(
-                                    text = if (isArabic) "تحويل ملفات الترجمة (SRT / VTT)" else "Subtitle Converter (SRT / VTT)",
-                                    style = VeloDS.type.title.copy(fontWeight = FontWeight.Bold),
-                                    color = colors.textPrimary
-                                )
-                                VeloDropdownField(
-                                    label = if (isArabic) "صيغة الإخراج" else "Output format",
-                                    selected = subtitleToVtt,
-                                    options = listOf(
-                                        VeloDropdownOption(true, if (isArabic) "تحويل إلى WebVTT (.vtt)" else "Convert to WebVTT (.vtt)"),
-                                        VeloDropdownOption(false, if (isArabic) "تحويل إلى SubRip (.srt)" else "Convert to SubRip (.srt)")
-                                    ),
-                                    onSelect = { subtitleToVtt = it },
-                                    accentColor = toolsPalette.primary
-                                )
-                            }
+                            StudioToolTab.SUBTITLES -> SubtitlePanel(pickedUri, isArabic, { requireProOrRun(it) }, onShowMessage)
 
                             StudioToolTab.GIF -> RangeSummary(
                                 isArabic, gifStartSec, gifStartSec + gifDurationSec, pickedUri != null
@@ -453,7 +374,7 @@ fun StudioScreen(
                             )
                         }
 
-                        if (selectedTab != StudioToolTab.COMPRESS && selectedTab != StudioToolTab.AUDIO) VeloButton(
+                        if (selectedTab != StudioToolTab.COMPRESS && selectedTab != StudioToolTab.AUDIO && selectedTab != StudioToolTab.SUBTITLES) VeloButton(
                             text = when {
                                 running -> if (isArabic) "جاري المعالجة..." else "Processing..."
                                 !isProActive -> if (isArabic) "فتح عبر Velo Premium" else "Unlock with Velo Premium"
@@ -552,78 +473,7 @@ fun StudioScreen(
             }
 
             Spacer(modifier = Modifier.height(24.dp))
-        }
-    }
-}
-
-@Composable
-private fun StudioTabTile(
-    tab: StudioToolTab,
-    selected: Boolean,
-    isArabic: Boolean,
-    accentColor: Color,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit
-) {
-    val colors = VeloDS.colors
-    val reduceMotion = VeloDS.reduceMotion
-    val haptics = rememberVeloHaptics()
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val pressOffset by animateDpAsState(
-        targetValue = if (pressed && !reduceMotion) 2.5.dp else 0.dp,
-        animationSpec = VeloMotion.bouncySpring(reduceMotion),
-        label = "studio_tab_y"
-    )
-    val shape = RoundedCornerShape(16.dp)
-    val lip = if (selected) veloLipColor(accentColor, colors.isDark) else colors.hairline
-    val fg = if (selected) Color.White else colors.textPrimary
-
-    Box(
-        modifier = modifier
-            .height(64.dp)
-            .clip(shape)
-            .background(lip)
-            .clickable(
-                interactionSource = interaction,
-                indication = null,
-                role = Role.Button
-            ) {
-                haptics.tap()
-                onClick()
             }
-            .padding(bottom = 2.5.dp)
-            .testTag("studio_tab_${tab.name.lowercase()}")
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .offset(y = pressOffset)
-                .clip(shape)
-                .background(if (selected) accentColor else colors.surface)
-                .border(
-                    width = if (selected) 0.dp else 1.5.dp,
-                    color = if (selected) Color.Transparent else colors.hairline,
-                    shape = shape
-                )
-                .padding(horizontal = 6.dp, vertical = 6.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically)
-        ) {
-            Icon(
-                imageVector = tab.icon,
-                contentDescription = null,
-                tint = fg,
-                modifier = Modifier.size(20.dp)
-            )
-            Text(
-                text = if (isArabic) tab.titleAr else tab.titleEn,
-                style = VeloDS.type.caption.copy(fontWeight = FontWeight.Bold),
-                color = fg,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis
-            )
         }
     }
 }
