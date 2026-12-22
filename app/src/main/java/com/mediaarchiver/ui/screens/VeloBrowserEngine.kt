@@ -42,7 +42,11 @@ internal data class CapturedBrowserMedia(
     val kind: SniffMediaKind,
     val normalizedKey: String,
     val probedSizeBytes: Long? = null,
-    val isProbingSize: Boolean = false
+    val isProbingSize: Boolean = false,
+    /** Download through the page extractor instead of the raw URL. */
+    val viaPage: Boolean = false,
+    /** The site already named this file; do not rename it to the page title. */
+    val keepName: Boolean = false
 )
 
 internal enum class UrlRouteDecision {
@@ -53,7 +57,7 @@ internal enum class UrlRouteDecision {
 
 internal object VeloBrowserEngine {
 
-    private const val MAX_JS_PAYLOAD_CHARS = 2048
+    private const val MAX_JS_PAYLOAD_CHARS = 8192
     private const val MAX_PENDING_QUEUE_SIZE = 600
     const val MAX_DIAGNOSTIC_URLS = 20
 
@@ -376,8 +380,9 @@ internal object VeloBrowserEngine {
                     var u = url.trim();
                     if (!u) return;
                     if (u.indexOf('http://') !== 0 && u.indexOf('https://') !== 0 && u.indexOf('blob:') !== 0) return;
+                    if (u.length > 6000) return;
                     var payload = JSON.stringify({
-                        url: u.slice(0, 1400),
+                        url: u,
                         title: (document.title || '').slice(0, 120),
                         mime: (mime || '').slice(0, 80),
                         page: (location.href || '').slice(0, 400)
@@ -485,10 +490,15 @@ internal class SnifferCandidateBuffer {
 
 internal class VeloSnifferJsBridge(
     private val onCandidate: (RawSniffCandidate) -> Unit,
-    private val onBlobSeen: () -> Unit
+    private val onBlobSeen: () -> Unit,
+    private val onMark: (BrowserMark) -> Unit = {}
 ) {
     @JavascriptInterface
     fun report(payload: String) {
+        BrowserMarkers.parse(payload)?.let {
+            onMark(it)
+            return
+        }
         val (candidate, isBlob) = VeloBrowserEngine.parseBridgePayload(payload)
         if (isBlob) {
             onBlobSeen()

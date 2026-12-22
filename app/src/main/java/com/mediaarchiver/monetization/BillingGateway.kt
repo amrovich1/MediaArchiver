@@ -16,7 +16,7 @@ interface BillingGateway {
     fun launchPurchase(activity: Activity, plan: ProPlanId)
     fun restorePurchases()
     fun openPlayPromoRedemption(activity: Activity)
-    fun redeemSignedCode(rawCode: String): CodeRedeemOutcome
+    fun redeemSignedCode(rawCode: String, plan: ProPlanId): CodeRedeemOutcome
     fun clearEntitlement()
 }
 
@@ -45,8 +45,8 @@ class VeloEntitlementManager(context: Context) {
     fun openPlayPromoRedemption(activity: Activity) =
         gateway.openPlayPromoRedemption(activity)
 
-    fun redeemSignedCode(rawCode: String): CodeRedeemOutcome =
-        gateway.redeemSignedCode(rawCode)
+    fun redeemSignedCode(rawCode: String, plan: ProPlanId): CodeRedeemOutcome =
+        gateway.redeemSignedCode(rawCode, plan)
 
     fun clearEntitlement() = gateway.clearEntitlement()
 

@@ -1196,7 +1196,10 @@ object VeloSecurePrefs {
             discountPlan = prefs.getString("pro_discount_plan", "").orEmpty(),
             note = note
         )
-        if (state.isExpiredAt()) {
+        // Activations from plan-less (old owner / any-plan) codes are revoked.
+        val anyPlan = state.isProActive &&
+            state.source == com.mediaarchiver.monetization.EntitlementSource.SIGNED_CODE && state.discountPlan.isBlank()
+        if (state.isExpiredAt() || anyPlan) {
             clearProEntitlement(ctx)
             return com.mediaarchiver.monetization.ProEntitlementState()
         }
@@ -1351,6 +1354,28 @@ object VeloSecurePrefs {
         if (hash.isNotBlank() && hash == getPrefs(ctx).getString(KEY_VAULT_REAL_PIN_HASH, "")) return false
         getPrefs(ctx).edit().putString(KEY_VAULT_DECOY_PIN_HASH, hash).apply()
         return true
+    }
+
+    fun hasVaultDecoy(ctx: Context): Boolean =
+        !getPrefs(ctx).getString(KEY_VAULT_DECOY_PIN_HASH, "").isNullOrBlank()
+
+    /** Milliseconds left before another PIN try is allowed. */
+    fun vaultLockRemainingMs(ctx: Context): Long =
+        (getPrefs(ctx).getLong("vault_lock_until", 0L) - System.currentTimeMillis()).coerceAtLeast(0L)
+
+    /** Every 5th wrong PIN locks entry: 30s, then doubling, up to 1 hour. */
+    fun noteVaultFail(ctx: Context) {
+        val fails = getPrefs(ctx).getInt("vault_fails", 0) + 1
+        val edit = getPrefs(ctx).edit().putInt("vault_fails", fails)
+        if (fails % 5 == 0) {
+            val waitMs = (30_000L shl (fails / 5 - 1).coerceAtMost(7)).coerceAtMost(3_600_000L)
+            edit.putLong("vault_lock_until", System.currentTimeMillis() + waitMs)
+        }
+        edit.apply()
+    }
+
+    fun clearVaultFails(ctx: Context) {
+        getPrefs(ctx).edit().remove("vault_fails").remove("vault_lock_until").apply()
     }
 
     fun hasVaultRecovery(ctx: Context): Boolean =

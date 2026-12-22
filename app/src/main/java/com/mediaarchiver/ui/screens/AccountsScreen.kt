@@ -268,7 +268,7 @@ internal fun AccountsSettingsSubPage(
             if (!item.supportsEmbeddedLogin) {
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = str(R.string.accounts_youtube_manual_note),
+                    text = str(R.string.accounts_manual_cookie_note),
                     style = VeloDS.type.caption,
                     color = colors.warning
                 )

@@ -44,7 +44,7 @@ class PlayComplianceUnitTests {
                 domains.any { it == blockedDomain || it.endsWith(".$blockedDomain") }
             )
         }
-        assertFalse(backend.isTwitterLink("https://x.com/user/status/123"))
+        assertFalse(backend.isShortPostLink("https://x.com/user/status/123"))
     }
 
     @Test

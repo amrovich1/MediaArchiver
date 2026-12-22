@@ -88,7 +88,7 @@ object EntitlementCodeVerifier {
             return CodeVerifyResult.Invalid(CodeRejectReason.MALFORMED)
         }
         val plan = obj["plan"]?.jsonPrimitive?.content?.trim()?.uppercase().orEmpty()
-        if (pct < 100 && ProPlanId.entries.none { it.name == plan }) {
+        if (ProPlanId.entries.none { it.name == plan }) {
             return CodeVerifyResult.Invalid(CodeRejectReason.PLAN_MISSING)
         }
         if (exp > 0L && nowEpochSec > exp) {

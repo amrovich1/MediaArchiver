@@ -22,8 +22,8 @@ interface FlavorEngineBackend {
     val knownSiteHosts: Set<String>
     val skipHeadProbeHosts: Set<String>
 
-    fun isTwitterLink(url: String): Boolean
-    suspend fun resolveTwitterFallback(url: String, ctx: ResolverContext, ytdlpErrorReason: String): InspectOutcome?
+    fun isShortPostLink(url: String): Boolean
+    suspend fun resolveShortPostFallback(url: String, ctx: ResolverContext, ytdlpErrorReason: String): InspectOutcome?
     fun cookieAliasDomain(url: String): String
     fun preNormalizeUrl(rawUrl: String): String
 

@@ -77,7 +77,7 @@ class MonetizationUnitTests {
 
         val lifetimeCode = signEntitlementCode(
             kp,
-            """{"id":"LAUNCH-01","pct":100,"days":0,"exp":0,"tier":"pro","note":"VIP tester"}"""
+            """{"id":"LAUNCH-01","plan":"lifetime","pct":100,"days":0,"exp":0,"tier":"pro","note":"VIP tester"}"""
         )
         val lifetimeRes = EntitlementCodeVerifier.verify(
             rawCode = lifetimeCode,
@@ -121,7 +121,7 @@ class MonetizationUnitTests {
 
         val validCode = signEntitlementCode(
             kp,
-            """{"id":"TAMPER-1","pct":100,"days":30,"exp":1900000000,"tier":"pro"}"""
+            """{"id":"TAMPER-1","plan":"monthly","pct":100,"days":30,"exp":1900000000,"tier":"pro"}"""
         )
         // Tamper payload character
         val parts = validCode.split('.')
@@ -135,7 +135,7 @@ class MonetizationUnitTests {
         // Signed by rogue private key
         val rogueCode = signEntitlementCode(
             otherKp,
-            """{"id":"ROGUE-1","pct":100,"days":0,"exp":0,"tier":"pro"}"""
+            """{"id":"ROGUE-1","plan":"lifetime","pct":100,"days":0,"exp":0,"tier":"pro"}"""
         )
         assertEquals(
             CodeVerifyResult.Invalid(CodeRejectReason.INVALID_SIGNATURE),
@@ -145,7 +145,7 @@ class MonetizationUnitTests {
         // Expired redemption deadline
         val expiredCode = signEntitlementCode(
             kp,
-            """{"id":"OLD-1","pct":100,"days":7,"exp":1700000000,"tier":"pro"}"""
+            """{"id":"OLD-1","plan":"weekly","pct":100,"days":7,"exp":1700000000,"tier":"pro"}"""
         )
         assertEquals(
             CodeVerifyResult.Invalid(CodeRejectReason.EXPIRED),

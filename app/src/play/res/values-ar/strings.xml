@@ -10,7 +10,7 @@
     <string name="settings_concurrent_ram_note">التحميلات المباشرة متعددة الاتصالات تعمل حتى هذا الحد (1–20)، بينما تتكيّف مهام البث المفتوح HLS/DASH تلقائياً حسب الرام المتاح.</string>
     <string name="accounts_advisory_title">تسجيل دخول اختياري للخوادم الخاصة</string>
     <string name="accounts_advisory_body">الملفات العامة والبث المفتوح لا تحتاج لتسجيل دخول. أضف بياناتك فقط لخوادم WebDAV أو السحابة الخاصة. تحفظ الجلسات مشفّرة محلياً عبر Android Keystore.</string>
-    <string name="accounts_youtube_manual_note">يُفضّل تسجيل الدخول أو استيراد الكوكيز فقط إذا طلب الخادم السحابي مصادقة.</string>
+    <string name="accounts_manual_cookie_note">يُفضّل تسجيل الدخول أو استيراد الكوكيز فقط إذا طلب الخادم السحابي مصادقة.</string>
     <string name="browser_google_warning">بعض مزودي الهوية يمنعون تسجيل الدخول من المتصفح المدمج. استورد ملف cookies.txt أو الصق الكوكيز لو تعذّر الدخول.</string>
     <string name="browser_blob_hint">تم رصد بث تكيّفي أو محمي. يمكن التقاط الملفات المباشرة وبث HLS/DASH المفتوح غير المشفّر فقط.</string>
     <string name="browser_play_video_hint">شغّل الوسائط المفتوحة داخل الصفحة لالتقاط الروابط المباشرة أو بث HLS/DASH المفتوح.</string>

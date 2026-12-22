@@ -284,7 +284,7 @@ private class PlayBillingGateway(
         }
     }
 
-    override fun redeemSignedCode(rawCode: String): CodeRedeemOutcome =
+    override fun redeemSignedCode(rawCode: String, plan: ProPlanId): CodeRedeemOutcome =
         CodeRedeemOutcome.Rejected(CodeRejectReason.UNSUPPORTED_FOR_FLAVOR)
 
     override fun clearEntitlement() {

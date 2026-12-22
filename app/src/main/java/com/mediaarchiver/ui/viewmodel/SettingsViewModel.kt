@@ -851,8 +851,8 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         entitlementManager.openPlayPromoRedemption(activity)
     }
 
-    fun redeemEntitlementCode(rawCode: String): CodeRedeemOutcome {
-        return entitlementManager.redeemSignedCode(rawCode)
+    fun redeemEntitlementCode(rawCode: String, plan: com.mediaarchiver.monetization.ProPlanId): CodeRedeemOutcome {
+        return entitlementManager.redeemSignedCode(rawCode, plan)
     }
 
     fun clearProEntitlement() {

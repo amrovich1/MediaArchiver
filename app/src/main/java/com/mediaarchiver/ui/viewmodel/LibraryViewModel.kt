@@ -88,7 +88,7 @@ data class LibrarySection(
     val items: List<DownloadTaskEntity>
 )
 
-enum class LibraryMediaType { ALL, VIDEO, IMAGE, PDF, ZIP, OTHER }
+enum class LibraryMediaType { ALL, VIDEO, AUDIO, IMAGE, PDF, ZIP, OTHER }
 
 fun classifyLibraryCategory(task: DownloadTaskEntity): LibraryMediaType {
     val mime = task.mimeType.lowercase()
@@ -96,7 +96,10 @@ fun classifyLibraryCategory(task: DownloadTaskEntity): LibraryMediaType {
     val ext = task.title.substringAfterLast('.', "").lowercase()
     val displayExt = task.displayPath.substringAfterLast('.', "").lowercase()
     val allExts = setOf(fmt, ext, displayExt)
+    val audio = !mime.startsWith("video/") && (mime.startsWith("audio/") || task.isAudioOnly ||
+        allExts.any { it in setOf("mp3", "m4a", "aac", "opus", "flac", "ogg", "wav") })
     return when {
+        audio -> LibraryMediaType.AUDIO
         mime.startsWith("video/") ||
             (!task.isAudioOnly && (allExts.any { it in setOf("mp4", "mkv", "webm", "mov", "avi", "m4v", "ts", "flv", "3gp") } || (mime.isBlank() && fmt.isBlank()))) ->
             LibraryMediaType.VIDEO
@@ -144,6 +147,10 @@ data class LibraryFilterState(
             datePreset != DateFilterPreset.ALL,
             sort != LibrarySort.NEWEST
         ).count { it }
+
+    /** Filters that narrow the results (type page and sort order excluded). */
+    val narrowCount: Int
+        get() = activeFilterCount - listOf(mediaType != LibraryMediaType.ALL, sort != LibrarySort.NEWEST).count { it }
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -447,8 +454,9 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         _filterState.update { it.copy(sort = sort) }
     }
 
+    /** Clears filters but stays on the current section. */
     fun resetFilters() {
-        _filterState.value = LibraryFilterState()
+        _filterState.update { LibraryFilterState(mediaType = it.mediaType) }
     }
 
     fun toggleLayoutMode() {

@@ -2,7 +2,6 @@ package com.mediaarchiver.monetization
 
 import android.app.Activity
 import android.content.Context
-import com.mediaarchiver.BuildConfig
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -13,7 +12,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /**
- * Full flavor billing provider: locked to FREE by default for all users (including the owner).
+ * Full flavor billing provider: locked to FREE by default for all users.
  * Velo Premium unlocks strictly via cryptographically signed ECDSA P-256 Entitlement Codes
  * (`VELO1.<b64>.<sig>`) stored in hardware-backed encrypted preferences, and can be revoked anytime.
  */
@@ -32,7 +31,7 @@ private class FullSignedCodeBillingGateway(
 
     private fun revalidate() {
         val current = _entitlement.value
-        if (BuildConfig.OWNER_BUILD || current.activeProductId.isBlank()) return
+        if (current.activeProductId.isBlank()) return
         CoroutineScope(Dispatchers.Main).launch {
             val status = authority.status(current.activeProductId)
             val expiry = status.expiresAtMs
@@ -40,15 +39,7 @@ private class FullSignedCodeBillingGateway(
         }
     }
 
-    private fun resolveOwnerOrSaved(): ProEntitlementState {
-        if (BuildConfig.OWNER_BUILD) {
-            return ProEntitlementState(
-                isProActive = true,
-                source = EntitlementSource.SIGNED_CODE,
-                activeProductId = "owner",
-                discountPct = 100
-            )
-        }
+    private fun resolveSaved(): ProEntitlementState {
         val saved = VeloSecurePrefs.loadProEntitlement(ctx)
         return if (saved.isProActive && !saved.isExpiredAt()) {
             saved
@@ -65,19 +56,19 @@ private class FullSignedCodeBillingGateway(
         }
     }
 
-    private val _entitlement = MutableStateFlow(resolveOwnerOrSaved())
+    private val _entitlement = MutableStateFlow(resolveSaved())
     override val entitlement: StateFlow<ProEntitlementState> = _entitlement.asStateFlow()
 
     private val _products = MutableStateFlow(VeloEntitlementManager.defaultCatalog())
     override val products: StateFlow<List<ProProductUi>> = _products.asStateFlow()
 
     override fun start() {
-        _entitlement.value = resolveOwnerOrSaved()
+        _entitlement.value = resolveSaved()
         revalidate()
     }
 
     override fun launchPurchase(activity: Activity, plan: ProPlanId) {
-        val current = resolveOwnerOrSaved()
+        val current = resolveSaved()
         _entitlement.value = current.copy(
             billingStatusMessage = if (current.isProActive) {
                 ""
@@ -88,20 +79,23 @@ private class FullSignedCodeBillingGateway(
     }
 
     override fun restorePurchases() {
-        _entitlement.value = resolveOwnerOrSaved()
+        _entitlement.value = resolveSaved()
     }
 
     override fun openPlayPromoRedemption(activity: Activity) {
         // Not applicable in Full flavor
     }
 
-    override fun redeemSignedCode(rawCode: String): CodeRedeemOutcome {
+    override fun redeemSignedCode(rawCode: String, plan: ProPlanId): CodeRedeemOutcome {
         when (val verified = authority.verify(rawCode)) {
             is CodeVerifyResult.Invalid -> {
                 return CodeRedeemOutcome.Rejected(verified.reason)
             }
             is CodeVerifyResult.Valid -> {
                 val payload = verified.payload
+                if (payload.plan != plan.name) {
+                    return CodeRedeemOutcome.Rejected(CodeRejectReason.WRONG_PLAN)
+                }
                 if (VeloSecurePrefs.isCodeRedeemed(ctx, payload.codeId)) {
                     return CodeRedeemOutcome.Rejected(CodeRejectReason.ALREADY_REDEEMED)
                 }
@@ -121,6 +115,7 @@ private class FullSignedCodeBillingGateway(
                         activeProductId = payload.codeId,
                         expiresAtMs = expiryMs,
                         discountPct = 100,
+                        discountPlan = payload.plan,
                         note = payload.note,
                         billingStatusMessage = ""
                     )

@@ -100,10 +100,10 @@ object FlavorEngineProvider {
             "t.me", "telegram.me"
         )
 
-        override fun isTwitterLink(url: String): Boolean =
+        override fun isShortPostLink(url: String): Boolean =
             TwitterResolver.isTwitterHost(url) && TwitterResolver.extractTweetId(url) != null
 
-        override suspend fun resolveTwitterFallback(
+        override suspend fun resolveShortPostFallback(
             url: String,
             ctx: ResolverContext,
             ytdlpErrorReason: String

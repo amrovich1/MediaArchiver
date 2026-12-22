@@ -221,6 +221,7 @@ object FullYtDlpEngine {
         request.addOption("--socket-timeout", "25")
         request.addOption("--geo-bypass")
 
+        var cookieFileAdded = false
         if (attempt.useCookies) {
             val lookupUrl = if (accountDomainOverride.isNotBlank()) "https://$accountDomainOverride/" else targetUrl
             val resolvedCookies = if (lookupUrl.isNotBlank()) {
@@ -230,6 +231,7 @@ object FullYtDlpEngine {
             }
             if (resolvedCookies != null) {
                 request.addOption("--cookies", resolvedCookies.absolutePath)
+                cookieFileAdded = true
             }
         }
 
@@ -270,6 +272,11 @@ object FullYtDlpEngine {
         }
         customHeaders.forEach { (k, v) ->
             if (k.isNotBlank() && v.isNotBlank()) {
+                // Each player client has its own identity; browser headers break it (403, bad formats).
+                if (youtube && listOf("User-Agent", "Cookie", "Referer", "Origin").any { k.equals(it, true) }) {
+                    return@forEach
+                }
+                if (cookieFileAdded && k.equals("Cookie", ignoreCase = true)) return@forEach
                 if (k.equals("User-Agent", ignoreCase = true) && !userAgentOverride.isNullOrBlank()) {
                     return@forEach
                 }
@@ -1083,7 +1090,7 @@ class FullDownloadSession(
         } else {
             setOf("mp4", "mkv", "webm", "mov")
         }
-        val leftover = Regex("\\.(f[0-9]+|temp)\\.[A-Za-z0-9]+$")
+        val leftover = Regex("\\.(f[0-9][A-Za-z0-9_-]*|temp)\\.[A-Za-z0-9]+$")
         return dir.listFiles()
             ?.filter {
                 it.isFile && it.extension.lowercase() in allowed && !leftover.containsMatchIn(it.name)
@@ -1278,6 +1285,11 @@ class FullDownloadSession(
         }
 
         val picked = FormatFallbackLadder.pickBestDirectFormat(formats, spec.audioOnly) ?: return null
+        // A lone video stream would be saved without sound: fail instead.
+        if (!spec.audioOnly && !picked.hasAudio && formats.any { it.hasAudio && !it.hasVideo }) {
+            traceEntries.add("Stage 4 skipped: only a silent video stream available")
+            return null
+        }
         val isManifest = FormatFallbackLadder.isStreamProtocol(picked.protocol, picked.url, picked.ext)
         val reqUa = picked.httpHeaders.entries.firstOrNull { it.key.equals("User-Agent", true) }?.value
             ?: spec.customUserAgent.ifBlank { Downloader.BROWSER_UA_STRING }
@@ -1521,7 +1533,9 @@ class FullDownloadSession(
 
                     if (FormatFallbackLadder.isFormatUnavailableError(reason) || stage == FormatFallbackStage.PRIMARY_SELECTOR) {
                         val next = FormatFallbackLadder.nextStage(stage)
-                        if (next != null && next != FormatFallbackStage.GHOST_SNIFFER) {
+                        if (next != null && next != FormatFallbackStage.GHOST_SNIFFER &&
+                            !(youtube && next == FormatFallbackStage.DUMP_JSON_DIRECT_PICK)
+                        ) {
                             stage = next
                             continue
                         }
@@ -1537,7 +1551,8 @@ class FullDownloadSession(
             }
 
             val sniffSourceUrl = spec.pageSourceUrl.ifBlank { resolvedUrl }
-            if (!cancelled && sniffSourceUrl.startsWith("http", ignoreCase = true)) {
+            // Sniffed YouTube streams are partial pieces and save as broken files.
+            if (!cancelled && !youtube && sniffSourceUrl.startsWith("http", ignoreCase = true)) {
                 emitStatusIfNew("جاري الفحص الذكي عبر المتصفح الشبحي…")
                 val ghostResult = runCatching {
                     runBlocking {

@@ -67,7 +67,7 @@ fun PrivacyPolicySheet(
                 body = if (isArabic) {
                     "رموز قفل الخزنة والكوكيز الاختيارية تُشفّر محلياً بمفاتيح العتاد باستخدام AES-256-GCM."
                 } else {
-                    "Optional site session cookies and Private Vault credentials are encrypted locally using Android Keystore and Google Tink AEAD."
+                    "Optional site session cookies and Secret Vault credentials are encrypted locally using Android Keystore and Google Tink AEAD."
                 }
             )
             PrivacyPointCard(

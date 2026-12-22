@@ -365,7 +365,8 @@ fun VeloBrowserScreen(
                         }
                         changed = true
                     }
-                    val kind = VeloBrowserEngine.classifySniffUrl(raw.url, raw.mimeHint)
+                    val kind = if (BrowserSitePolicy.ignoresCapture(raw.url, raw.pageUrl.ifBlank { activeRefUrl })) null
+                        else VeloBrowserEngine.classifySniffUrl(raw.url, raw.mimeHint)
                     if (kind != null) {
                         val key = VeloBrowserEngine.normalizeDedupeKey(raw.url)
                         if (!capturedByKey.containsKey(key)) {
@@ -414,6 +415,13 @@ fun VeloBrowserScreen(
             }
             detectedSession = if (result.hasSessionCookie) result else null
         }
+    }
+
+    fun onMark(mark: BrowserMark) {
+        val viaPage = mark.type == "page"
+        val page = currentPageUrlRef.get()
+        if (!viaPage && BrowserSitePolicy.ignoresCapture(mark.url, page)) return
+        confirmEntries = listOf(mark.toCaptured(page, pageTitleRef.get()))
     }
 
     BackHandler(enabled = !showCapturedSheet && !showDiagnosticsSheet && !showPasteCookiesDialog) {
@@ -785,6 +793,9 @@ fun VeloBrowserScreen(
                         variant = VeloButtonVariant.Secondary,
                         fillWidth = true,
                         onClick = {
+                            if (detectedSession?.hasSessionCookie == true) {
+                                saveSessionCookies(explicitTrigger = false, silentAuto = true)
+                            }
                             val pageUrl = currentUrl
                             val title = pageTitle.ifBlank { pageUrl }
                             val cm = CookieManager.getInstance()
@@ -847,7 +858,8 @@ fun VeloBrowserScreen(
                                 runCatching {
                                     WebViewCompat.addDocumentStartJavaScript(
                                         wv,
-                                        VeloBrowserEngine.SNIFFER_HOOK_JS,
+                                        VeloBrowserEngine.SNIFFER_HOOK_JS + "\n" +
+                                            BrowserMarkers.script(BrowserSitePolicy.SITE_MODE_JS),
                                         setOf("*")
                                     )
                                 }
@@ -859,9 +871,13 @@ fun VeloBrowserScreen(
                                         "__veloBridge",
                                         setOf("*")
                                     ) { _, message, _, _, _ ->
-                                        val (cand, isBlob) = VeloBrowserEngine.parseBridgePayload(
-                                            message.data.orEmpty()
-                                        )
+                                        val data = message.data.orEmpty()
+                                        val mark = BrowserMarkers.parse(data)
+                                        if (mark != null) {
+                                            onMark(mark)
+                                            return@addWebMessageListener
+                                        }
+                                        val (cand, isBlob) = VeloBrowserEngine.parseBridgePayload(data)
                                         if (isBlob) sawBlobStream = true
                                         else if (cand != null) candidateBuffer.offer(cand)
                                     }
@@ -870,10 +886,18 @@ fun VeloBrowserScreen(
                             wv.addJavascriptInterface(
                                 VeloSnifferJsBridge(
                                     onCandidate = { cand -> candidateBuffer.offer(cand) },
-                                    onBlobSeen = { sawBlobStream = true }
+                                    onBlobSeen = { sawBlobStream = true },
+                                    onMark = { mark -> wv.post { onMark(mark) } }
                                 ),
                                 "__veloCompat"
                             )
+
+                            // Downloads started by the page itself (buttons, attachments).
+                            wv.setDownloadListener { url, _, disposition, mime, length ->
+                                confirmEntries = listOf(
+                                    pageStartedDownload(url, disposition, mime, length, currentPageUrlRef.get())
+                                )
+                            }
 
                             wv.webChromeClient = object : WebChromeClient() {
                                 override fun onProgressChanged(view: WebView?, newProgress: Int) {
@@ -1018,6 +1042,17 @@ fun VeloBrowserScreen(
                                     canGoForward = view?.canGoForward() == true
                                     runCatching { CookieManager.getInstance().flush() }
                                     view?.evaluateJavascript(VeloBrowserEngine.SNIFFER_HOOK_JS, null)
+                                    view?.evaluateJavascript(BrowserMarkers.script(BrowserSitePolicy.SITE_MODE_JS), null)
+                                }
+
+                                // Single-page sites change the address without a page load.
+                                override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) {
+                                    if (url.isNullOrBlank() || !url.startsWith("http")) return
+                                    currentUrl = url
+                                    urlFieldText = url
+                                    currentPageUrlRef.set(url)
+                                    canGoBack = view?.canGoBack() == true
+                                    canGoForward = view?.canGoForward() == true
                                 }
 
                                 override fun onReceivedError(
@@ -1174,6 +1209,22 @@ fun VeloBrowserScreen(
                     confirmEntries = emptyList()
                     showCapturedSheet = false
                     val pageTitle = (popupWebView ?: primaryWebView)?.title.orEmpty()
+                    val paged = chosen.firstOrNull { it.viaPage }
+                    if (paged != null) {
+                        if (detectedSession?.hasSessionCookie == true) {
+                            saveSessionCookies(explicitTrigger = false, silentAuto = true)
+                        }
+                        val cm = CookieManager.getInstance()
+                        cm.flush()
+                        onDownloadPageYtDlp(
+                            paged.item.url,
+                            paged.item.fileName.ifBlank { pageTitle },
+                            activeUserAgent,
+                            cm.getCookie(paged.item.url).orEmpty()
+                        )
+                        return@ConfirmCaptureDialog
+                    }
+                    val named = chosen.filter { it.keepName }.map { it.item.url }.toSet()
                     val items = chosen.map { enrichItemForEnqueue(it) }
                     scope.launch {
                         val checked = withContext(Dispatchers.IO) {
@@ -1181,7 +1232,7 @@ fun VeloBrowserScreen(
                         }
                         val good = checked.filter { it.second == null }.map { (item, _) ->
                             val ext = item.fileName.substringAfterLast('.', "")
-                            if (pageTitle.isBlank() || ext.isBlank() || ext.length > 5) item
+                            if (item.url in named || pageTitle.isBlank() || ext.isBlank() || ext.length > 5) item
                             else item.copy(fileName = pageTitle.take(80).replace(Regex("[\\\\/:*?\"<>|]"), " ") + "." + ext)
                         }
                         checked.firstNotNullOfOrNull { it.second }?.let { onShowMessage(it, true) }

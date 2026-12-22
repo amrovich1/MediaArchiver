@@ -95,7 +95,7 @@ object LinkRouter {
             return LinkCategory.FTP
         }
         val host = extractHost(trimmed)
-        if (FlavorEngineProvider.backend.isTwitterLink(trimmed)) {
+        if (FlavorEngineProvider.backend.isShortPostLink(trimmed)) {
             return LinkCategory.TWITTER_X
         }
         if (KNOWN_SITE_HOSTS.any { host == it || host.endsWith(".$it") }) {
@@ -442,7 +442,7 @@ object LinkRouter {
         // Flavor-specific Twitter fallback when yt-dlp rejects photo tweets
         val twOutcome = withTimeoutOrNull(STAGE_TIMEOUT_MS) {
             runCatching {
-                FlavorEngineProvider.backend.resolveTwitterFallback(resolvedUrl, resolverCtx, ytdlpErrorReason)
+                FlavorEngineProvider.backend.resolveShortPostFallback(resolvedUrl, resolverCtx, ytdlpErrorReason)
             }.getOrNull()
         }
         if (twOutcome != null) {

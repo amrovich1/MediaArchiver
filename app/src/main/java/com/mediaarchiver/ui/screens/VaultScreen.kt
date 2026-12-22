@@ -113,6 +113,8 @@ fun VaultScreen(
     val biometricAvailable = remember(context) {
         context.findVaultFragmentActivity()?.let { BiometricAuthHelper.isAvailable(it) } == true
     }
+    // With a decoy PIN set, biometrics would reveal the real vault under pressure.
+    val biometricAllowed = biometricAvailable && !VeloSecurePrefs.hasVaultDecoy(context)
 
     var dialog by remember { mutableStateOf<VaultDialog?>(null) }
     var viewing by remember { mutableStateOf<DownloadTaskEntity?>(null) }
@@ -151,10 +153,11 @@ fun VaultScreen(
     }
 
     fun tryBiometricUnlock() {
+        if (VeloSecurePrefs.hasVaultDecoy(context)) return
         val act = context.findVaultFragmentActivity() ?: return
         BiometricAuthHelper.authenticate(
             activity = act,
-            title = if (isArabic) "فتح خزنة Velo" else "Unlock Velo Vault",
+            title = if (isArabic) "فتح الخزنة السرية" else "Unlock Secret Vault",
             subtitle = if (isArabic) "استخدم البصمة أو قفل الجهاز" else "Use biometric or device lock",
             negativeText = if (isArabic) "استخدام الرمز" else "Use PIN",
             onSuccess = {
@@ -209,7 +212,21 @@ fun VaultScreen(
                 }
             }
         } else {
-            when (VeloSecurePrefs.verifyVaultPin(context, pinBuffer)) {
+            val waitMs = VeloSecurePrefs.vaultLockRemainingMs(context)
+            if (waitMs > 0L) {
+                val secs = (waitMs + 999L) / 1000L
+                errorMsg = if (isArabic) "محاولات كثيرة. انتظر $secs ثانية" else "Too many tries. Wait $secs s"
+                pinBuffer = ""
+                return
+            }
+            val legacyLength = VeloSecurePrefs.vaultPinLength(context) == 0
+            val outcome = VeloSecurePrefs.verifyVaultPin(context, pinBuffer)
+            if (outcome == VaultPinUnlockOutcome.INVALID_PIN && (final || (legacyLength && pinBuffer.length == 4))) {
+                VeloSecurePrefs.noteVaultFail(context)
+            } else if (outcome == VaultPinUnlockOutcome.REAL_VAULT || outcome == VaultPinUnlockOutcome.DECOY_EMPTY_VAULT) {
+                VeloSecurePrefs.clearVaultFails(context)
+            }
+            when (outcome) {
                 VaultPinUnlockOutcome.REAL_VAULT -> {
                     VeloSecurePrefs.learnVaultPinLength(context, pinBuffer.length)
                     errorMsg = null
@@ -292,7 +309,7 @@ fun VaultScreen(
                     }
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(
-                            text = if (isArabic) "الخزنة الخاصة" else "Private Vault",
+                            text = if (isArabic) "الخزنة السرية" else "Secret Vault",
                             style = VeloDS.type.headline.copy(fontWeight = FontWeight.Bold),
                             color = colors.textPrimary,
                             maxLines = 1
@@ -351,9 +368,13 @@ fun VaultScreen(
                     ) {
                         repeat(6) { idx ->
                             val filled = idx < pinBuffer.length
+                            val dotSize by androidx.compose.animation.core.animateDpAsState(
+                                if (filled) 16.dp else 13.dp,
+                                animationSpec = VeloMotion.bouncySpring(reduce), label = "vault_digit"
+                            )
                             Box(
                                 modifier = Modifier
-                                    .size(if (filled) 16.dp else 13.dp)
+                                    .size(dotSize)
                                     .graphicsLayer { scaleX = dotScale; scaleY = dotScale }
                                     .clip(CircleShape)
                                     .background(if (filled) dotColor else colors.surfaceHigh)
@@ -390,7 +411,7 @@ fun VaultScreen(
                             ) {
                                 row.forEach { key ->
                                     when (key) {
-                                        "BIO" -> if (biometricAvailable && hasPinConfigured) {
+                                        "BIO" -> if (biometricAllowed && hasPinConfigured) {
                                             VaultKeyButton(
                                                 label = null,
                                                 icon = VeloIcons.Privacy,
@@ -447,7 +468,7 @@ fun VaultScreen(
                     )
                     }
 
-                    if (biometricAvailable && hasPinConfigured) {
+                    if (biometricAllowed && hasPinConfigured) {
                         VeloButton(
                             text = if (isArabic) "فتح بالبصمة / قفل الجهاز" else "Unlock with Passkey / Biometric",
                             leadingIcon = VeloIcons.Privacy,

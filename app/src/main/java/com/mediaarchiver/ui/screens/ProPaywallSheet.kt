@@ -102,7 +102,7 @@ fun ProPaywallSheet(
     onPurchasePlan: (ProPlanId) -> Unit,
     onRestorePurchases: () -> Unit,
     onOpenPlayPromo: () -> Unit,
-    onRedeemSignedCode: (String) -> CodeRedeemOutcome,
+    onRedeemSignedCode: (String, ProPlanId) -> CodeRedeemOutcome,
     onClearEntitlement: () -> Unit = {},
     onShowMessage: (String) -> Unit,
     onDismiss: () -> Unit,
@@ -134,7 +134,7 @@ fun ProPaywallSheet(
         ManualPaymentDialog(
             price = manualPrice(plan, entitlement.discountFor(plan)),
             discountPct = entitlement.discountFor(plan),
-            onHaveCode = { payPlan = null; showRedeemSheet = true },
+            onHaveCode = { selectedPlan = plan; payPlan = null; showRedeemSheet = true },
             onClose = { payPlan = null }
         )
     }
@@ -668,6 +668,13 @@ fun ProPaywallSheet(
                 color = colors.textSecondary
             )
 
+            Text(
+                text = if (isArabic) "الخطة المختارة: ${planName(selectedPlan.name, true)}"
+                    else "Selected plan: ${planName(selectedPlan.name, false)}",
+                style = VeloDS.type.caption.copy(fontWeight = FontWeight.Bold),
+                color = premiumTextColor
+            )
+
             VeloTextField(
                 value = codeDraft,
                 onValueChange = {
@@ -768,8 +775,14 @@ fun ProPaywallSheet(
                     onClick = {
                         when (val result = EntitlementCodeVerifier.verify(codeDraft)) {
                             is CodeVerifyResult.Valid -> {
-                                previewPayload = result.payload
-                                previewError = null
+                                if (result.payload.plan == selectedPlan.name) {
+                                    previewPayload = result.payload
+                                    previewError = null
+                                } else {
+                                    previewPayload = null
+                                    previewError = if (isArabic) "هذا الكود لخطة ${planName(result.payload.plan, true)} فقط"
+                                        else "This code is for the ${planName(result.payload.plan, false)} plan only"
+                                }
                             }
                             is CodeVerifyResult.Invalid -> {
                                 previewPayload = null
@@ -787,7 +800,7 @@ fun ProPaywallSheet(
                     variant = VeloButtonVariant.Primary,
                     accentColor = Color(0xFFD99A16),
                     onClick = {
-                        val outcome = onRedeemSignedCode(codeDraft)
+                        val outcome = onRedeemSignedCode(codeDraft, selectedPlan)
                         val msg = when (outcome) {
                             is CodeRedeemOutcome.UnlockedPro -> if (isArabic) {
                                 if (outcome.days == 0) "تم تفعيل Velo Premium مدى الحياة!"
@@ -832,6 +845,7 @@ private fun reasonMessage(reason: CodeRejectReason, isArabic: Boolean): String =
     CodeRejectReason.EMPTY -> if (isArabic) "أدخل الكود أولاً" else "Enter a code first"
     CodeRejectReason.INVALID_SIGNATURE -> if (isArabic) "توقيع الكود غير صالح" else "Invalid code signature"
     CodeRejectReason.PLAN_MISSING -> if (isArabic) "كود خصم قديم غير مرتبط بخطة. اطلب كوداً جديداً من المالك" else "Old discount code with no plan. Ask the owner for a new one"
+    CodeRejectReason.WRONG_PLAN -> if (isArabic) "هذا الكود لخطة أخرى. اختر خطته ثم فعّله" else "This code is for another plan. Select that plan first"
     CodeRejectReason.EXPIRED -> if (isArabic) "انتهت صلاحية هذا الكود" else "Code has expired"
     CodeRejectReason.ALREADY_REDEEMED -> if (isArabic) "تم استخدام هذا الكود مسبقاً" else "Code already redeemed"
     CodeRejectReason.MALFORMED -> if (isArabic) "صيغة الكود غير صحيحة" else "Malformed entitlement code"

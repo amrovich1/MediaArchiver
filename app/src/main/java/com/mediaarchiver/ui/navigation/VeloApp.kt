@@ -243,6 +243,18 @@ fun VeloApp(
             currentDestination?.hasRoute<VeloRoute.Studio>() == true ||
             currentDestination?.hasRoute<VeloRoute.Vault>() == true
         val toastState = rememberVeloToastState()
+        // Vault files are usable only inside the vault: leaving it locks it and stops playback.
+        val vaultOpen by libraryViewModel.privateVaultUnlocked.collectAsStateWithLifecycle()
+        val onVaultRoute = currentDestination?.hasRoute<VeloRoute.Vault>() == true
+        // Runs on every screen change; the unlock itself never navigates.
+        LaunchedEffect(currentDestination?.route) {
+            if (!onVaultRoute) libraryViewModel.setPrivateVaultUnlocked(false)
+        }
+        LaunchedEffect(vaultOpen) {
+            if (!vaultOpen && playerViewModel.uiState.value.currentTask?.isPrivateVault == true) {
+                playerViewModel.close()
+            }
+        }
         var dockCollapsed by remember { mutableStateOf(false) }
         var accountsRefreshTick by remember { mutableIntStateOf(0) }
         var showGlobalSearch by remember { mutableStateOf(false) }
@@ -376,7 +388,8 @@ fun VeloApp(
             Box(modifier = Modifier.fillMaxSize()) {
                 Scaffold(
                     containerColor = Color.Transparent,
-                    contentWindowInsets = if (isBrowserRoute) WindowInsets(0) else WindowInsets.safeDrawing,
+                    // Only the browser handles its own insets; Vault and Studio titles were clipped without them.
+                    contentWindowInsets = if (currentDestination?.hasRoute<VeloRoute.Browser>() == true) WindowInsets(0) else WindowInsets.safeDrawing,
                     bottomBar = {
                         if (!useRail && !isInPipMode && !isBrowserRoute) {
                             Column {

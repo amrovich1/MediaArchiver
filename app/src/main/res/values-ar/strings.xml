@@ -507,7 +507,7 @@
     <string name="account_status_signed_in">مسجّل الدخول</string>
     <string name="account_status_expired">الجلسة منتهية</string>
     <string name="account_status_signed_out">غير مسجّل</string>
-    <string name="accounts_youtube_manual_note">يفضّل تسجيل الدخول أو استيراد الكوكيز إذا طلب يوتيوب تحققاً.</string>
+    <string name="accounts_manual_cookie_note">يفضّل تسجيل الدخول أو استيراد الكوكيز إذا طلب يوتيوب تحققاً.</string>
     <string name="account_sign_in">تسجيل الدخول</string>
     <string name="account_relogin">إعادة الدخول</string>
     <string name="account_import_cookies">استيراد كوكيز</string>
@@ -721,14 +721,14 @@
     <string name="duplicate_group_meta_fmt">%1$d نسخ • %2$s</string>
 
     <!-- Private Vault, Privacy Toggles, Site Rules & Quota -->
-    <string name="filter_private_vault">المجلد الخاص</string>
-    <string name="private_vault_toggle">نقل للمجلد الخاص أو إخراجه</string>
-    <string name="private_vault_added_toast">تم النقل إلى المجلد الخاص</string>
-    <string name="private_vault_removed_toast">تمت الإزالة من المجلد الخاص</string>
-    <string name="private_vault_unlock_title">فتح المجلد الخاص</string>
+    <string name="filter_private_vault">الخزنة السرية</string>
+    <string name="private_vault_toggle">نقل للخزنة السرية أو إخراجه</string>
+    <string name="private_vault_added_toast">تم النقل إلى الخزنة السرية</string>
+    <string name="private_vault_removed_toast">تمت الإزالة من الخزنة السرية</string>
+    <string name="private_vault_unlock_title">فتح الخزنة السرية</string>
     <string name="private_vault_unlock_subtitle">تحقق بالبصمة أو قفل الشاشة لعرض الملفات الخاصة.</string>
-    <string name="privacy_vault_biometric_title">قفل المجلد الخاص بالبصمة</string>
-    <string name="privacy_vault_biometric_sub">يطلب البصمة فقط عند فتح المجلد الخاص.</string>
+    <string name="privacy_vault_biometric_title">قفل الخزنة السرية بالبصمة</string>
+    <string name="privacy_vault_biometric_sub">يطلب البصمة فقط عند فتح الخزنة السرية.</string>
     <string name="privacy_hide_recents_title">إخفاء المعاينة في التطبيقات الحديثة</string>
     <string name="privacy_hide_recents_sub">يفعّل FLAG_SECURE لإخفاء لقطات الشاشة ومعاينة التطبيق.</string>
     <string name="privacy_incognito_default_title">التصفح الخفي افتراضياً</string>
@@ -750,4 +750,7 @@
     <string name="recovery_open_sniffer">فتح في المتصفح</string>
     <string name="recovery_free_storage">إدارة التخزين</string>
     <string name="recovery_retry_now">إعادة المحاولة الآن</string>
+    <string name="filter_status">الحالة</string>
+    <string name="filter_type_image">صور</string>
+    <string name="filter_type_other">أخرى</string>
 </resources>

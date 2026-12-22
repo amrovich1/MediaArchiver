@@ -121,7 +121,8 @@ enum class CodeRejectReason {
     EXPIRED,
     ALREADY_REDEEMED,
     UNSUPPORTED_FOR_FLAVOR,
-    PLAN_MISSING
+    PLAN_MISSING,
+    WRONG_PLAN
 }
 
 /** A coupon only discounts the plan it was issued for. */

@@ -703,7 +703,7 @@ fun VeloPowerToolsSheet(
 
                 PowerToolsTab.DECOY_PIN -> {
                     Text(
-                        text = if (isArabic) "إعدادات رمز الخزنة أصبحت داخل صفحة الخزنة الخاصة." else "Vault PIN settings are now inside the Private Vault page.",
+                        text = if (isArabic) "إعدادات رمز الخزنة أصبحت داخل صفحة الخزنة السرية." else "Vault PIN settings are now inside the Secret Vault page.",
                         style = VeloDS.type.body,
                         color = VeloDS.colors.textSecondary
                     )

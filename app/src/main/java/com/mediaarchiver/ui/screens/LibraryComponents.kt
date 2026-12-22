@@ -678,7 +678,6 @@ internal fun SharedTransitionScope.LibraryGridBentoCard(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun LibraryFiltersSheet(
     visible: Boolean,
@@ -697,13 +696,16 @@ internal fun LibraryFiltersSheet(
     onDatePresetChange: (DateFilterPreset) -> Unit,
     onCustomDateAmountChange: (Int) -> Unit,
     onCustomDateUnitChange: (DateUnit) -> Unit,
-    onSortChange: (LibrarySort) -> Unit,
+    showType: Boolean,
+    onTypeChange: (com.mediaarchiver.ui.viewmodel.LibraryMediaType) -> Unit,
     onReset: () -> Unit
 ) {
     val colors = VeloDS.colors
+    val accent = VeloDS.sections.library.primary
     var customAmountText by remember(filterState.customDateAmount) {
         mutableStateOf(filterState.customDateAmount.toString())
     }
+    val all = str(R.string.filter_all)
 
     VeloBottomSheet(visible = visible, onDismiss = onDismiss) {
         Row(
@@ -711,292 +713,152 @@ internal fun LibraryFiltersSheet(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = str(R.string.library_filters_title),
-                style = VeloDS.type.headline,
-                color = colors.textPrimary
-            )
-            VeloButton(
-                text = str(R.string.filter_reset_all),
-                variant = VeloButtonVariant.Ghost,
-                onClick = onReset,
-                modifier = Modifier.testTag("sheet_reset_filters")
-            )
+            Text(str(R.string.library_filters_title), style = VeloDS.type.headline, color = colors.textPrimary)
+            Row {
+                VeloButton(
+                    text = str(R.string.org_manage_btn),
+                    variant = VeloButtonVariant.Ghost,
+                    onClick = onOpenOrgManager,
+                    modifier = Modifier.testTag("filters_manage_org_button")
+                )
+                VeloButton(
+                    text = str(R.string.filter_reset_all),
+                    variant = VeloButtonVariant.Ghost,
+                    onClick = onReset,
+                    modifier = Modifier.testTag("sheet_reset_filters")
+                )
+            }
         }
 
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f, fill = false)
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(VeloSpacing.sm)
-        ) {
-            // 1. Type & Status (Collapsed by default)
-            VeloCollapsibleCard(
-                title = str(R.string.filter_section_type),
-                subtitle = filterState.statusFilter.name.lowercase().replaceFirstChar { it.uppercase() },
-                leadingIcon = VeloIcons.Tune,
-                defaultExpanded = false,
-                headerTag = "filter_section_type_card"
-            ) {
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs),
-                    verticalArrangement = Arrangement.spacedBy(VeloSpacing.xs)
-                ) {
-                    listOf(
-                        LibraryFilter.ALL to str(R.string.filter_all),
-                        LibraryFilter.COMPLETED to str(R.string.filter_completed),
-                        LibraryFilter.FAILED to str(R.string.filter_failed),
-                        LibraryFilter.VIDEO to str(R.string.filter_video),
-                        LibraryFilter.AUDIO to str(R.string.filter_audio),
-                        LibraryFilter.CLIPPED to str(R.string.filter_clipped),
-                        LibraryFilter.PRIVATE_VAULT to str(R.string.filter_private_vault)
-                    ).forEach { (item, label) ->
-                        VeloChip(
-                            label = label,
-                            selected = filterState.statusFilter == item,
-                            leadingIcon = if (item == LibraryFilter.PRIVATE_VAULT) VeloIcons.Privacy else null,
-                            onClick = { onStatusChange(item) },
-                            modifier = Modifier.testTag("sheet_filter_${item.name.lowercase()}")
-                        )
-                    }
-                    VeloChip(
-                        label = str(R.string.filter_playlists_only),
-                        selected = filterState.playlistOnly,
-                        leadingIcon = VeloIcons.Playlist,
-                        onClick = { onPlaylistOnlyChange(!filterState.playlistOnly) },
-                        modifier = Modifier.testTag("filter_playlists_only")
-                    )
-                    VeloChip(
-                        label = str(R.string.filter_favorites),
-                        selected = filterState.favoriteOnly,
-                        leadingIcon = VeloIcons.Favorite,
-                        onClick = { onFavoriteOnlyChange(!filterState.favoriteOnly) },
-                        modifier = Modifier.testTag("filter_favorites_only")
-                    )
-                }
+        val fields = mutableListOf<@Composable (Modifier) -> Unit>()
+        if (showType) fields.add { m ->
+            val names = mapOf(
+                com.mediaarchiver.ui.viewmodel.LibraryMediaType.ALL to all,
+                com.mediaarchiver.ui.viewmodel.LibraryMediaType.VIDEO to str(R.string.filter_video),
+                com.mediaarchiver.ui.viewmodel.LibraryMediaType.AUDIO to str(R.string.filter_audio),
+                com.mediaarchiver.ui.viewmodel.LibraryMediaType.IMAGE to str(R.string.filter_type_image),
+                com.mediaarchiver.ui.viewmodel.LibraryMediaType.PDF to "PDF",
+                com.mediaarchiver.ui.viewmodel.LibraryMediaType.ZIP to "ZIP",
+                com.mediaarchiver.ui.viewmodel.LibraryMediaType.OTHER to str(R.string.filter_type_other)
+            )
+            com.mediaarchiver.ui.designsystem.VeloDropdownField(
+                label = str(R.string.filter_section_type),
+                options = names.map { com.mediaarchiver.ui.designsystem.VeloDropdownOption(it.key, it.value) },
+                selected = filterState.mediaType, onSelect = onTypeChange,
+                modifier = m, accentColor = accent, testTag = "filter_type"
+            )
+        }
+        fields.add { m ->
+            com.mediaarchiver.ui.designsystem.VeloDropdownField(
+                label = str(R.string.filter_status),
+                options = listOf(
+                    LibraryFilter.ALL to all,
+                    LibraryFilter.COMPLETED to str(R.string.filter_completed),
+                    LibraryFilter.FAILED to str(R.string.filter_failed),
+                    LibraryFilter.CLIPPED to str(R.string.filter_clipped),
+                    LibraryFilter.PRIVATE_VAULT to str(R.string.filter_private_vault)
+                ).map { com.mediaarchiver.ui.designsystem.VeloDropdownOption(it.first, it.second) },
+                selected = filterState.statusFilter, onSelect = onStatusChange,
+                modifier = m, accentColor = accent, testTag = "filter_status"
+            )
+        }
+        fields.add { m ->
+            com.mediaarchiver.ui.designsystem.VeloDropdownField(
+                label = str(R.string.filter_favorites),
+                options = listOf(false to all, true to str(R.string.filter_favorites))
+                    .map { com.mediaarchiver.ui.designsystem.VeloDropdownOption(it.first, it.second) },
+                selected = filterState.favoriteOnly, onSelect = onFavoriteOnlyChange,
+                modifier = m, accentColor = accent, testTag = "filter_favorites_only"
+            )
+        }
+        fields.add { m ->
+            com.mediaarchiver.ui.designsystem.VeloDropdownField(
+                label = str(R.string.filter_playlists_only),
+                options = listOf(false to all, true to str(R.string.filter_playlists_only))
+                    .map { com.mediaarchiver.ui.designsystem.VeloDropdownOption(it.first, it.second) },
+                selected = filterState.playlistOnly, onSelect = onPlaylistOnlyChange,
+                modifier = m, accentColor = accent, testTag = "filter_playlists_only"
+            )
+        }
+        fields.add { m ->
+            com.mediaarchiver.ui.designsystem.VeloDropdownField(
+                label = str(R.string.filter_section_platform),
+                options = listOf(com.mediaarchiver.ui.designsystem.VeloDropdownOption("", str(R.string.filter_platform_all))) +
+                    availablePlatforms.map { com.mediaarchiver.ui.designsystem.VeloDropdownOption(it, it) },
+                selected = filterState.selectedPlatform.orEmpty(),
+                onSelect = { onPlatformChange(it.ifBlank { null }) },
+                modifier = m, accentColor = accent, testTag = "filter_platform"
+            )
+        }
+        fields.add { m ->
+            com.mediaarchiver.ui.designsystem.VeloDropdownField(
+                label = str(R.string.filter_section_date),
+                options = listOf(
+                    DateFilterPreset.ALL to str(R.string.filter_date_any),
+                    DateFilterPreset.LAST_24H to str(R.string.filter_date_24h),
+                    DateFilterPreset.LAST_7D to str(R.string.filter_date_7d),
+                    DateFilterPreset.LAST_30D to str(R.string.filter_date_30d),
+                    DateFilterPreset.LAST_YEAR to str(R.string.filter_date_1y),
+                    DateFilterPreset.CUSTOM to str(R.string.filter_date_custom)
+                ).map { com.mediaarchiver.ui.designsystem.VeloDropdownOption(it.first, it.second) },
+                selected = filterState.datePreset, onSelect = onDatePresetChange,
+                modifier = m, accentColor = accent, testTag = "filter_date"
+            )
+        }
+        if (collections.isNotEmpty()) fields.add { m ->
+            com.mediaarchiver.ui.designsystem.VeloDropdownField(
+                label = str(R.string.org_collections_title),
+                options = listOf(com.mediaarchiver.ui.designsystem.VeloDropdownOption(0L, all)) +
+                    collections.map { com.mediaarchiver.ui.designsystem.VeloDropdownOption(it.id, it.name) },
+                selected = filterState.selectedCollectionId ?: 0L,
+                onSelect = { onCollectionChange(it.takeIf { id -> id != 0L }) },
+                modifier = m, accentColor = accent, testTag = "filter_collection"
+            )
+        }
+        if (tags.isNotEmpty()) fields.add { m ->
+            com.mediaarchiver.ui.designsystem.VeloDropdownField(
+                label = str(R.string.org_tags_title),
+                options = listOf(com.mediaarchiver.ui.designsystem.VeloDropdownOption(0L, all)) +
+                    tags.map { com.mediaarchiver.ui.designsystem.VeloDropdownOption(it.id, it.name) },
+                selected = filterState.selectedTagId ?: 0L,
+                onSelect = { onTagChange(it.takeIf { id -> id != 0L }) },
+                modifier = m, accentColor = accent, testTag = "filter_tag"
+            )
+        }
+        fields.chunked(2).forEach { pair ->
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs)) {
+                pair.forEach { it(Modifier.weight(1f)) }
+                if (pair.size == 1) Spacer(Modifier.weight(1f))
             }
+        }
 
-            // 2. Collections & Tags (Collapsed by default)
-            val orgSub = listOfNotNull(
-                collections.firstOrNull { it.id == filterState.selectedCollectionId }?.name,
-                tags.firstOrNull { it.id == filterState.selectedTagId }?.name
-            ).joinToString(" • ").ifBlank { null }
-
-            VeloCollapsibleCard(
-                title = str(R.string.org_collections_title),
-                subtitle = orgSub,
-                leadingIcon = VeloIcons.Folder,
-                defaultExpanded = false,
-                headerTag = "filter_section_org_card",
-                trailingHeaderContent = {
-                    Text(
-                        text = str(R.string.org_manage_btn),
-                        style = VeloDS.type.caption.copy(fontWeight = FontWeight.SemiBold),
-                        color = colors.accent,
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .clip(RoundedCornerShape(VeloRadii.sm))
-                            .clickable(
-                                interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
-                                indication = null,
-                                role = androidx.compose.ui.semantics.Role.Button,
-                                onClick = onOpenOrgManager
-                            )
-                            .padding(horizontal = 8.dp, vertical = 4.dp)
-                            .testTag("filters_manage_org_button")
-                    )
-                }
+        if (filterState.datePreset == DateFilterPreset.CUSTOM) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                if (collections.isNotEmpty()) {
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs),
-                        verticalArrangement = Arrangement.spacedBy(VeloSpacing.xs)
-                    ) {
-                        VeloChip(
-                            label = str(R.string.filter_all),
-                            selected = filterState.selectedCollectionId == null,
-                            onClick = { onCollectionChange(null) }
-                        )
-                        collections.forEach { col ->
-                            VeloChip(
-                                label = col.name,
-                                selected = filterState.selectedCollectionId == col.id,
-                                leadingIcon = VeloIcons.Folder,
-                                onClick = {
-                                    onCollectionChange(
-                                        if (filterState.selectedCollectionId == col.id) null else col.id
-                                    )
-                                }
-                            )
-                        }
-                    }
-                }
-                if (tags.isNotEmpty()) {
-                    Text(
-                        text = str(R.string.org_tags_title),
-                        style = VeloDS.type.caption.copy(fontWeight = FontWeight.SemiBold),
-                        color = colors.textSecondary
-                    )
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs),
-                        verticalArrangement = Arrangement.spacedBy(VeloSpacing.xs)
-                    ) {
-                        VeloChip(
-                            label = str(R.string.filter_all),
-                            selected = filterState.selectedTagId == null,
-                            onClick = { onTagChange(null) }
-                        )
-                        tags.forEach { tag ->
-                            VeloChip(
-                                label = tag.name,
-                                selected = filterState.selectedTagId == tag.id,
-                                leadingIcon = VeloIcons.Label,
-                                onClick = {
-                                    onTagChange(
-                                        if (filterState.selectedTagId == tag.id) null else tag.id
-                                    )
-                                }
-                            )
-                        }
-                    }
-                }
-            }
-
-            // 3. Source Platform (Collapsed by default)
-            VeloCollapsibleCard(
-                title = str(R.string.filter_section_platform),
-                subtitle = filterState.selectedPlatform ?: str(R.string.filter_platform_all),
-                leadingIcon = VeloIcons.Public,
-                defaultExpanded = false,
-                headerTag = "filter_section_platform_card"
-            ) {
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs),
-                    verticalArrangement = Arrangement.spacedBy(VeloSpacing.xs)
-                ) {
-                    VeloChip(
-                        label = str(R.string.filter_platform_all),
-                        selected = filterState.selectedPlatform == null,
-                        onClick = { onPlatformChange(null) },
-                        modifier = Modifier.testTag("filter_platform_all")
-                    )
-                    availablePlatforms.forEach { platform ->
-                        VeloChip(
-                            label = platform,
-                            selected = filterState.selectedPlatform.equals(platform, ignoreCase = true),
-                            onClick = { onPlatformChange(platform) },
-                            modifier = Modifier.testTag("filter_platform_$platform")
-                        )
-                    }
-                }
-            }
-
-            // 4. Date Range (Collapsed by default)
-            VeloCollapsibleCard(
-                title = str(R.string.filter_section_date),
-                subtitle = when (filterState.datePreset) {
-                    DateFilterPreset.ALL -> str(R.string.filter_date_any)
-                    DateFilterPreset.LAST_24H -> str(R.string.filter_date_24h)
-                    DateFilterPreset.LAST_7D -> str(R.string.filter_date_7d)
-                    DateFilterPreset.LAST_30D -> str(R.string.filter_date_30d)
-                    DateFilterPreset.LAST_YEAR -> str(R.string.filter_date_1y)
-                    DateFilterPreset.CUSTOM -> str(R.string.filter_date_custom)
-                },
-                leadingIcon = VeloIcons.Schedule,
-                defaultExpanded = false,
-                headerTag = "filter_section_date_card"
-            ) {
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs),
-                    verticalArrangement = Arrangement.spacedBy(VeloSpacing.xs)
-                ) {
-                    listOf(
-                        DateFilterPreset.ALL to str(R.string.filter_date_any),
-                        DateFilterPreset.LAST_24H to str(R.string.filter_date_24h),
-                        DateFilterPreset.LAST_7D to str(R.string.filter_date_7d),
-                        DateFilterPreset.LAST_30D to str(R.string.filter_date_30d),
-                        DateFilterPreset.LAST_YEAR to str(R.string.filter_date_1y),
-                        DateFilterPreset.CUSTOM to str(R.string.filter_date_custom)
-                    ).forEach { (preset, label) ->
-                        VeloChip(
-                            label = label,
-                            selected = filterState.datePreset == preset,
-                            onClick = { onDatePresetChange(preset) },
-                            modifier = Modifier.testTag("filter_date_${preset.name.lowercase()}")
-                        )
-                    }
-                }
-
-                if (filterState.datePreset == DateFilterPreset.CUSTOM) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        VeloTextField(
-                            value = customAmountText,
-                            onValueChange = { raw ->
-                                val digits = raw.filter { it.isDigit() }.take(4)
-                                customAmountText = digits
-                                val parsed = digits.toIntOrNull()
-                                if (parsed != null && parsed > 0) {
-                                    onCustomDateAmountChange(parsed)
-                                }
-                            },
-                            placeholder = str(R.string.filter_date_last_n),
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            modifier = Modifier
-                                .width(96.dp)
-                                .testTag("filter_custom_date_amount")
-                        )
-                        listOf(
-                            DateUnit.DAYS to str(R.string.date_unit_days),
-                            DateUnit.MONTHS to str(R.string.date_unit_months),
-                            DateUnit.YEARS to str(R.string.date_unit_years)
-                        ).forEach { (unit, label) ->
-                            VeloChip(
-                                label = label,
-                                selected = filterState.customDateUnit == unit,
-                                onClick = { onCustomDateUnitChange(unit) },
-                                modifier = Modifier.testTag("filter_date_unit_${unit.name.lowercase()}")
-                            )
-                        }
-                    }
-                }
-            }
-
-            // 5. Sort Order (Collapsed by default)
-            VeloCollapsibleCard(
-                title = str(R.string.filter_section_sort),
-                subtitle = when (filterState.sort) {
-                    LibrarySort.NEWEST -> str(R.string.sort_newest)
-                    LibrarySort.OLDEST -> str(R.string.sort_oldest)
-                    LibrarySort.LARGEST -> str(R.string.sort_largest)
-                    LibrarySort.TITLE -> str(R.string.sort_title)
-                },
-                leadingIcon = VeloIcons.ListView,
-                defaultExpanded = false,
-                headerTag = "filter_section_sort_card"
-            ) {
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs),
-                    verticalArrangement = Arrangement.spacedBy(VeloSpacing.xs)
-                ) {
-                    listOf(
-                        LibrarySort.NEWEST to str(R.string.sort_newest),
-                        LibrarySort.OLDEST to str(R.string.sort_oldest),
-                        LibrarySort.LARGEST to str(R.string.sort_largest),
-                        LibrarySort.TITLE to str(R.string.sort_title)
-                    ).forEach { (sort, label) ->
-                        VeloChip(
-                            label = label,
-                            selected = filterState.sort == sort,
-                            onClick = { onSortChange(sort) },
-                            modifier = Modifier.testTag("filter_sort_${sort.name.lowercase()}")
-                        )
-                    }
-                }
+                VeloTextField(
+                    value = customAmountText,
+                    onValueChange = { raw ->
+                        val digits = raw.filter { it.isDigit() }.take(4)
+                        customAmountText = digits
+                        digits.toIntOrNull()?.takeIf { it > 0 }?.let(onCustomDateAmountChange)
+                    },
+                    placeholder = str(R.string.filter_date_last_n),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.weight(1f).testTag("filter_custom_date_amount")
+                )
+                com.mediaarchiver.ui.designsystem.VeloDropdownField(
+                    label = "",
+                    options = listOf(
+                        DateUnit.DAYS to str(R.string.date_unit_days),
+                        DateUnit.MONTHS to str(R.string.date_unit_months),
+                        DateUnit.YEARS to str(R.string.date_unit_years)
+                    ).map { com.mediaarchiver.ui.designsystem.VeloDropdownOption(it.first, it.second) },
+                    selected = filterState.customDateUnit, onSelect = onCustomDateUnitChange,
+                    modifier = Modifier.weight(1f), accentColor = accent, testTag = "filter_date_unit"
+                )
             }
         }
 
@@ -1005,7 +867,7 @@ internal fun LibraryFiltersSheet(
             text = str(R.string.action_apply_filters),
             leadingIcon = VeloIcons.Check,
             variant = VeloButtonVariant.Primary,
-            accentColor = VeloDS.sections.library.primary,
+            accentColor = accent,
             fillWidth = true,
             onClick = onDismiss,
             modifier = Modifier.testTag("filters_sheet_apply_button")

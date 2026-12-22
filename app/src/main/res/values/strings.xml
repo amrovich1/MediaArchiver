@@ -507,7 +507,7 @@
     <string name="account_status_signed_in">Signed In</string>
     <string name="account_status_expired">Session Expired</string>
     <string name="account_status_signed_out">Not Signed In</string>
-    <string name="accounts_youtube_manual_note">Recommended: sign in or import cookies if a YouTube video requires verification.</string>
+    <string name="accounts_manual_cookie_note">Recommended: sign in or import cookies if a YouTube video requires verification.</string>
     <string name="account_sign_in">Sign In</string>
     <string name="account_relogin">Re-login</string>
     <string name="account_import_cookies">Import Cookies</string>
@@ -720,15 +720,15 @@
     <string name="duplicate_groups_title">Duplicate File Groups</string>
     <string name="duplicate_group_meta_fmt">%1$d copies • %2$s</string>
 
-    <!-- Private Vault, Privacy Toggles, Site Rules & Quota -->
-    <string name="filter_private_vault">Private Vault</string>
-    <string name="private_vault_toggle">Toggle Private Vault</string>
-    <string name="private_vault_added_toast">Moved to Private Vault</string>
-    <string name="private_vault_removed_toast">Removed from Private Vault</string>
-    <string name="private_vault_unlock_title">Unlock Private Vault</string>
+    <!-- Secret Vault, Privacy Toggles, Site Rules & Quota -->
+    <string name="filter_private_vault">Secret Vault</string>
+    <string name="private_vault_toggle">Toggle Secret Vault</string>
+    <string name="private_vault_added_toast">Moved to Secret Vault</string>
+    <string name="private_vault_removed_toast">Removed from Secret Vault</string>
+    <string name="private_vault_unlock_title">Unlock Secret Vault</string>
     <string name="private_vault_unlock_subtitle">Verify your fingerprint or screen lock to view private files.</string>
-    <string name="privacy_vault_biometric_title">Lock Private Vault with Biometrics</string>
-    <string name="privacy_vault_biometric_sub">Requires fingerprint/PIN only when opening Private Vault.</string>
+    <string name="privacy_vault_biometric_title">Lock Secret Vault with Biometrics</string>
+    <string name="privacy_vault_biometric_sub">Requires fingerprint/PIN only when opening Secret Vault.</string>
     <string name="privacy_hide_recents_title">Hide App Preview in Recents</string>
     <string name="privacy_hide_recents_sub">Applies FLAG_SECURE to mask screenshots and Recents previews.</string>
     <string name="privacy_incognito_default_title">Incognito Browser by Default</string>
@@ -750,4 +750,7 @@
     <string name="recovery_open_sniffer">Open in Browser</string>
     <string name="recovery_free_storage">Manage Storage</string>
     <string name="recovery_retry_now">Retry Now</string>
+    <string name="filter_status">Status</string>
+    <string name="filter_type_image">Images</string>
+    <string name="filter_type_other">Other</string>
 </resources>

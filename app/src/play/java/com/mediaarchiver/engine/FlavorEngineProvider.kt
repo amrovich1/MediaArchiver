@@ -73,9 +73,9 @@ object FlavorEngineProvider {
             "soundcloud.com", "bandcamp.com", "sourceforge.net"
         )
 
-        override fun isTwitterLink(url: String): Boolean = false
+        override fun isShortPostLink(url: String): Boolean = false
 
-        override suspend fun resolveTwitterFallback(
+        override suspend fun resolveShortPostFallback(
             url: String,
             ctx: ResolverContext,
             ytdlpErrorReason: String
