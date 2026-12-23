@@ -61,6 +61,7 @@ import com.mediaarchiver.ui.designsystem.VeloDS
 import com.mediaarchiver.ui.designsystem.VeloDropdownField
 import com.mediaarchiver.ui.designsystem.VeloDropdownOption
 import com.mediaarchiver.ui.designsystem.VeloIcons
+import com.mediaarchiver.ui.designsystem.VeloLinearProgress
 import com.mediaarchiver.ui.designsystem.VeloRadii
 import com.mediaarchiver.ui.designsystem.VeloSegmentItem
 import com.mediaarchiver.ui.designsystem.VeloSegmentedControl
@@ -188,16 +189,31 @@ internal fun GoogleDriveBackupSheet(
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(VeloSpacing.sm)
         ) {
-            Text(
-                text = if (!isSignedIn) (if (isArabic) "سجّل دخولك بجوجل" else "Sign in with Google") else str(R.string.drive_sheet_title),
-                style = VeloDS.type.headline,
-                color = colors.textPrimary
-            )
-            Text(
-                text = str(R.string.drive_sheet_subtitle),
-                style = VeloDS.type.caption,
-                color = colors.textSecondary
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                RingedGoogleMark(
+                    avatarUrl = if (isSignedIn) prefs.driveAccountAvatarUrl else "",
+                    size = 42.dp
+                )
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text(
+                        text = if (!isSignedIn) (if (isArabic) "سجّل دخولك بجوجل" else "Sign in with Google") else str(R.string.drive_sheet_title),
+                        style = VeloDS.type.headline,
+                        color = colors.textPrimary
+                    )
+                    Text(
+                        text = str(R.string.drive_sheet_subtitle),
+                        style = VeloDS.type.caption,
+                        color = colors.textSecondary
+                    )
+                }
+            }
 
             if (!uiState.drivePlayServicesOk) {
                 VeloBentoCard(
@@ -226,15 +242,49 @@ internal fun GoogleDriveBackupSheet(
             }
 
             if (!isSignedIn) {
-                Text(text = if (isArabic) "اختياري تماماً — يعمل التطبيق بدونه، ويفيدك في:" else "Completely optional — the app works without it. It helps with:", style = VeloDS.type.body, color = colors.textSecondary)
-                listOf(
-                    if (isArabic) "حفظ اشتراكك — يظل اشتراك Premium محفوظاً عند تغيير الجهاز أو إعادة التثبيت." else "Your subscription stays with you if you change phones or reinstall.",
-                    if (isArabic) "مزامنة تحميلاتك — تستعيد سجلك ومكتبتك كما هما على أي جهاز." else "Your downloads and library come back on any device.",
-                    if (isArabic) "دون كلمة مرور جديدة — خطوة واحدة باستخدام حساب Google الحالي." else "No new password — one tap with your existing Google account."
-                ).forEach { line ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(imageVector = VeloIcons.Check, contentDescription = null, tint = VeloDS.sections.accounts.primary, modifier = Modifier.size(18.dp))
-                        Text(text = line, style = VeloDS.type.body, color = colors.textPrimary)
+                VeloBentoCard(
+                    tone = VeloCardTone.Elevated,
+                    cornerRadius = VeloRadii.lg,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(
+                            text = if (isArabic) "اختياري تماماً — يعمل التطبيق بدونه، ويفيدك في:" else "Completely optional — the app works without it. It helps with:",
+                            style = VeloDS.type.caption.copy(fontWeight = FontWeight.SemiBold),
+                            color = colors.textSecondary
+                        )
+                        listOf(
+                            if (isArabic) "حفظ اشتراكك — يظل اشتراك Premium محفوظاً عند تغيير الجهاز أو إعادة التثبيت." else "Your subscription stays with you if you change phones or reinstall.",
+                            if (isArabic) "مزامنة تحميلاتك — تستعيد سجلك ومكتبتك كما هما على أي جهاز." else "Your downloads and library come back on any device.",
+                            if (isArabic) "دون كلمة مرور جديدة — خطوة واحدة باستخدام حساب Google الحالي." else "No new password — one tap with your existing Google account."
+                        ).forEach { line ->
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(24.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(VeloDS.sections.accounts.soft(colors.isDark))
+                                        .border(1.dp, VeloDS.sections.accounts.primary.copy(alpha = 0.45f), RoundedCornerShape(8.dp)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = VeloIcons.Check,
+                                        contentDescription = null,
+                                        tint = VeloDS.sections.accounts.primary,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                }
+                                Text(
+                                    text = line,
+                                    style = VeloDS.type.body,
+                                    color = colors.textPrimary,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -564,53 +614,55 @@ internal fun DownloadDoctorSheet(
                                 )
                             }
                             if (item.fixType != DoctorFixType.NONE) {
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(VeloRadii.pill))
-                                        .background(colors.accentSoft)
-                                        .clickable(
-                                            interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
-                                            indication = null,
-                                            role = androidx.compose.ui.semantics.Role.Button
-                                        ) {
-                                            when (item.fixType) {
-                                                DoctorFixType.CLEAR_CACHE -> viewModel.clearTempCache { clearedFmt.format(it) }
-                                                DoctorFixType.UPDATE_ENGINE -> viewModel.updateEngine()
-                                                DoctorFixType.WAKE_STUCK_QUEUE -> viewModel.wakeStuckQueue(queueWokenMsg)
-                                                DoctorFixType.OPEN_ACCOUNTS -> {
-                                                    onDismiss()
-                                                    onNavigateToAccounts()
-                                                }
-                                                DoctorFixType.OPEN_NOTIFICATIONS -> {
-                                                    runCatching {
-                                                        context.startActivity(
-                                                            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                                                                .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
-                                                        )
-                                                    }
-                                                }
-                                                DoctorFixType.OPEN_BATTERY_SETTINGS -> openBatterySettings(context)
-                                                DoctorFixType.NONE -> Unit
+                                VeloButton(
+                                    text = str(R.string.doctor_fix_action),
+                                    variant = VeloButtonVariant.Primary,
+                                    accentColor = colors.accent,
+                                    compact = true,
+                                    onClick = {
+                                        when (item.fixType) {
+                                            DoctorFixType.CLEAR_CACHE -> viewModel.clearTempCache { clearedFmt.format(it) }
+                                            DoctorFixType.UPDATE_ENGINE -> viewModel.updateEngine()
+                                            DoctorFixType.WAKE_STUCK_QUEUE -> viewModel.wakeStuckQueue(queueWokenMsg)
+                                            DoctorFixType.OPEN_ACCOUNTS -> {
+                                                onDismiss()
+                                                onNavigateToAccounts()
                                             }
+                                            DoctorFixType.OPEN_NOTIFICATIONS -> {
+                                                runCatching {
+                                                    context.startActivity(
+                                                        Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                                            .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                                                    )
+                                                }
+                                            }
+                                            DoctorFixType.OPEN_BATTERY_SETTINGS -> openBatterySettings(context)
+                                            DoctorFixType.NONE -> Unit
                                         }
-                                        .padding(horizontal = 10.dp, vertical = 6.dp)
-                                ) {
-                                    Text(
-                                        text = str(R.string.doctor_fix_action),
-                                        style = VeloDS.type.caption.copy(fontWeight = FontWeight.Bold),
-                                        color = colors.accent
-                                    )
-                                }
+                                    }
+                                )
                             }
                         }
                     }
                 }
             } else {
-                Text(
-                    text = str(R.string.doctor_scanning),
-                    style = VeloDS.type.body,
-                    color = colors.textSecondary
-                )
+                VeloBentoCard(
+                    tone = VeloCardTone.Elevated,
+                    cornerRadius = VeloRadii.md,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = str(R.string.doctor_scanning),
+                            style = VeloDS.type.body,
+                            color = colors.textSecondary
+                        )
+                        VeloLinearProgress(
+                            progress = null,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
             }
         }
     }

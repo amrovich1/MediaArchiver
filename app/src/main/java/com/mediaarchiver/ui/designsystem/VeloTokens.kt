@@ -26,6 +26,13 @@ import java.security.MessageDigest
 
 /**
  * Exact section token from velo-design-tokens.json v4.
+ *
+ * PERMANENT VELO IDENTITY RULE (see VELO_DESIGN_SYSTEM.md):
+ * Every interactive element (buttons, icons, tabs, menus, checkboxes, chips, cards, sheets)
+ * must use shared 3D Mimo/Duolingo DS primitives with vivid colored faces, thick bottom lips
+ * (`veloLipColor`), bouncy press-into-lip animations, gentle live idle motion (respecting
+ * `VeloDS.reduceMotion`), and Readex Pro / IBM Plex Sans Arabic / JetBrains Mono typography.
+ * Never ship flat or default Material controls.
  */
 @Immutable
 data class VeloSectionPalette(

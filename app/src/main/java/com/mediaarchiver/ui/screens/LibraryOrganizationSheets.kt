@@ -20,7 +20,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -61,6 +60,7 @@ import com.mediaarchiver.ui.designsystem.VeloChip
 import com.mediaarchiver.ui.designsystem.VeloCircularProgress
 import com.mediaarchiver.ui.designsystem.VeloDS
 import com.mediaarchiver.ui.designsystem.VeloDialog
+import com.mediaarchiver.ui.designsystem.VeloIconButton
 import com.mediaarchiver.ui.designsystem.VeloIcons
 import com.mediaarchiver.ui.designsystem.VeloRadii
 import com.mediaarchiver.ui.designsystem.VeloSpacing
@@ -314,17 +314,14 @@ private fun RemovableOrgPill(
             maxLines = 3,
             overflow = TextOverflow.Ellipsis
         )
-        IconButton(
-            onClick = onDelete,
-            modifier = Modifier.size(24.dp)
-        ) {
-            Icon(
-                imageVector = VeloIcons.Close,
-                contentDescription = str(R.string.action_remove),
-                tint = colors.textSecondary,
-                modifier = Modifier.size(14.dp)
-            )
-        }
+        VeloIconButton(
+            icon = VeloIcons.Close,
+            contentDescription = str(R.string.action_remove),
+            accentColor = dotColor,
+            visualSize = 30.dp,
+            iconSize = 14.dp,
+            onClick = onDelete
+        )
     }
 }
 

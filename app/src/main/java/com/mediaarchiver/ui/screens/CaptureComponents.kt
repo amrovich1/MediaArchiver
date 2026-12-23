@@ -27,15 +27,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import com.mediaarchiver.ui.designsystem.VeloCollapsibleCard
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CheckboxDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.RangeSlider
 import androidx.compose.material3.SliderDefaults
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
@@ -839,13 +833,9 @@ internal fun PlaylistSelectionBentoCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Checkbox(
+                    com.mediaarchiver.ui.designsystem.VeloCheckbox(
                         checked = checked,
-                        onCheckedChange = { onToggle(entry.id) },
-                        colors = CheckboxDefaults.colors(
-                            checkedColor = colors.accent,
-                            checkmarkColor = colors.onAccent
-                        )
+                        onCheckedChange = { onToggle(entry.id) }
                     )
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
@@ -866,52 +856,32 @@ internal fun PlaylistSelectionBentoCard(
 
                     if (perVideoMode) {
                         Box {
-                            Surface(
-                                shape = RoundedCornerShape(VeloRadii.sm),
-                                color = colors.accentSoft,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(VeloRadii.sm))
-                                    .minimumInteractiveComponentSize()
-                                    .clickable(
-                                        interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
-                                        indication = null
-                                    ) { menuExpanded = true }
-                                    .testTag("playlist_item_quality_${entry.id}")
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(2.dp)
-                                ) {
-                                    Text(
-                                        text = itemLabel,
-                                        style = VeloDS.type.monoTabular.copy(fontWeight = FontWeight.SemiBold),
-                                        color = colors.accent
-                                    )
-                                    Icon(
-                                        imageVector = VeloIcons.ArrowDropDown,
-                                        contentDescription = null,
-                                        tint = colors.accent,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                }
-                            }
-                            DropdownMenu(
+                            VeloButton(
+                                text = itemLabel,
+                                leadingIcon = VeloIcons.ArrowDropDown,
+                                variant = VeloButtonVariant.Secondary,
+                                compact = true,
+                                onClick = { menuExpanded = true },
+                                modifier = Modifier.testTag("playlist_item_quality_${entry.id}")
+                            )
+                            com.mediaarchiver.ui.designsystem.VeloDropdownMenu(
                                 expanded = menuExpanded,
                                 onDismissRequest = { menuExpanded = false }
                             ) {
                                 qualityPresets.forEach { h ->
-                                    DropdownMenuItem(
-                                        text = { Text(qualityLabel(h), style = VeloDS.type.monoTabular) },
+                                    com.mediaarchiver.ui.designsystem.VeloDropdownMenuItem(
+                                        text = qualityLabel(h),
+                                        selected = false,
                                         onClick = {
                                             onSetItemQuality(entry.id, h)
                                             menuExpanded = false
                                         }
                                     )
                                 }
-                                HorizontalDivider()
-                                DropdownMenuItem(
-                                    text = { Text("${str(R.string.mode_audio)} ($audioFormatLabel)") },
+                                com.mediaarchiver.ui.designsystem.VeloDropdownDivider()
+                                com.mediaarchiver.ui.designsystem.VeloDropdownMenuItem(
+                                    text = "${str(R.string.mode_audio)} ($audioFormatLabel)",
+                                    selected = false,
                                     onClick = {
                                         onSetItemQuality(entry.id, 0)
                                         menuExpanded = false
@@ -1190,13 +1160,9 @@ internal fun PageMediaPickerBentoCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Checkbox(
+                    com.mediaarchiver.ui.designsystem.VeloCheckbox(
                         checked = checked,
-                        onCheckedChange = { onToggleItem(item.url) },
-                        colors = CheckboxDefaults.colors(
-                            checkedColor = colors.accent,
-                            checkmarkColor = colors.onAccent
-                        )
+                        onCheckedChange = { onToggleItem(item.url) }
                     )
                     Box(
                         modifier = Modifier

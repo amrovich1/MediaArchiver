@@ -1,5 +1,6 @@
 package com.mediaarchiver.ui.screens
 
+import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,6 +21,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -27,6 +30,7 @@ import androidx.compose.ui.unit.em
 import com.mediaarchiver.monetization.ProEntitlementState
 import com.mediaarchiver.ui.designsystem.VeloDS
 import com.mediaarchiver.ui.designsystem.VeloIcons
+import com.mediaarchiver.ui.designsystem.VeloLayoutToggleButton
 import com.mediaarchiver.ui.designsystem.VeloSpacing
 import com.mediaarchiver.ui.theme.LocalLocalizedContext
 
@@ -45,8 +49,11 @@ fun ToolsScreen(
 ) {
     val colors = VeloDS.colors
     val toolsPalette = VeloDS.sections.tools
+    val context = LocalContext.current
     val isArabic = LocalLocalizedContext.current.resources.configuration.locales[0]?.language == "ar"
     val isProActive = entitlement.isProActive
+    val viewPrefs = remember { context.getSharedPreferences("velo_tools_view", Context.MODE_PRIVATE) }
+    var isGrid by remember { mutableStateOf(viewPrefs.getBoolean("grid", true)) }
 
     var toolPage by remember { mutableStateOf<ToolPage?>(null) }
     toolPage?.let { page ->
@@ -72,7 +79,7 @@ fun ToolsScreen(
                 .padding(horizontal = VeloSpacing.md, vertical = VeloSpacing.sm),
             verticalArrangement = Arrangement.spacedBy(VeloSpacing.sm)
         ) {
-            // Section header tinted in Tools Orange (#F97316) with 3D floating icon badge
+            // Section header tinted in Tools Orange (#F97316) with 3D floating icon badge + matching 3D layout toggle
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -105,12 +112,24 @@ fun ToolsScreen(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
+                VeloLayoutToggleButton(
+                    isGrid = isGrid,
+                    onToggle = {
+                        val next = !isGrid
+                        isGrid = next
+                        viewPrefs.edit().putBoolean("grid", next).apply()
+                    },
+                    accentColor = toolsPalette.primary,
+                    isArabic = isArabic,
+                    modifier = Modifier.testTag("tools_layout_toggle")
+                )
             }
 
-            // Tool cards: every card launches a real working feature with unified Modern Standard Arabic copy
+            // Tool cards: Home-matching 3D gradient bento cards in both Grid & List
             ToolsMenu(
                 ar = isArabic,
                 isPro = isProActive,
+                grid = isGrid,
                 onPaywall = onOpenPaywall,
                 onStudio = { onOpenStudio(StudioToolTab.CONVERT) },
                 onPage = { toolPage = it },

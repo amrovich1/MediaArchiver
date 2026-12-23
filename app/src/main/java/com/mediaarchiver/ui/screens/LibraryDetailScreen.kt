@@ -31,7 +31,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
@@ -646,13 +645,12 @@ internal fun SharedTransitionScope.LibraryDetailScreen(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
                     )
-                    IconButton(onClick = onCopyLink) {
-                        Icon(
-                            imageVector = VeloIcons.Copy,
-                            contentDescription = str(R.string.action_copy_url),
-                            tint = VeloDS.sections.library.primary
-                        )
-                    }
+                    com.mediaarchiver.ui.designsystem.VeloIconButton(
+                        icon = VeloIcons.Copy,
+                        contentDescription = str(R.string.action_copy_url),
+                        accentColor = VeloDS.sections.library.primary,
+                        onClick = onCopyLink
+                    )
                 }
             }
         }

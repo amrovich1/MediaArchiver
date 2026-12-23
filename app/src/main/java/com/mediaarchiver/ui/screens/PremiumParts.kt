@@ -73,126 +73,172 @@ internal fun PlanComparison(ar: Boolean) {
     val goldBorder = Brush.linearGradient(listOf(Color(0xFF8A5A00), Color(0xFFFFF0A8), Color(0xFFD99A16)))
     val premiumInk = Color(0xFF3A1E00)
     val tableShape = RoundedCornerShape(18.dp)
+    val premiumColWidth = 94.dp
+    val freeColWidth = 62.dp
+    val cardLipColor = if (colors.isDark) Color(0xFF0A1220) else Color(0xFFCBD5E1)
 
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxWidth()
             .clip(tableShape)
-            .background(colors.surface)
-            .border(1.5.dp, colors.hairline, tableShape)
+            .background(cardLipColor)
+            .padding(bottom = 3.dp)
     ) {
-        // Header row
-        Row(
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(IntrinsicSize.Min)
-                .background(colors.surfaceLow),
-            verticalAlignment = Alignment.CenterVertically
+                .clip(tableShape)
+                .background(colors.surface)
+                .border(1.5.dp, colors.hairline, tableShape)
         ) {
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                contentAlignment = Alignment.CenterStart
-            ) {
-                Text(
-                    text = if (ar) "الميزة" else "Feature",
-                    style = VeloDS.type.caption.copy(fontWeight = FontWeight.Bold, lineHeight = 1.4.em),
-                    color = colors.textSecondary
-                )
-            }
-            Box(
-                modifier = Modifier
-                    .width(62.dp)
-                    .fillMaxHeight()
-                    .padding(vertical = 10.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = if (ar) "مجاني" else "Free",
-                    style = VeloDS.type.caption.copy(fontWeight = FontWeight.Bold, lineHeight = 1.4.em),
-                    color = primary,
-                    textAlign = TextAlign.Center
-                )
-            }
-            Box(
-                modifier = Modifier
-                    .width(92.dp)
-                    .fillMaxHeight()
-                    .clip(RoundedCornerShape(topEnd = 16.dp))
-                    .veloGoldSweep(cornerRadius = 0.dp)
-                    .border(
-                        width = 1.dp,
-                        brush = goldBorder,
-                        shape = RoundedCornerShape(topEnd = 16.dp)
-                    )
-                    .padding(horizontal = 6.dp, vertical = 10.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    VeloProCrownBadge(size = 15.dp)
-                    Text(
-                        text = "Premium",
-                        style = VeloDS.type.caption.copy(fontWeight = FontWeight.ExtraBold, lineHeight = 1.35.em),
-                        color = premiumInk,
-                        maxLines = 1
-                    )
-                }
-            }
-        }
-
-        // Feature rows
-        rows.forEachIndexed { idx, (label, freeSupported) ->
-            val isLast = idx == rows.lastIndex
-            val rowDividerColor = colors.hairline.copy(alpha = 0.6f)
-            Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(rowDividerColor))
+            // Single unified shiny gold block spanning Header + ALL rows as ONE continuous sweep
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(IntrinsicSize.Min)
-                    .heightIn(min = 38.dp),
-                verticalAlignment = Alignment.CenterVertically
+                modifier = Modifier.matchParentSize(),
+                horizontalArrangement = Arrangement.End
             ) {
-                Text(
-                    text = label,
-                    style = VeloDS.type.caption.copy(fontWeight = FontWeight.Medium, lineHeight = 1.4.em),
-                    color = primary,
-                    maxLines = 2,
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(horizontal = 12.dp, vertical = 8.dp)
-                )
                 Box(
                     modifier = Modifier
-                        .width(62.dp)
-                        .fillMaxHeight(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = if (freeSupported) "✓" else "✗",
-                        style = VeloDS.type.body.copy(fontWeight = FontWeight.ExtraBold),
-                        color = if (freeSupported) VeloDS.states.success else VeloDS.states.error,
-                        textAlign = TextAlign.Center
-                    )
-                }
-                val cellShape = if (isLast) RoundedCornerShape(bottomEnd = 16.dp) else RectangleShape
-                Box(
-                    modifier = Modifier
-                        .width(92.dp)
+                        .width(premiumColWidth)
                         .fillMaxHeight()
-                        .clip(cellShape)
-                        .veloGoldSweep(cornerRadius = 0.dp),
-                    contentAlignment = Alignment.Center
+                        .veloGoldSweep(cornerRadius = 0.dp)
+                        .border(
+                            width = 1.dp,
+                            brush = goldBorder,
+                            shape = RoundedCornerShape(topEnd = 16.dp, bottomEnd = 16.dp)
+                        )
+                )
+            }
+
+            Column(modifier = Modifier.fillMaxWidth()) {
+                // Header row (Feature & Free have surfaceLow; Premium cell is transparent over unified sweep)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(IntrinsicSize.Min),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = "✓",
-                        style = VeloDS.type.body.copy(fontWeight = FontWeight.ExtraBold),
-                        color = premiumInk,
-                        textAlign = TextAlign.Center
-                    )
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .background(colors.surfaceLow)
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        contentAlignment = Alignment.CenterStart
+                    ) {
+                        Text(
+                            text = if (ar) "الميزة" else "Feature",
+                            style = VeloDS.type.caption.copy(fontWeight = FontWeight.Bold, lineHeight = 1.4.em),
+                            color = colors.textSecondary
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .width(freeColWidth)
+                            .fillMaxHeight()
+                            .background(colors.surfaceLow)
+                            .padding(vertical = 10.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = if (ar) "مجاني" else "Free",
+                            style = VeloDS.type.caption.copy(fontWeight = FontWeight.Bold, lineHeight = 1.4.em),
+                            color = primary,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .width(premiumColWidth)
+                            .fillMaxHeight()
+                            .padding(horizontal = 6.dp, vertical = 10.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            VeloProCrownBadge(size = 15.dp)
+                            Text(
+                                text = "Premium",
+                                style = VeloDS.type.caption.copy(fontWeight = FontWeight.ExtraBold, lineHeight = 1.35.em),
+                                color = premiumInk,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+
+                // Feature rows — Premium cells stay transparent so the ONE gold sweep passes uniformly across the whole block
+                rows.forEachIndexed { idx, (label, freeSupported) ->
+                    val dividerColor = colors.hairline.copy(alpha = 0.6f)
+                    val goldDividerColor = Color(0xFF8A5A00).copy(alpha = if (idx == 0) 0.34f else 0.18f)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(1.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .background(dividerColor)
+                        )
+                        Box(
+                            modifier = Modifier
+                                .width(freeColWidth)
+                                .fillMaxHeight()
+                                .background(dividerColor)
+                        )
+                        Box(
+                            modifier = Modifier
+                                .width(premiumColWidth)
+                                .fillMaxHeight()
+                                .background(goldDividerColor)
+                        )
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(IntrinsicSize.Min)
+                            .heightIn(min = 38.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = label,
+                            style = VeloDS.type.caption.copy(fontWeight = FontWeight.Medium, lineHeight = 1.4.em),
+                            color = primary,
+                            maxLines = 2,
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(horizontal = 12.dp, vertical = 8.dp)
+                        )
+                        Box(
+                            modifier = Modifier
+                                .width(freeColWidth)
+                                .fillMaxHeight(),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = if (freeSupported) "✓" else "✗",
+                                style = VeloDS.type.body.copy(fontWeight = FontWeight.ExtraBold),
+                                color = if (freeSupported) VeloDS.states.success else VeloDS.states.error,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .width(premiumColWidth)
+                                .fillMaxHeight(),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "✓",
+                                style = VeloDS.type.body.copy(fontWeight = FontWeight.ExtraBold),
+                                color = premiumInk,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                    }
                 }
             }
         }

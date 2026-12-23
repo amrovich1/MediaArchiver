@@ -1587,73 +1587,22 @@ fun <T> VeloDropdownField(
                 }
             }
 
-            DropdownMenu(
+            VeloDropdownMenu(
                 expanded = expanded,
                 onDismissRequest = { expanded = false },
-                modifier = Modifier
-                    .background(colors.surfaceHigh)
-                    .border(1.5.dp, colors.hairline, RoundedCornerShape(VeloRadii.md))
+                accentColor = accent
             ) {
                 options.forEach { option ->
                     val isSelected = option.value == selected
-                    DropdownMenuItem(
-                        text = {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                if (option.icon != null) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(30.dp)
-                                            .clip(RoundedCornerShape(9.dp))
-                                            .background(if (isSelected) accent.copy(alpha = 0.16f) else colors.surface),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            imageVector = option.icon,
-                                            contentDescription = null,
-                                            tint = if (isSelected) accent else colors.textSecondary,
-                                            modifier = Modifier.size(17.dp)
-                                        )
-                                    }
-                                }
-                                Column(
-                                    modifier = Modifier.weight(1f),
-                                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                                ) {
-                                    Text(
-                                        text = option.label,
-                                        style = VeloDS.type.body.copy(
-                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
-                                        ),
-                                        color = if (isSelected) accent else colors.textPrimary,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    if (!option.subtitle.isNullOrBlank()) {
-                                        Text(
-                                            text = option.subtitle,
-                                            style = VeloDS.type.caption,
-                                            color = colors.textSecondary,
-                                            maxLines = 2,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                }
-                                if (option.isProLocked) {
-                                    VeloProCrownBadge(size = 20.dp)
-                                } else if (isSelected) {
-                                    Icon(
-                                        imageVector = VeloIcons.Check,
-                                        contentDescription = null,
-                                        tint = accent,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
-                            }
-                        },
+                    VeloDropdownMenuItem(
+                        text = option.label,
+                        subtitle = option.subtitle,
+                        leadingIcon = option.icon,
+                        selected = isSelected,
+                        accentColor = accent,
+                        trailingContent = if (option.isProLocked) {
+                            { VeloProCrownBadge(size = 20.dp) }
+                        } else null,
                         onClick = {
                             haptics.tap()
                             expanded = false
@@ -1668,6 +1617,478 @@ fun <T> VeloDropdownField(
             }
         }
     }
+}
+
+/**
+ * Shared 3D Mimo/Duolingo gradient bento card matching the exact Home quick-card identity.
+ * Used across both Home and Tools (Grid & Row) so they share one cohesive 3D visual language.
+ */
+@Composable
+fun VeloGradientTileCard(
+    title: String,
+    icon: ImageVector,
+    gradientStart: Color,
+    gradientEnd: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    subtitle: String? = null,
+    horizontal: Boolean = false,
+    locked: Boolean = false,
+    idlePhaseMs: Int = 0
+) {
+    val reduceMotion = VeloDS.reduceMotion
+    val haptics = rememberVeloHaptics()
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val lipHeight = 4.dp
+    val pressOffsetY by animateDpAsState(
+        targetValue = if (pressed && !reduceMotion) lipHeight else 0.dp,
+        animationSpec = VeloMotion.bouncySpring(reduceMotion),
+        label = "gradient_tile_y"
+    )
+    val shape = RoundedCornerShape(20.dp)
+    val lipColor = veloLipColor(gradientStart, isDark = false)
+    val faceBrush = remember(gradientStart, gradientEnd) {
+        Brush.linearGradient(listOf(gradientStart, gradientEnd))
+    }
+
+    Box(
+        modifier = modifier
+            .veloPressScale(interaction, pressedScale = if (horizontal) 0.98f else 0.965f)
+            .veloIdleBreath(
+                enabled = !pressed,
+                amplitude = 0.008f,
+                periodMs = 3400,
+                phaseMs = idlePhaseMs
+            )
+            .clip(shape)
+            .background(lipColor)
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                role = Role.Button
+            ) {
+                haptics.tap()
+                onClick()
+            }
+            .padding(bottom = lipHeight),
+        propagateMinConstraints = true
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .offset(y = pressOffsetY)
+                .clip(shape)
+                .background(faceBrush)
+                .drawWithContent {
+                    drawContent()
+                    drawRoundRect(
+                        color = Color.White.copy(alpha = 0.22f),
+                        topLeft = Offset(size.width * 0.06f, 2.5.dp.toPx()),
+                        size = Size(size.width * 0.88f, 3.dp.toPx()),
+                        cornerRadius = CornerRadius(2.dp.toPx(), 2.dp.toPx())
+                    )
+                }
+                .border(1.dp, Color.White.copy(alpha = 0.22f), shape)
+                .padding(if (horizontal) 14.dp else 14.dp)
+        ) {
+            if (horizontal) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 44.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .veloIdleFloat(amplitudeDp = 1.4f, periodMs = 3200, phaseMs = idlePhaseMs)
+                            .size(42.dp)
+                            .clip(RoundedCornerShape(13.dp))
+                            .background(Color.White.copy(alpha = 0.22f))
+                            .border(1.dp, Color.White.copy(alpha = 0.26f), RoundedCornerShape(13.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = title,
+                            style = VeloDS.type.title.copy(fontWeight = FontWeight.Bold),
+                            color = Color.White,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (!subtitle.isNullOrBlank()) {
+                            Text(
+                                text = subtitle,
+                                style = VeloDS.type.caption.copy(fontWeight = FontWeight.Medium),
+                                color = Color.White.copy(alpha = 0.90f),
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                    if (locked) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(9.dp))
+                                .background(Color(0xFF1F1200).copy(alpha = 0.36f))
+                                .padding(3.dp)
+                        ) {
+                            VeloProCrownBadge(size = 18.dp)
+                        }
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(30.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Color.White.copy(alpha = 0.18f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = VeloIcons.ChevronRight,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            } else {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 88.dp),
+                    verticalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.Top,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .veloIdleFloat(amplitudeDp = 1.4f, periodMs = 3200, phaseMs = idlePhaseMs)
+                                .size(40.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Color.White.copy(alpha = 0.22f))
+                                .border(1.dp, Color.White.copy(alpha = 0.26f), RoundedCornerShape(12.dp)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = icon,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                        if (locked) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(9.dp))
+                                    .background(Color(0xFF1F1200).copy(alpha = 0.36f))
+                                    .padding(3.dp)
+                            ) {
+                                VeloProCrownBadge(size = 17.dp)
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = title,
+                            style = VeloDS.type.title.copy(fontWeight = FontWeight.Bold),
+                            color = Color.White,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (!subtitle.isNullOrBlank()) {
+                            Text(
+                                text = subtitle,
+                                style = VeloDS.type.caption.copy(fontWeight = FontWeight.Medium),
+                                color = Color.White.copy(alpha = 0.90f),
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 3D Mimo/Duolingo checkbox with thick bottom lip, bouncy press & check pop,
+ * and minimum 48.dp touch target.
+ */
+@Composable
+fun VeloCheckbox(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    accentColor: Color? = null,
+    contentDescription: String? = null
+) {
+    val colors = VeloDS.colors
+    val reduceMotion = VeloDS.reduceMotion
+    val haptics = rememberVeloHaptics()
+    val accent = accentColor ?: colors.accent
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    val lipHeight = if (enabled) 2.5.dp else 0.dp
+    val pressOffsetY by animateDpAsState(
+        targetValue = if (pressed && enabled && !reduceMotion) lipHeight else 0.dp,
+        animationSpec = VeloMotion.bouncySpring(reduceMotion),
+        label = "velo_chk_y"
+    )
+    val checkScale by animateFloatAsState(
+        targetValue = if (checked) 1f else 0f,
+        animationSpec = VeloMotion.popSpring(reduceMotion),
+        label = "velo_chk_scale"
+    )
+    val faceBg by animateColorAsState(
+        targetValue = when {
+            !enabled -> colors.surfaceLow
+            checked -> accent
+            else -> colors.surface
+        },
+        animationSpec = VeloMotion.shortTween(reduceMotion),
+        label = "velo_chk_bg"
+    )
+    val lipBg = when {
+        !enabled -> Color.Transparent
+        checked -> veloLipColor(accent, isDark = false)
+        colors.isDark -> lerp(colors.hairline, Color.Black, 0.38f)
+        else -> lerp(colors.hairline, Color(0xFF94A3B8), 0.36f)
+    }
+    val borderColor = when {
+        !enabled -> colors.hairline.copy(alpha = 0.5f)
+        checked -> veloLipColor(accent, isDark = false).copy(alpha = 0.35f)
+        else -> colors.hairline
+    }
+    val boxShape = RoundedCornerShape(8.dp)
+
+    Box(
+        modifier = modifier
+            .minimumInteractiveComponentSize()
+            .then(
+                if (!contentDescription.isNullOrBlank()) {
+                    Modifier.semantics { this.contentDescription = contentDescription }
+                } else Modifier
+            )
+            .clickable(
+                enabled = enabled,
+                interactionSource = source,
+                indication = null,
+                role = Role.Checkbox
+            ) {
+                haptics.tap()
+                onCheckedChange(!checked)
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        Box(
+            modifier = Modifier
+                .size(width = 24.dp, height = 24.dp + lipHeight)
+                .clip(boxShape)
+                .background(lipBg)
+                .padding(bottom = lipHeight),
+            contentAlignment = Alignment.Center
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .offset(y = pressOffsetY)
+                    .clip(boxShape)
+                    .background(faceBg)
+                    .border(1.5.dp, borderColor, boxShape),
+                contentAlignment = Alignment.Center
+            ) {
+                if (checked || checkScale > 0.02f) {
+                    Icon(
+                        imageVector = VeloIcons.Check,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier
+                            .size(16.dp)
+                            .graphicsLayer {
+                                scaleX = checkScale
+                                scaleY = checkScale
+                            }
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Styled 3D Velo popup menu container replacing unstyled Material DropdownMenu.
+ */
+@Composable
+fun VeloDropdownMenu(
+    expanded: Boolean,
+    onDismissRequest: () -> Unit,
+    modifier: Modifier = Modifier,
+    accentColor: Color? = null,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val colors = VeloDS.colors
+    val accent = accentColor ?: colors.accent
+    val shape = RoundedCornerShape(18.dp)
+    DropdownMenu(
+        expanded = expanded,
+        onDismissRequest = onDismissRequest,
+        shape = shape,
+        containerColor = colors.surfaceHigh,
+        tonalElevation = 0.dp,
+        shadowElevation = 8.dp,
+        modifier = modifier
+            .background(colors.surfaceHigh, shape)
+            .border(1.5.dp, accent.copy(alpha = if (colors.isDark) 0.42f else 0.28f), shape)
+            .padding(horizontal = 6.dp, vertical = 4.dp),
+        content = content
+    )
+}
+
+@Composable
+fun VeloDropdownMenuItem(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    subtitle: String? = null,
+    leadingIcon: ImageVector? = null,
+    selected: Boolean = false,
+    accentColor: Color? = null,
+    trailingContent: (@Composable () -> Unit)? = null
+) {
+    val colors = VeloDS.colors
+    val reduceMotion = VeloDS.reduceMotion
+    val haptics = rememberVeloHaptics()
+    val accent = accentColor ?: colors.accent
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    val itemLip = if (selected) 2.5.dp else 1.5.dp
+    val offsetY by animateDpAsState(
+        targetValue = if (pressed && !reduceMotion) itemLip else 0.dp,
+        animationSpec = VeloMotion.bouncySpring(reduceMotion),
+        label = "dropdown_item_y"
+    )
+    val itemShape = RoundedCornerShape(13.dp)
+    val rimColor = if (selected) {
+        veloLipColor(accent, colors.isDark).copy(alpha = 0.72f)
+    } else if (colors.isDark) {
+        lerp(colors.hairline, Color.Black, 0.35f)
+    } else {
+        lerp(colors.hairline, Color(0xFF94A3B8), 0.28f)
+    }
+    val faceBg = if (selected) accent.copy(alpha = if (colors.isDark) 0.22f else 0.14f) else colors.surface
+
+    DropdownMenuItem(
+        onClick = {
+            haptics.tap()
+            onClick()
+        },
+        interactionSource = source,
+        contentPadding = PaddingValues(horizontal = 2.dp, vertical = 3.dp),
+        text = {
+            Box(
+                modifier = modifier
+                    .fillMaxWidth()
+                    .clip(itemShape)
+                    .background(rimColor)
+                    .padding(bottom = itemLip)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 42.dp)
+                        .offset(y = offsetY)
+                        .clip(itemShape)
+                        .background(faceBg)
+                        .border(
+                            width = if (selected) 1.5.dp else 1.dp,
+                            color = if (selected) accent.copy(alpha = 0.6f) else colors.hairline.copy(alpha = 0.75f),
+                            shape = itemShape
+                        )
+                        .padding(horizontal = 10.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    if (leadingIcon != null) {
+                        Box(
+                            modifier = Modifier
+                                .size(28.dp)
+                                .clip(RoundedCornerShape(9.dp))
+                                .background(if (selected) accent.copy(alpha = 0.18f) else colors.surfaceLow),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = leadingIcon,
+                                contentDescription = null,
+                                tint = if (selected) accent else colors.textSecondary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = text,
+                            style = VeloDS.type.body.copy(
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold
+                            ),
+                            color = if (selected) accent else colors.textPrimary,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (!subtitle.isNullOrBlank()) {
+                            Text(
+                                text = subtitle,
+                                style = VeloDS.type.caption,
+                                color = colors.textSecondary,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                    if (trailingContent != null) {
+                        trailingContent()
+                    } else if (selected) {
+                        Icon(
+                            imageVector = VeloIcons.Check,
+                            contentDescription = null,
+                            tint = accent,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            }
+        }
+    )
+}
+
+@Composable
+fun VeloDropdownDivider() {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 8.dp, vertical = 4.dp)
+            .height(1.dp)
+            .background(VeloDS.colors.hairline.copy(alpha = 0.65f))
+    )
 }
 
 /**

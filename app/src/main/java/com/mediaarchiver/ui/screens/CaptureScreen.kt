@@ -1169,52 +1169,17 @@ private fun HomeQuickCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val reduceMotion = VeloDS.reduceMotion
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val lipHeight = 4.dp
-    val pressOffsetY by animateDpAsState(
-        targetValue = if (pressed && !reduceMotion) lipHeight else 0.dp,
-        animationSpec = VeloMotion.bouncySpring(reduceMotion),
-        label = "quick_card_y"
-    )
-    val lipColor = veloLipColor(palette.gradientStart, isDark = false)
-
-    Box(
+    com.mediaarchiver.ui.designsystem.VeloGradientTileCard(
+        title = title,
+        subtitle = liveValue,
+        icon = icon,
+        gradientStart = palette.gradientStart,
+        gradientEnd = palette.gradientEnd,
+        horizontal = false,
+        idlePhaseMs = (title.hashCode() and 0x7fffffff) % 1800,
+        onClick = onClick,
         modifier = modifier
-            .clip(RoundedCornerShape(20.dp))
-            .background(lipColor)
-            .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick)
-            .padding(bottom = lipHeight)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 112.dp)
-                .offset(y = pressOffsetY)
-                .clip(RoundedCornerShape(20.dp))
-                .background(palette.gradient())
-                .padding(14.dp),
-            verticalArrangement = Arrangement.SpaceBetween
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(Color.White.copy(alpha = 0.22f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(imageVector = icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(23.dp))
-            }
-            Spacer(modifier = Modifier.height(10.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(text = title, style = VeloDS.type.title.copy(fontWeight = FontWeight.Bold), color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                if (!liveValue.isNullOrBlank()) {
-                    Text(text = liveValue, style = VeloDS.type.caption.copy(fontWeight = FontWeight.Medium), color = Color.White.copy(alpha = 0.92f), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                }
-            }
-        }
-    }
+    )
 }
 
 @Composable

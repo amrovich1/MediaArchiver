@@ -43,7 +43,6 @@ import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -123,9 +122,11 @@ fun MiniPlayerBar(
             .background(barLip)
             .padding(bottom = 3.dp)
     ) {
-        Surface(
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
+                .clip(RoundedCornerShape(VeloRadii.lg))
+                .background(colors.surfaceHigh)
                 .border(
                     width = 1.5.dp,
                     color = accentColor.copy(alpha = 0.35f),
@@ -138,10 +139,7 @@ fun MiniPlayerBar(
                     haptics.tap()
                     onExpand()
                 }
-                .testTag("mini_player_bar"),
-            shape = RoundedCornerShape(VeloRadii.lg),
-            color = colors.surfaceHigh,
-            tonalElevation = 0.dp
+                .testTag("mini_player_bar")
         ) {
         Column {
             Row(

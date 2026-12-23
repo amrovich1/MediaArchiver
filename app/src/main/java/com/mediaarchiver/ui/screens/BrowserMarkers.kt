@@ -98,47 +98,202 @@ internal object BrowserMarkers {
             }
             if (!window.__veloTapBars) {
                 window.__veloTapBars = true;
-                var sx = 0, sy = 0, st = 0, moved = false;
-                var interactiveSel = 'a,button,input,textarea,select,option,label,summary,details,video,audio,iframe,embed,object,canvas,svg,[role="button"],[role="link"],[role="tab"],[role="menuitem"],[role="checkbox"],[role="switch"],[role="option"],[role="slider"],[role="textbox"],[contenteditable="true"],[onclick],[data-velo-mark],#__velo_layer';
-                function onDown(ev) {
-                    var pt = ev.touches && ev.touches[0] ? ev.touches[0] : ev;
-                    sx = pt.clientX || 0;
-                    sy = pt.clientY || 0;
-                    st = Date.now();
-                    moved = false;
-                }
-                function onMove(ev) {
-                    if (moved) return;
-                    var pt = ev.touches && ev.touches[0] ? ev.touches[0] : ev;
-                    if (Math.abs((pt.clientX || 0) - sx) > 10 || Math.abs((pt.clientY || 0) - sy) > 10) {
-                        moved = true;
-                    }
-                }
-                function isEmptyTarget(el) {
+                var sx = 0, sy = 0, st = 0, tapSeq = 0, moved = false, multiTouch = false;
+                var hadPreventedTouch = false, hadEditingFocus = false, lastScrollAt = 0;
+                var interactiveTags = {
+                    A:1, BUTTON:1, INPUT:1, TEXTAREA:1, SELECT:1, OPTION:1, OPTGROUP:1,
+                    LABEL:1, SUMMARY:1, DETAILS:1, VIDEO:1, AUDIO:1, IFRAME:1, FRAME:1,
+                    EMBED:1, OBJECT:1, CANVAS:1, SVG:1, IMG:1, PICTURE:1, SOURCE:1,
+                    TRACK:1, MAP:1, AREA:1, DIALOG:1, MENU:1, MENUITEM:1, FORM:1, FIELDSET:1
+                };
+                var interactiveRoles = {
+                    button:1, link:1, menuitem:1, menuitemcheckbox:1, menuitemradio:1,
+                    tab:1, tabpanel:1, checkbox:1, 'switch':1, radio:1, option:1,
+                    listbox:1, combobox:1, slider:1, spinbutton:1, textbox:1,
+                    searchbox:1, dialog:1, alertdialog:1, gridcell:1, treeitem:1, scrollbar:1
+                };
+                var interactiveAttrs = [
+                    'href', 'onclick', 'onmousedown', 'onmouseup', 'ontouchstart', 'ontouchend',
+                    'onpointerdown', 'onpointerup', 'jsaction', 'jscontroller', 'data-action',
+                    'data-click', 'data-href', 'data-url', 'data-velo-mark', 'aria-haspopup',
+                    'aria-expanded', 'aria-pressed', 'aria-selected', 'aria-checked', 'aria-controls'
+                ];
+                var customInteractiveRe = /(ytp-|ytm-|player|video-player|video-js|jwplayer|plyr|vjs-|html5-video|controls|control-bar|scrubber|seek|play-btn|pause-btn|overlay|popup|modal|dropdown|toolbar|bottom-sheet|snackbar|toast|ad-showing)/i;
+                var customTagRe = /^(YTD|YTM|TP-YT|YT)-/i;
+                var customTagHintRe = /(BUTTON|LINK|TAB|MENU|CHIP|SLIDER|TOGGLE|PLAYER|CONTROL|VIDEO|REEL|THUMB|OVERLAY|POPUP|DIALOG|SHEET|HEADER|NAV)/i;
+
+                function isEditableEl(el) {
                     if (!el || el.nodeType !== 1) return false;
-                    if (el.closest && el.closest(interactiveSel)) return false;
-                    try {
-                        if (el !== document.body && el !== document.documentElement) {
+                    var tag = el.tagName;
+                    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
+                    return !!el.isContentEditable;
+                }
+                function deepElementsFromPoint(x, y) {
+                    var seen = [];
+                    function collectFromRoot(root) {
+                        if (!root || typeof root.elementsFromPoint !== 'function') return;
+                        var list;
+                        try { list = root.elementsFromPoint(x, y); } catch (e) { return; }
+                        for (var i = 0; i < list.length; i++) {
+                            var node = list[i];
+                            if (seen.indexOf(node) === -1) {
+                                seen.push(node);
+                                if (node.shadowRoot) collectFromRoot(node.shadowRoot);
+                            }
+                        }
+                    }
+                    collectFromRoot(document);
+                    return seen;
+                }
+                function isInteractiveOrMediaNode(el) {
+                    if (!el || el.nodeType !== 1) return false;
+                    var tag = el.tagName || '';
+                    if (interactiveTags[tag]) return true;
+                    if (el.id === '__velo_layer') return true;
+                    if (customTagRe.test(tag) || (tag.indexOf('-') >= 0 && customTagHintRe.test(tag))) {
+                        return true;
+                    }
+                    if (el.isContentEditable) return true;
+                    var ce = el.getAttribute && el.getAttribute('contenteditable');
+                    if (ce !== null && ce !== 'false') return true;
+                    var role = (el.getAttribute && el.getAttribute('role') || '').toLowerCase();
+                    if (role && interactiveRoles[role]) return true;
+                    for (var i = 0; i < interactiveAttrs.length; i++) {
+                        if (el.hasAttribute && el.hasAttribute(interactiveAttrs[i])) return true;
+                    }
+                    if (el.hasAttribute && el.hasAttribute('tabindex')) {
+                        var ti = parseInt(el.getAttribute('tabindex'), 10);
+                        if (!isNaN(ti) && ti >= 0) return true;
+                    }
+                    if (el !== document.body && el !== document.documentElement) {
+                        var idAndClass = (el.id || '') + ' ' + (typeof el.className === 'string' ? el.className : '');
+                        if (idAndClass && customInteractiveRe.test(idAndClass)) return true;
+                        try {
                             var cs = window.getComputedStyle && window.getComputedStyle(el);
-                            if (cs && cs.cursor === 'pointer') return false;
+                            if (cs && (cs.cursor === 'pointer' || cs.cursor === 'text' || cs.cursor === 'grab' || cs.cursor === 'grabbing')) {
+                                return true;
+                            }
+                        } catch (e) {}
+                    }
+                    return false;
+                }
+                function isInsideMediaPlayerRect(x, y) {
+                    try {
+                        var mediaNodes = document.querySelectorAll(
+                            'video, audio, iframe, embed, object, .html5-video-player, #movie_player, #player, #player-container-id, ytm-player, ytd-player, [class*="html5-video"], [class*="player-controls"], [class*="video-player"]'
+                        );
+                        for (var i = 0; i < mediaNodes.length; i++) {
+                            var r = mediaNodes[i].getBoundingClientRect();
+                            if (r.width >= 8 && r.height >= 8 &&
+                                x >= r.left - 6 && x <= r.right + 6 &&
+                                y >= r.top - 6 && y <= r.bottom + 6) {
+                                return true;
+                            }
                         }
                     } catch (e) {}
+                    return false;
+                }
+                function mediaSnapshot() {
+                    var out = [];
+                    try {
+                        var m = document.querySelectorAll('video, audio');
+                        for (var i = 0; i < m.length; i++) {
+                            out.push((m[i].paused ? '1' : '0') + (m[i].muted ? '1' : '0') + '|' + (m[i].ended ? '1' : '0') + '|' + (m[i].currentSrc || ''));
+                        }
+                    } catch (e) {}
+                    return out.join(';');
+                }
+                function isTrulyEmptyArea(ev, x, y) {
+                    if (document.fullscreenElement || document.webkitFullscreenElement) return false;
+                    if (isInsideMediaPlayerRect(x, y)) return false;
                     try {
                         var sel = window.getSelection && window.getSelection();
                         if (sel && String(sel).trim().length > 0) return false;
                     } catch (e) {}
+                    if (ev.composedPath) {
+                        var path = ev.composedPath();
+                        for (var i = 0; i < path.length; i++) {
+                            if (isInteractiveOrMediaNode(path[i])) return false;
+                        }
+                    }
+                    var cur = ev.target;
+                    while (cur && cur.nodeType === 1) {
+                        if (isInteractiveOrMediaNode(cur)) return false;
+                        cur = cur.parentElement;
+                    }
+                    var stack = deepElementsFromPoint(x, y);
+                    for (var j = 0; j < stack.length; j++) {
+                        if (isInteractiveOrMediaNode(stack[j])) return false;
+                    }
                     return true;
                 }
+                function onDown(ev) {
+                    if (ev.touches && ev.touches.length > 1) { multiTouch = true; return; }
+                    if (ev.pointerType && ev.isPrimary === false) { multiTouch = true; return; }
+                    var pt = ev.touches && ev.touches[0] ? ev.touches[0] : ev;
+                    sx = pt.clientX || 0;
+                    sy = pt.clientY || 0;
+                    st = Date.now();
+                    tapSeq++;
+                    moved = false;
+                    multiTouch = false;
+                    hadPreventedTouch = !!ev.defaultPrevented;
+                    hadEditingFocus = isEditableEl(document.activeElement);
+                }
+                function onMove(ev) {
+                    if (ev.touches && ev.touches.length > 1) { multiTouch = true; return; }
+                    if (moved) return;
+                    var pt = ev.touches && ev.touches[0] ? ev.touches[0] : ev;
+                    var dx = (pt.clientX || 0) - sx;
+                    var dy = (pt.clientY || 0) - sy;
+                    if ((dx * dx + dy * dy) > 36) moved = true;
+                }
+                function onTouchEnd(ev) {
+                    if (ev.defaultPrevented) hadPreventedTouch = true;
+                }
+                window.addEventListener('scroll', function() { lastScrollAt = Date.now(); }, { passive: true, capture: true });
                 document.addEventListener('pointerdown', onDown, { passive: true, capture: true });
                 document.addEventListener('pointermove', onMove, { passive: true, capture: true });
                 document.addEventListener('touchstart', onDown, { passive: true, capture: true });
                 document.addEventListener('touchmove', onMove, { passive: true, capture: true });
+                document.addEventListener('touchend', onTouchEnd, { passive: true, capture: true });
                 document.addEventListener('click', function(ev) {
-                    if (moved || ev.defaultPrevented || ev.button > 0) return;
-                    if (Date.now() - st > 600 && st > 0) return;
-                    if (!isEmptyTarget(ev.target)) return;
-                    post({ toggleBars: 1 });
-                }, false);
+                    if (moved || multiTouch || hadPreventedTouch || hadEditingFocus) return;
+                    if (ev.defaultPrevented || ev.button > 0) return;
+                    var now = Date.now();
+                    if (st > 0 && now - st > 380) return;
+                    if (now - lastScrollAt < 260) return;
+                    var x = typeof ev.clientX === 'number' && ev.clientX > 0 ? ev.clientX : sx;
+                    var y = typeof ev.clientY === 'number' && ev.clientY > 0 ? ev.clientY : sy;
+                    if (!isTrulyEmptyArea(ev, x, y)) return;
+
+                    var mySeq = tapSeq;
+                    var href0 = location.href;
+                    var scroll0 = window.scrollY + ':' + window.scrollX;
+                    var active0 = document.activeElement;
+                    var media0 = mediaSnapshot();
+                    var stack0 = deepElementsFromPoint(x, y);
+                    var top0 = stack0[0] || null;
+                    var stackLen0 = stack0.length;
+
+                    setTimeout(function() {
+                        if (tapSeq !== mySeq) return;
+                        if (document.fullscreenElement || document.webkitFullscreenElement) return;
+                        if (Date.now() - lastScrollAt < 260) return;
+                        if (location.href !== href0) return;
+                        if ((window.scrollY + ':' + window.scrollX) !== scroll0) return;
+                        if (document.activeElement !== active0 && isEditableEl(document.activeElement)) return;
+                        if (mediaSnapshot() !== media0) return;
+                        if (isInsideMediaPlayerRect(x, y)) return;
+                        var stack1 = deepElementsFromPoint(x, y);
+                        if (stack1.length !== stackLen0 || (stack1[0] || null) !== top0) return;
+                        try {
+                            var sel = window.getSelection && window.getSelection();
+                            if (sel && String(sel).trim().length > 0) return;
+                        } catch (e) {}
+                        post({ toggleBars: 1 });
+                    }, 95);
+                }, { passive: true, capture: false });
             }
             if (window.__veloMarks) return;
             window.__veloMarks = true;

@@ -30,7 +30,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
@@ -69,6 +68,7 @@ import com.mediaarchiver.ui.designsystem.VeloCardTone
 import com.mediaarchiver.ui.designsystem.VeloChip
 import com.mediaarchiver.ui.designsystem.VeloCollapsibleCard
 import com.mediaarchiver.ui.designsystem.VeloDS
+import com.mediaarchiver.ui.designsystem.VeloIconButton
 import com.mediaarchiver.ui.designsystem.VeloIcons
 import com.mediaarchiver.ui.designsystem.VeloRadii
 import com.mediaarchiver.ui.designsystem.VeloSpacing
@@ -268,22 +268,19 @@ internal fun SharedTransitionScope.LibraryTaskBentoCard(
                                 favScale.animateTo(1f, com.mediaarchiver.ui.designsystem.VeloMotion.popSpring(false))
                             }
                         }
-                        IconButton(
+                        VeloIconButton(
+                            icon = if (task.isFavorite) VeloIcons.Favorite else VeloIcons.FavoriteBorder,
+                            contentDescription = str(R.string.filter_favorites),
+                            accentColor = if (task.isFavorite) com.mediaarchiver.ui.designsystem.VeloDS.sections.library.primary else colors.textMuted,
+                            tintedFilled = task.isFavorite,
                             onClick = {
                                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 onToggleFavorite()
                             },
-                            modifier = Modifier.testTag("fav_task_${task.id}")
-                        ) {
-                            Icon(
-                                imageVector = if (task.isFavorite) VeloIcons.Favorite else VeloIcons.FavoriteBorder,
-                                contentDescription = str(R.string.filter_favorites),
-                                tint = if (task.isFavorite) com.mediaarchiver.ui.designsystem.VeloDS.sections.library.primary else colors.textMuted,
-                                modifier = Modifier
-                                    .size(19.dp)
-                                    .graphicsLayer { scaleX = favScale.value; scaleY = favScale.value }
-                            )
-                        }
+                            modifier = Modifier
+                                .graphicsLayer { scaleX = favScale.value; scaleY = favScale.value }
+                                .testTag("fav_task_${task.id}")
+                        )
                     }
                 }
 
@@ -422,37 +419,26 @@ internal fun SharedTransitionScope.LibraryTaskBentoCard(
                 }
 
                 if (!isFailed && !task.outputUri.isNullOrBlank()) {
-                    IconButton(
+                    VeloIconButton(
+                        icon = VeloIcons.Rename,
+                        contentDescription = str(R.string.rename_file_title),
                         onClick = onRenameRequest,
                         modifier = Modifier.testTag("rename_task_${task.id}")
-                    ) {
-                        Icon(
-                            imageVector = VeloIcons.Rename,
-                            contentDescription = str(R.string.rename_file_title),
-                            tint = colors.textSecondary
-                        )
-                    }
+                    )
                 }
-                IconButton(
+                VeloIconButton(
+                    icon = VeloIcons.Copy,
+                    contentDescription = str(R.string.action_copy_url),
                     onClick = onCopyLink,
                     modifier = Modifier.testTag("copy_task_${task.id}")
-                ) {
-                    Icon(
-                        imageVector = VeloIcons.Copy,
-                        contentDescription = str(R.string.action_copy_url),
-                        tint = colors.textSecondary
-                    )
-                }
-                IconButton(
+                )
+                VeloIconButton(
+                    icon = VeloIcons.Delete,
+                    contentDescription = str(R.string.action_remove),
+                    accentColor = colors.danger,
                     onClick = onDeleteRequest,
                     modifier = Modifier.testTag("delete_task_${task.id}")
-                ) {
-                    Icon(
-                        imageVector = VeloIcons.Delete,
-                        contentDescription = str(R.string.action_remove),
-                        tint = colors.danger
-                    )
-                }
+                )
             }
         }
     }

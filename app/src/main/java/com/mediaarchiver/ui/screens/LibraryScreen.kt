@@ -52,7 +52,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -90,7 +89,9 @@ import com.mediaarchiver.ui.designsystem.VeloChip
 import com.mediaarchiver.ui.designsystem.VeloDS
 import com.mediaarchiver.ui.designsystem.VeloDialog
 import com.mediaarchiver.ui.designsystem.VeloEmptyState
+import com.mediaarchiver.ui.designsystem.VeloIconButton
 import com.mediaarchiver.ui.designsystem.VeloIcons
+import com.mediaarchiver.ui.designsystem.VeloLayoutToggleButton
 import com.mediaarchiver.ui.designsystem.VeloMotion
 import com.mediaarchiver.ui.designsystem.VeloRadii
 import com.mediaarchiver.ui.designsystem.VeloSearchField
@@ -387,16 +388,13 @@ fun LibraryScreen(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
-                                        IconButton(
+                                        VeloIconButton(
+                                            icon = VeloIcons.Close,
+                                            contentDescription = str(R.string.action_cancel),
                                             onClick = viewModel::clearSelection,
+                                            accentColor = libraryAccent,
                                             modifier = Modifier.testTag("library_selection_close")
-                                        ) {
-                                            Icon(
-                                                imageVector = VeloIcons.Close,
-                                                contentDescription = str(R.string.action_cancel),
-                                                tint = colors.textPrimary
-                                            )
-                                        }
+                                        )
                                         Text(
                                             text = str(R.string.library_selected_count, selectedIds.size),
                                             style = VeloDS.type.title,
@@ -404,50 +402,41 @@ fun LibraryScreen(
                                         )
                                     }
 
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        IconButton(
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        VeloIconButton(
+                                            icon = VeloIcons.SelectAll,
+                                            contentDescription = str(R.string.playlist_select_all),
                                             onClick = viewModel::selectAllVisible,
+                                            accentColor = libraryAccent,
                                             modifier = Modifier.testTag("library_selection_all")
-                                        ) {
-                                            Icon(
-                                                imageVector = VeloIcons.SelectAll,
-                                                contentDescription = str(R.string.playlist_select_all),
-                                                tint = colors.textPrimary
-                                            )
-                                        }
-                                        IconButton(
+                                        )
+                                        VeloIconButton(
+                                            icon = VeloIcons.Rename,
+                                            contentDescription = str(R.string.bulk_rename_title, selectedIds.size),
                                             onClick = { showBulkRenameSheet = true },
+                                            accentColor = libraryAccent,
                                             modifier = Modifier.testTag("library_selection_rename")
-                                        ) {
-                                            Icon(
-                                                imageVector = VeloIcons.Rename,
-                                                contentDescription = str(R.string.bulk_rename_title, selectedIds.size),
-                                                tint = libraryAccent
-                                            )
-                                        }
-                                        IconButton(
+                                        )
+                                        VeloIconButton(
+                                            icon = VeloIcons.Refresh,
+                                            contentDescription = str(R.string.action_redownload),
                                             onClick = {
                                                 viewModel.redownloadSelected()
                                                 onShowMessage(redownloadMsg)
                                             },
+                                            accentColor = libraryAccent,
                                             modifier = Modifier.testTag("library_selection_redownload")
-                                        ) {
-                                            Icon(
-                                                imageVector = VeloIcons.Refresh,
-                                                contentDescription = str(R.string.action_redownload),
-                                                tint = libraryAccent
-                                            )
-                                        }
-                                        IconButton(
+                                        )
+                                        VeloIconButton(
+                                            icon = VeloIcons.Delete,
+                                            contentDescription = str(R.string.action_remove),
                                             onClick = { showMultiDeleteSheet = true },
+                                            accentColor = colors.danger,
                                             modifier = Modifier.testTag("library_selection_delete")
-                                        ) {
-                                            Icon(
-                                                imageVector = VeloIcons.Delete,
-                                                contentDescription = str(R.string.action_remove),
-                                                tint = colors.danger
-                                            )
-                                        }
+                                        )
                                     }
                                 }
                             } else if (inCategoryPage) {
@@ -469,20 +458,17 @@ fun LibraryScreen(
                                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                                         modifier = Modifier.weight(1f)
                                     ) {
-                                        IconButton(
+                                        VeloIconButton(
+                                            icon = VeloIcons.Back,
+                                            contentDescription = str(R.string.onboarding_back),
                                             onClick = {
                                                 viewModel.onSearchQueryChange("")
                                                 viewModel.resetFilters()
                                                 viewModel.clearMediaType()
                                             },
+                                            accentColor = libraryAccent,
                                             modifier = Modifier.testTag("library_category_back")
-                                        ) {
-                                            Icon(
-                                                imageVector = VeloIcons.Back,
-                                                contentDescription = str(R.string.onboarding_back),
-                                                tint = colors.textPrimary
-                                            )
-                                        }
+                                        )
                                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                             Text(
                                                 text = catTitle,
@@ -499,28 +485,25 @@ fun LibraryScreen(
                                             )
                                         }
                                     }
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        IconButton(
-                                            onClick = viewModel::toggleLayoutMode,
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        VeloLayoutToggleButton(
+                                            isGrid = layoutMode == LibraryLayoutMode.GRID,
+                                            onToggle = viewModel::toggleLayoutMode,
+                                            accentColor = libraryAccent,
+                                            isArabic = isArLib,
                                             modifier = Modifier.testTag("library_layout_toggle")
-                                        ) {
-                                            Icon(
-                                                imageVector = if (layoutMode == LibraryLayoutMode.LIST) VeloIcons.GridView else VeloIcons.ListView,
-                                                contentDescription = if (layoutMode == LibraryLayoutMode.LIST) "Grid view" else "List view",
-                                                tint = libraryAccent
-                                            )
-                                        }
+                                        )
                                         if (tasks.isNotEmpty()) {
-                                            IconButton(
+                                            VeloIconButton(
+                                                icon = VeloIcons.DeleteSweep,
+                                                contentDescription = str(R.string.library_clear_all),
                                                 onClick = { showClearAllDialog = true },
+                                                accentColor = colors.danger,
                                                 modifier = Modifier.testTag("library_clear_all_button")
-                                            ) {
-                                                Icon(
-                                                    imageVector = VeloIcons.DeleteSweep,
-                                                    contentDescription = str(R.string.library_clear_all),
-                                                    tint = colors.danger
-                                                )
-                                            }
+                                            )
                                         }
                                     }
                                 }
@@ -944,13 +927,11 @@ fun LibraryScreen(
                                                 onClick = { viewModel.undoLastRename() },
                                                 modifier = Modifier.testTag("library_rename_undo_btn")
                                             )
-                                            IconButton(onClick = viewModel::dismissRenameUndo) {
-                                                Icon(
-                                                    imageVector = VeloIcons.Close,
-                                                    contentDescription = str(R.string.action_close),
-                                                    tint = colors.textMuted
-                                                )
-                                            }
+                                            VeloIconButton(
+                                                icon = VeloIcons.Close,
+                                                contentDescription = str(R.string.action_close),
+                                                onClick = viewModel::dismissRenameUndo
+                                            )
                                         }
                                     }
                                 }
@@ -987,13 +968,11 @@ fun LibraryScreen(
                                                 },
                                                 modifier = Modifier.testTag("library_trash_undo_btn")
                                             )
-                                            IconButton(onClick = { lastTrashedIds = emptyList() }) {
-                                                Icon(
-                                                    imageVector = VeloIcons.Close,
-                                                    contentDescription = str(R.string.action_close),
-                                                    tint = colors.textMuted
-                                                )
-                                            }
+                                            VeloIconButton(
+                                                icon = VeloIcons.Close,
+                                                contentDescription = str(R.string.action_close),
+                                                onClick = { lastTrashedIds = emptyList() }
+                                            )
                                         }
                                     }
                                 }

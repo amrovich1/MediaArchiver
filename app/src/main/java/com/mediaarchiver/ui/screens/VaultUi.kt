@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -41,6 +40,7 @@ import com.mediaarchiver.ui.designsystem.VeloButton
 import com.mediaarchiver.ui.designsystem.VeloButtonVariant
 import com.mediaarchiver.ui.designsystem.VeloDS
 import com.mediaarchiver.ui.designsystem.VeloDialog
+import com.mediaarchiver.ui.designsystem.VeloLinearProgress
 import com.mediaarchiver.ui.designsystem.VeloTextField
 import com.mediaarchiver.ui.theme.LocalLocalizedContext
 import com.mediaarchiver.ui.viewmodel.LibraryViewModel
@@ -99,7 +99,7 @@ fun VaultHost(viewModel: LibraryViewModel, onStopVaultMedia: () -> Unit = {}) {
                     color = VeloDS.colors.textPrimary,
                     style = VeloDS.type.body
                 )
-                LinearProgressIndicator(progress = { p }, modifier = Modifier.fillMaxWidth())
+                VeloLinearProgress(progress = p, modifier = Modifier.fillMaxWidth())
             }
         }
     }

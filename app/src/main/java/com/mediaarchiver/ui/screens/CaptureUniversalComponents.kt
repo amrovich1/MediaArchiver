@@ -17,13 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CheckboxDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
@@ -46,10 +40,15 @@ import com.mediaarchiver.ui.designsystem.VeloBentoCard
 import com.mediaarchiver.ui.designsystem.VeloButton
 import com.mediaarchiver.ui.designsystem.VeloButtonVariant
 import com.mediaarchiver.ui.designsystem.VeloCardTone
+import com.mediaarchiver.ui.designsystem.VeloCheckbox
 import com.mediaarchiver.ui.designsystem.VeloChip
 import com.mediaarchiver.ui.designsystem.VeloCollapsibleCard
 import com.mediaarchiver.ui.designsystem.VeloDS
 import com.mediaarchiver.ui.designsystem.VeloDialog
+import com.mediaarchiver.ui.designsystem.VeloDropdownDivider
+import com.mediaarchiver.ui.designsystem.VeloDropdownMenu
+import com.mediaarchiver.ui.designsystem.VeloDropdownMenuItem
+import com.mediaarchiver.ui.designsystem.VeloIconButton
 import com.mediaarchiver.ui.designsystem.VeloIcons
 import com.mediaarchiver.ui.designsystem.VeloRadii
 import com.mediaarchiver.ui.designsystem.VeloSpacing
@@ -90,23 +89,26 @@ internal fun CategoryOverrideStrip(
                 onClick = { expanded = true },
                 modifier = Modifier.testTag("capture_category_override_chip")
             )
-            DropdownMenu(
+            VeloDropdownMenu(
                 expanded = expanded,
                 onDismissRequest = { expanded = false }
             ) {
-                DropdownMenuItem(
-                    text = { Text("${str(R.string.category_auto_detect)} (${categoryDisplayLabel(detectedCategory)})") },
+                VeloDropdownMenuItem(
+                    text = "${str(R.string.category_auto_detect)} (${categoryDisplayLabel(detectedCategory)})",
+                    selected = manualOverride == null,
+                    leadingIcon = VeloIcons.Folder,
                     onClick = {
                         onSelectOverride(null)
                         expanded = false
                     }
                 )
-                HorizontalDivider()
+                VeloDropdownDivider()
                 DownloadFileCategory.entries.forEach { cat ->
-                    DropdownMenuItem(
-                        text = {
-                            Text("${categoryDisplayLabel(cat)} • Downloads/Velo/${cat.defaultSubfolder}")
-                        },
+                    VeloDropdownMenuItem(
+                        text = categoryDisplayLabel(cat),
+                        subtitle = "Downloads/Velo/${cat.defaultSubfolder}",
+                        selected = manualOverride == cat,
+                        leadingIcon = VeloIcons.Folder,
                         onClick = {
                             onSelectOverride(cat)
                             expanded = false
@@ -242,13 +244,9 @@ internal fun TorrentInspectCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Checkbox(
+                    VeloCheckbox(
                         checked = checked,
-                        onCheckedChange = { onToggleFile(file.index) },
-                        colors = CheckboxDefaults.colors(
-                            checkedColor = colors.accent,
-                            checkmarkColor = colors.onAccent
-                        )
+                        onCheckedChange = { onToggleFile(file.index) }
                     )
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
@@ -285,17 +283,13 @@ internal fun ResolutionTraceCard(
         defaultExpanded = false,
         headerTag = "resolution_trace_card",
         trailingHeaderContent = {
-            IconButton(
+            VeloIconButton(
+                icon = VeloIcons.Copy,
+                contentDescription = str(R.string.action_copy_trace),
+                accentColor = colors.accent,
                 onClick = onCopyTrace,
                 modifier = Modifier.testTag("copy_trace_button")
-            ) {
-                Icon(
-                    imageVector = VeloIcons.Copy,
-                    contentDescription = str(R.string.action_copy_trace),
-                    tint = colors.accent,
-                    modifier = Modifier.size(18.dp)
-                )
-            }
+            )
         },
         modifier = modifier.fillMaxWidth()
     ) {
