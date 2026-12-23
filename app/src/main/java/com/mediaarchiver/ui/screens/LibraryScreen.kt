@@ -474,14 +474,14 @@ fun LibraryScreen(
                                                 text = catTitle,
                                                 style = VeloDS.type.headline.copy(fontWeight = FontWeight.Bold),
                                                 color = colors.textPrimary,
-                                                maxLines = 1,
+                                                maxLines = 2,
                                                 overflow = TextOverflow.Ellipsis
                                             )
                                             Text(
                                                 text = if (isArLib) "${tasks.size} ملف" else "${tasks.size} items",
                                                 style = VeloDS.type.caption,
                                                 color = colors.textSecondary,
-                                                maxLines = 1
+                                                maxLines = 2
                                             )
                                         }
                                     }
@@ -511,50 +511,56 @@ fun LibraryScreen(
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp)
                                     ) {
-                                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
                                             Text(
                                                 text = str(R.string.nav_library),
                                                 style = VeloDS.type.display.copy(lineHeight = 1.4.em),
                                                 color = colors.textPrimary,
-                                                maxLines = 1
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis
                                             )
-                                            Text(
-                                                text = if (isArLib) "كل ما قمت بتحميله، مرتب وجاهز" else "Everything you downloaded, organized",
-                                                style = VeloDS.type.caption,
-                                                color = colors.textSecondary,
-                                                maxLines = 2
-                                            )
-                                        }
-                                        VeloButton(
-                                            text = str(R.string.library_open_device_media),
-                                            leadingIcon = VeloIcons.Play,
-                                            variant = VeloButtonVariant.Secondary,
-                                            compact = true,
-                                            accentColor = libraryAccent,
-                                            onClick = { localMediaLauncher.launch(arrayOf("video/*", "audio/*")) },
-                                            modifier = Modifier.testTag("library_open_device_media_button")
-                                        )
-                                        if (allPublicTasks.isNotEmpty()) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .clip(RoundedCornerShape(VeloRadii.pill))
-                                                    .background(colors.surfaceHigh)
-                                                    .padding(horizontal = 9.dp, vertical = 3.dp)
-                                            ) {
-                                                Text(
-                                                    text = allPublicTasks.size.toString(),
-                                                    style = VeloDS.type.monoTabular,
-                                                    color = colors.textSecondary
-                                                )
+                                            if (allPublicTasks.isNotEmpty()) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .clip(RoundedCornerShape(VeloRadii.pill))
+                                                        .background(libraryAccent.copy(alpha = 0.14f))
+                                                        .border(1.dp, libraryAccent.copy(alpha = 0.35f), RoundedCornerShape(VeloRadii.pill))
+                                                        .padding(horizontal = 9.dp, vertical = 3.dp)
+                                                ) {
+                                                    Text(
+                                                        text = allPublicTasks.size.toString(),
+                                                        style = VeloDS.type.monoTabular.copy(fontWeight = FontWeight.Bold),
+                                                        color = libraryAccent
+                                                    )
+                                                }
                                             }
                                         }
+                                        Text(
+                                            text = if (isArLib) "كل ما قمت بتحميله، مرتب وجاهز" else "Everything you downloaded, organized",
+                                            style = VeloDS.type.caption,
+                                            color = colors.textSecondary,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
                                     }
+                                    VeloButton(
+                                        text = str(R.string.library_open_device_media),
+                                        leadingIcon = VeloIcons.Play,
+                                        variant = VeloButtonVariant.Secondary,
+                                        compact = true,
+                                        accentColor = libraryAccent,
+                                        onClick = { localMediaLauncher.launch(arrayOf("video/*", "audio/*")) },
+                                        modifier = Modifier.testTag("library_open_device_media_button")
+                                    )
                                 }
 
                                 // Balanced Non-Scrolling 4-Tile Quick Action Strip (Trash / Storage / Vault / Subs)
@@ -1414,32 +1420,60 @@ private fun SmartSearchQuickChip(
     modifier: Modifier = Modifier
 ) {
     val colors = VeloDS.colors
-    Row(
+    val reduceMotion = VeloDS.reduceMotion
+    val haptics = com.mediaarchiver.ui.designsystem.rememberVeloHaptics()
+    val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val pressOffsetY by androidx.compose.animation.core.animateDpAsState(
+        targetValue = if (pressed && !reduceMotion) 2.dp else 0.dp,
+        animationSpec = VeloMotion.bouncySpring(reduceMotion),
+        label = "smart_search_chip_y"
+    )
+    val chipAccent = VeloDS.sections.library.primary
+    val chipLip = com.mediaarchiver.ui.designsystem.veloLipColor(chipAccent, colors.isDark)
+    Box(
         modifier = modifier
-            .heightIn(min = 36.dp)
             .clip(RoundedCornerShape(VeloRadii.pill))
-            .background(VeloDS.sections.library.soft(colors.isDark).copy(alpha = 0.7f))
-            .border(1.dp, VeloDS.sections.library.primary.copy(alpha = 0.5f), RoundedCornerShape(VeloRadii.pill))
+            .background(chipLip)
             .combinedClickable(
-                onClick = onClick,
-                onLongClick = onLongPress
+                interactionSource = interaction,
+                indication = null,
+                onClick = {
+                    haptics.tick()
+                    onClick()
+                },
+                onLongClick = {
+                    haptics.warning()
+                    onLongPress()
+                }
             )
-            .padding(horizontal = 12.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp)
+            .padding(bottom = 2.dp)
     ) {
-        Icon(
-            imageVector = VeloIcons.Bookmark,
-            contentDescription = null,
-            tint = VeloDS.sections.library.primary,
-            modifier = Modifier.size(14.dp)
-        )
-        Text(
-            text = label,
-            style = VeloDS.type.caption.copy(fontWeight = FontWeight.SemiBold),
-            color = VeloDS.sections.library.primary,
-            maxLines = 1
-        )
+        Row(
+            modifier = Modifier
+                .offset(y = pressOffsetY)
+                .heightIn(min = 38.dp)
+                .clip(RoundedCornerShape(VeloRadii.pill))
+                .background(VeloDS.sections.library.soft(colors.isDark))
+                .border(1.5.dp, chipAccent.copy(alpha = 0.55f), RoundedCornerShape(VeloRadii.pill))
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Icon(
+                imageVector = VeloIcons.Bookmark,
+                contentDescription = null,
+                tint = chipAccent,
+                modifier = Modifier.size(14.dp)
+            )
+            Text(
+                text = label,
+                style = VeloDS.type.caption.copy(fontWeight = FontWeight.SemiBold),
+                color = chipAccent,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }
 
@@ -1522,7 +1556,7 @@ private fun LibraryFolderCard(
                     text = if (isArabic) "$count ملف" else "$count files",
                     style = VeloDS.type.caption,
                     color = colors.textSecondary,
-                    maxLines = 1
+                    maxLines = 2
                 )
             }
         }
@@ -1581,7 +1615,7 @@ private fun LibraryQuickIconTile(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically)
             ) {
-                StudioIconBadge(
+                com.mediaarchiver.ui.designsystem.VeloSectionIconBadge(
                     icon = icon,
                     color = accentColor,
                     size = 32.dp,

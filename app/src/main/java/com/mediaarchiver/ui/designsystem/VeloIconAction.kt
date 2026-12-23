@@ -37,6 +37,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -251,11 +252,17 @@ fun VeloIconButton(
                     .clip(shape)
                     .background(faceColor)
                     .then(
-                        if (tintedFilled && enabled) {
+                        if (enabled) {
                             Modifier.drawWithContent {
                                 drawContent()
                                 drawRoundRect(
-                                    color = Color.White.copy(alpha = 0.20f),
+                                    color = Color.White.copy(
+                                        alpha = when {
+                                            tintedFilled -> 0.24f
+                                            colors.isDark -> 0.08f
+                                            else -> 0.42f
+                                        }
+                                    ),
                                     topLeft = Offset(size.width * 0.12f, 2.dp.toPx()),
                                     size = Size(size.width * 0.76f, 2.2.dp.toPx()),
                                     cornerRadius = CornerRadius(1.5.dp.toPx(), 1.5.dp.toPx())
@@ -413,4 +420,67 @@ fun VeloLayoutToggleButton(
         }
     }
 }
+
+/**
+ * Shared 3D Mimo/Duolingo colorful gradient icon badge with darker bottom lip,
+ * subtle top specular highlight, and gentle permanent idle float.
+ */
+@Composable
+fun VeloSectionIconBadge(
+    icon: ImageVector,
+    color: Color,
+    modifier: Modifier = Modifier,
+    size: Dp = 42.dp,
+    iconSize: Dp = 22.dp,
+    cornerRadius: Dp = 13.dp,
+    idleFloat: Boolean = true,
+    idlePhaseSeed: String = ""
+) {
+    val gradStart = remember(color) { lerp(color, Color.Black, 0.12f) }
+    val gradEnd = remember(color) { lerp(color, Color.White, 0.16f) }
+    val lipHeight = 3.dp
+    val phaseMs = remember(idlePhaseSeed) { (idlePhaseSeed.hashCode() and 0x7fffffff) % 1800 }
+    val faceShape = RoundedCornerShape(cornerRadius)
+    val outerShape = RoundedCornerShape(cornerRadius + 1.dp)
+
+    Box(
+        modifier = modifier
+            .then(
+                if (idleFloat) {
+                    Modifier.veloIdleFloat(amplitudeDp = 1.3f, periodMs = 3200, phaseMs = phaseMs)
+                } else Modifier
+            )
+            .size(width = size, height = size + lipHeight)
+            .clip(outerShape)
+            .background(veloLipColor(color, isDark = false))
+            .padding(bottom = lipHeight),
+        contentAlignment = Alignment.Center
+    ) {
+        Box(
+            modifier = Modifier
+                .size(size)
+                .clip(faceShape)
+                .background(Brush.linearGradient(listOf(gradStart, gradEnd)))
+                .drawWithContent {
+                    drawContent()
+                    drawRoundRect(
+                        color = Color.White.copy(alpha = 0.24f),
+                        topLeft = Offset(this.size.width * 0.14f, 2.dp.toPx()),
+                        size = Size(this.size.width * 0.72f, 2.2.dp.toPx()),
+                        cornerRadius = CornerRadius(1.5.dp.toPx(), 1.5.dp.toPx())
+                    )
+                }
+                .border(1.dp, Color.White.copy(alpha = 0.22f), faceShape),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = Color.White,
+                modifier = Modifier.size(iconSize)
+            )
+        }
+    }
+}
+
 

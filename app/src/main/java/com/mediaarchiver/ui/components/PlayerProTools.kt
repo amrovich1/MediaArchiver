@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -36,7 +35,10 @@ import com.mediaarchiver.ui.designsystem.VeloButton
 import com.mediaarchiver.ui.designsystem.VeloButtonVariant
 import com.mediaarchiver.ui.designsystem.VeloCardTone
 import com.mediaarchiver.ui.designsystem.VeloChip
+import com.mediaarchiver.ui.designsystem.VeloCircularProgress
 import com.mediaarchiver.ui.designsystem.VeloDS
+import com.mediaarchiver.ui.designsystem.VeloEmptyState
+import com.mediaarchiver.ui.designsystem.VeloIcons
 import com.mediaarchiver.ui.designsystem.VeloSlider
 import com.mediaarchiver.ui.designsystem.VeloSpacing
 import com.mediaarchiver.ui.theme.LocalLocalizedContext
@@ -301,23 +303,29 @@ fun CastDevicesSheet(
             color = colors.textPrimary
         )
         if (scanning) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            VeloBentoCard(
+                tone = VeloCardTone.Low,
+                modifier = Modifier.fillMaxWidth()
             ) {
-                CircularProgressIndicator(strokeWidth = 2.5.dp, color = colors.accent)
-                Text(
-                    text = if (isAr) "جاري البحث عن الأجهزة على نفس الشبكة…" else "Scanning local Wi-Fi for DLNA/UPnP TVs…",
-                    style = VeloDS.type.body,
-                    color = colors.textSecondary
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    VeloCircularProgress(size = 24.dp, strokeWidth = 2.5.dp, color = colors.accent)
+                    Text(
+                        text = if (isAr) "جاري البحث عن الأجهزة على نفس الشبكة…" else "Scanning local Wi-Fi for DLNA/UPnP TVs…",
+                        style = VeloDS.type.body,
+                        color = colors.textSecondary
+                    )
+                }
             }
         } else if (devices.isEmpty()) {
-            Text(
-                text = if (isAr) "لم يتم العثور على شاشات DLNA. تأكد من اتصال التلفاز بنفس شبكة الواي فاي." else "No DLNA renderers found on this Wi-Fi network.",
-                style = VeloDS.type.body,
-                color = colors.textSecondary
+            VeloEmptyState(
+                icon = VeloIcons.Desktop,
+                title = if (isAr) "لم يتم العثور على شاشات DLNA" else "No DLNA renderers found",
+                subtitle = if (isAr) "تأكد من اتصال التلفاز بنفس شبكة الواي فاي." else "Make sure your TV is on the same Wi-Fi network.",
+                modifier = Modifier.fillMaxWidth()
             )
         } else {
             Column(verticalArrangement = Arrangement.spacedBy(VeloSpacing.xs)) {

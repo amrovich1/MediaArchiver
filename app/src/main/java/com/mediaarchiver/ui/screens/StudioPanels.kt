@@ -6,6 +6,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -39,6 +40,8 @@ import com.mediaarchiver.ui.designsystem.VeloChip
 import com.mediaarchiver.ui.designsystem.VeloDS
 import com.mediaarchiver.ui.designsystem.VeloIcons
 import com.mediaarchiver.ui.designsystem.VeloLinearProgress
+import com.mediaarchiver.ui.designsystem.rememberVeloHaptics
+import com.mediaarchiver.ui.designsystem.veloLipColor
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -54,6 +57,7 @@ internal fun StudioPanel(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val colors = VeloDS.colors
+    val haptics = rememberVeloHaptics()
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("") }
     var progress by remember { mutableStateOf(0f) }
@@ -78,10 +82,12 @@ internal fun StudioPanel(
             scope.launch {
                 runCatching { block() }
                     .onSuccess {
+                        haptics.success()
                         result = it
                         progress = 1f
                     }
                     .onFailure { err ->
+                        haptics.warning()
                         onMessage(
                             if (ar) "تعذّرت العملية: ${err.localizedMessage ?: "صيغة غير مدعومة"}"
                             else "Couldn't process: ${err.localizedMessage ?: "Unsupported file"}"
@@ -465,30 +471,38 @@ internal fun StudioPanel(
         }
 
         if (result.isNotBlank()) {
-            Row(
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(14.dp))
-                    .background(VeloDS.states.success.copy(alpha = 0.12f))
-                    .border(1.dp, VeloDS.states.success.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
-                    .padding(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    .background(veloLipColor(VeloDS.states.success, colors.isDark).copy(alpha = 0.65f))
+                    .padding(bottom = 2.5.dp)
             ) {
-                StudioIconBadge(
-                    icon = VeloIcons.Check,
-                    color = VeloDS.states.success,
-                    size = 30.dp,
-                    iconSize = 16.dp,
-                    cornerRadius = 9.dp,
-                    idlePhaseSeed = "panel_ok"
-                )
-                Text(
-                    text = result,
-                    style = VeloDS.type.caption.copy(fontWeight = FontWeight.SemiBold, lineHeight = 1.45.em),
-                    color = VeloDS.states.success,
-                    modifier = Modifier.weight(1f)
-                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(VeloDS.states.success.copy(alpha = 0.14f))
+                        .border(1.5.dp, VeloDS.states.success.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
+                        .padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    StudioIconBadge(
+                        icon = VeloIcons.Check,
+                        color = VeloDS.states.success,
+                        size = 30.dp,
+                        iconSize = 16.dp,
+                        cornerRadius = 9.dp,
+                        idlePhaseSeed = "panel_ok"
+                    )
+                    Text(
+                        text = result,
+                        style = VeloDS.type.caption.copy(fontWeight = FontWeight.SemiBold, lineHeight = 1.45.em),
+                        color = VeloDS.states.success,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
             }
         }
     }

@@ -30,7 +30,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -79,8 +78,10 @@ import com.mediaarchiver.ui.designsystem.VeloSegmentItem
 import com.mediaarchiver.ui.designsystem.VeloSegmentedControl
 import com.mediaarchiver.ui.designsystem.VeloSpacing
 import com.mediaarchiver.ui.designsystem.VeloTextField
+import com.mediaarchiver.ui.designsystem.rememberVeloHaptics
 import com.mediaarchiver.ui.designsystem.veloLipColor
 import com.mediaarchiver.ui.designsystem.veloPressScale
+import com.mediaarchiver.ui.designsystem.veloStaggeredAppear
 import com.mediaarchiver.ui.theme.LocalLocalizedContext
 import com.mediaarchiver.ui.theme.str
 import com.mediaarchiver.ui.viewmodel.CaptureEffect
@@ -113,6 +114,7 @@ fun CaptureScreen(
     val clipboard = LocalClipboardManager.current
     val localizedContext = LocalLocalizedContext.current
     val colors = VeloDS.colors
+    val haptics = rememberVeloHaptics()
     val homePalette = VeloDS.sections.homeCapture
 
     var showAdvancedSheet by rememberSaveable { mutableStateOf(false) }
@@ -339,7 +341,10 @@ fun CaptureScreen(
                                         interactionSource = clearInteraction,
                                         indication = null,
                                         role = Role.Button
-                                    ) { viewModel.clearUrl() }
+                                    ) {
+                                        haptics.tick()
+                                        viewModel.clearUrl()
+                                    }
                                     .testTag("clear_url_button"),
                                 contentAlignment = Alignment.Center
                             ) {
@@ -362,6 +367,7 @@ fun CaptureScreen(
                         Box(
                             modifier = Modifier
                                 .minimumInteractiveComponentSize()
+                                .veloPressScale(pasteInteraction, pressedScale = 0.96f)
                                 .clip(RoundedCornerShape(12.dp))
                                 .background(Color(0xFF094E49))
                                 .clickable(
@@ -371,12 +377,14 @@ fun CaptureScreen(
                                 ) {
                                     val pasted = clipboard.getText()?.text?.trim()
                                     if (pasted.isNullOrBlank()) {
+                                        haptics.warning()
                                         onShowMessage(
                                             if (isArabicUi) "الحافظة فارغة — انسخ رابطاً أولاً"
                                             else "Clipboard is empty — copy a link first",
                                             true
                                         )
                                     } else {
+                                        haptics.confirm()
                                         viewModel.onUrlChanged(pasted)
                                     }
                                 }
@@ -424,35 +432,54 @@ fun CaptureScreen(
                             state.inspect !is InspectUi.TorrentReady
                         ) {
                             val directInteraction = remember { MutableInteractionSource() }
-                            Row(
+                            val directPressed by directInteraction.collectIsPressedAsState()
+                            val directOffsetY by animateDpAsState(
+                                targetValue = if (directPressed && !VeloDS.reduceMotion) 2.5.dp else 0.dp,
+                                animationSpec = VeloMotion.bouncySpring(VeloDS.reduceMotion),
+                                label = "direct_btn_y"
+                            )
+                            Box(
                                 modifier = Modifier
                                     .minimumInteractiveComponentSize()
-                                    .veloPressScale(directInteraction)
+                                    .veloPressScale(directInteraction, pressedScale = 0.96f)
                                     .clip(RoundedCornerShape(VeloRadii.pill))
-                                    .background(Color.White.copy(alpha = 0.20f))
+                                    .background(Color(0xFF065F58))
                                     .clickable(
                                         interactionSource = directInteraction,
                                         indication = null,
                                         role = Role.Button
-                                    ) { viewModel.forceDirectDownload() }
-                                    .padding(horizontal = 12.dp, vertical = 8.dp)
+                                    ) {
+                                        haptics.tap()
+                                        viewModel.forceDirectDownload()
+                                    }
+                                    .padding(bottom = 2.5.dp)
                                     .testTag("force_direct_download_button"),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                contentAlignment = Alignment.Center
                             ) {
-                                Icon(
-                                    imageVector = VeloIcons.Bolt,
-                                    contentDescription = null,
-                                    tint = Color.White,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Text(
-                                    text = str(R.string.action_force_direct),
-                                    style = VeloDS.type.caption.copy(fontWeight = FontWeight.SemiBold),
-                                    color = Color.White,
-                                    maxLines = 3,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+                                Row(
+                                    modifier = Modifier
+                                        .offset(y = directOffsetY)
+                                        .clip(RoundedCornerShape(VeloRadii.pill))
+                                        .background(Color(0xFF0D9488))
+                                        .border(1.dp, Color.White.copy(alpha = 0.28f), RoundedCornerShape(VeloRadii.pill))
+                                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = VeloIcons.Bolt,
+                                        contentDescription = null,
+                                        tint = Color.White,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Text(
+                                        text = str(R.string.action_force_direct),
+                                        style = VeloDS.type.caption.copy(fontWeight = FontWeight.Bold),
+                                        color = Color.White,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                             }
                         }
                     }
@@ -466,12 +493,12 @@ fun CaptureScreen(
                         color = colors.textPrimary
                     )
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        HomeQuickCard(if (isArabicUi) "تحميلاتي" else "Downloads", VeloIcons.Queue, VeloDS.sections.downloads, if (activeCount > 0) (if (isArabicUi) "$activeCount نشط الآن" else "$activeCount active now") else null, onOpenDownloads, Modifier.weight(1f))
-                        HomeQuickCard(if (isArabicUi) "مكتبتي" else "Library", VeloIcons.Library, VeloDS.sections.library, if (isArabicUi) "جميع ملفاتك هنا" else "All your files", onOpenLibrary, Modifier.weight(1f))
+                        HomeQuickCard(if (isArabicUi) "تحميلاتي" else "Downloads", VeloIcons.Queue, VeloDS.sections.downloads, if (activeCount > 0) (if (isArabicUi) "$activeCount نشط الآن" else "$activeCount active now") else null, onOpenDownloads, Modifier.weight(1f).veloStaggeredAppear(0, VeloDS.reduceMotion))
+                        HomeQuickCard(if (isArabicUi) "مكتبتي" else "Library", VeloIcons.Library, VeloDS.sections.library, if (isArabicUi) "جميع ملفاتك هنا" else "All your files", onOpenLibrary, Modifier.weight(1f).veloStaggeredAppear(1, VeloDS.reduceMotion))
                     }
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        HomeQuickCard(if (isArabicUi) "المتصفح" else "Browser", VeloIcons.Public, VeloDS.sections.browser, if (isArabicUi) "تصفّح وحمّل" else "Browse & download", { onOpenBrowser("https://google.com") }, Modifier.weight(1f))
-                        HomeQuickCard(if (isArabicUi) "الأدوات" else "Tools", VeloIcons.Fix, VeloDS.sections.tools, if (isArabicUi) "قص وتحويل وضغط" else "Trim, convert, compress", onOpenTools, Modifier.weight(1f))
+                        HomeQuickCard(if (isArabicUi) "المتصفح" else "Browser", VeloIcons.Public, VeloDS.sections.browser, if (isArabicUi) "تصفّح وحمّل" else "Browse & download", { onOpenBrowser("https://google.com") }, Modifier.weight(1f).veloStaggeredAppear(2, VeloDS.reduceMotion))
+                        HomeQuickCard(if (isArabicUi) "الأدوات" else "Tools", VeloIcons.Fix, VeloDS.sections.tools, if (isArabicUi) "قص وتحويل وضغط" else "Trim, convert, compress", onOpenTools, Modifier.weight(1f).veloStaggeredAppear(3, VeloDS.reduceMotion))
                     }
                 }
 
@@ -1081,6 +1108,7 @@ private fun TactileUtilityIconButton(
 ) {
     val colors = VeloDS.colors
     val reduceMotion = VeloDS.reduceMotion
+    val haptics = rememberVeloHaptics()
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val offsetY by animateDpAsState(
@@ -1092,9 +1120,13 @@ private fun TactileUtilityIconButton(
     Box(
         modifier = Modifier
             .minimumInteractiveComponentSize()
+            .veloPressScale(interaction, pressedScale = 0.94f)
             .clip(RoundedCornerShape(14.dp))
             .background(lip)
-            .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick)
+            .clickable(interactionSource = interaction, indication = null, role = Role.Button) {
+                haptics.tap()
+                onClick()
+            }
             .padding(bottom = 2.5.dp)
             .testTag(testTag),
         contentAlignment = Alignment.Center
@@ -1121,6 +1153,7 @@ private fun TactileLanguagePill(
 ) {
     val colors = VeloDS.colors
     val reduceMotion = VeloDS.reduceMotion
+    val haptics = rememberVeloHaptics()
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val offsetY by animateDpAsState(
@@ -1132,9 +1165,13 @@ private fun TactileLanguagePill(
     Box(
         modifier = Modifier
             .minimumInteractiveComponentSize()
+            .veloPressScale(interaction, pressedScale = 0.94f)
             .clip(RoundedCornerShape(14.dp))
             .background(lip)
-            .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick)
+            .clickable(interactionSource = interaction, indication = null, role = Role.Button) {
+                haptics.tick()
+                onClick()
+            }
             .padding(bottom = 2.5.dp)
             .testTag(testTag),
         contentAlignment = Alignment.Center
@@ -1192,6 +1229,7 @@ private fun CapturePreviewCornerIconButton(
 ) {
     val colors = VeloDS.colors
     val reduceMotion = VeloDS.reduceMotion
+    val haptics = rememberVeloHaptics()
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val lipHeight = 3.dp
@@ -1209,14 +1247,17 @@ private fun CapturePreviewCornerIconButton(
         modifier = modifier
             .minimumInteractiveComponentSize()
             .size(48.dp)
+            .veloPressScale(interaction, pressedScale = 0.94f)
             .clip(shape)
             .background(lip)
             .clickable(
                 interactionSource = interaction,
                 indication = null,
-                role = Role.Button,
-                onClick = onClick
-            )
+                role = Role.Button
+            ) {
+                haptics.tap()
+                onClick()
+            }
             .padding(bottom = lipHeight),
         contentAlignment = Alignment.Center,
         propagateMinConstraints = true

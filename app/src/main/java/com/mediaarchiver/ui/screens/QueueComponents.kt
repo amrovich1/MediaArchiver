@@ -141,6 +141,7 @@ internal fun QueueControlStrip(
                     bg = colors.dangerSoft,
                     lipColor = colors.danger.copy(alpha = 0.38f),
                     borderColor = colors.danger.copy(alpha = 0.35f),
+                    isDestructive = true,
                     onClick = onDeleteAll,
                     testTag = "queue_clear_all_button"
                 )
@@ -182,7 +183,7 @@ internal fun QueueTaskBentoCard(
                     false
                 }
                 SwipeToDismissBoxValue.EndToStart -> {
-                    haptics.confirm()
+                    haptics.destructive()
                     onCancel()
                     false
                 }
@@ -283,11 +284,11 @@ internal fun QueueTaskBentoCard(
                                         dragAccumulator += dragAmount
                                         if (dragAccumulator >= stepThresholdPx) {
                                             dragAccumulator -= stepThresholdPx
-                                            haptics.tap()
+                                            haptics.tick()
                                             onDragReorderStep(1)
                                         } else if (dragAccumulator <= -stepThresholdPx) {
                                             dragAccumulator += stepThresholdPx
-                                            haptics.tap()
+                                            haptics.tick()
                                             onDragReorderStep(-1)
                                         }
                                     }
@@ -634,6 +635,7 @@ internal fun QueueTaskBentoCard(
                     bg = colors.dangerSoft,
                     lipColor = colors.danger.copy(alpha = 0.38f),
                     borderColor = colors.danger.copy(alpha = 0.35f),
+                    isDestructive = true,
                     onClick = onCancel,
                     testTag = "cancel_task_${task.id}"
                 )
@@ -651,6 +653,7 @@ private fun TactileQueueCircleButton(
     bg: androidx.compose.ui.graphics.Color,
     lipColor: androidx.compose.ui.graphics.Color,
     borderColor: androidx.compose.ui.graphics.Color,
+    isDestructive: Boolean = false,
     onClick: () -> Unit,
     testTag: String
 ) {
@@ -674,7 +677,7 @@ private fun TactileQueueCircleButton(
                 indication = null,
                 role = androidx.compose.ui.semantics.Role.Button
             ) {
-                haptics.tap()
+                if (isDestructive) haptics.destructive() else haptics.tap()
                 onClick()
             }
             .padding(bottom = lip)

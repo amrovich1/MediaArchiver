@@ -27,9 +27,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import com.mediaarchiver.ui.designsystem.VeloCollapsibleCard
+import com.mediaarchiver.ui.designsystem.VeloRangeSlider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.RangeSlider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
@@ -1310,7 +1309,7 @@ internal fun CaptureAdvancedSheet(
                                     .coerceIn(0, durationSec - 1).toFloat()
                                 val endVal = (clipCheck?.endSec ?: durationSec)
                                     .coerceIn(startVal.roundToInt() + 1, durationSec).toFloat()
-                                RangeSlider(
+                                VeloRangeSlider(
                                     value = startVal..endVal,
                                     onValueChange = { range ->
                                         val s = range.start.roundToInt()
@@ -1318,11 +1317,7 @@ internal fun CaptureAdvancedSheet(
                                         onClipRangeChange(s, e)
                                     },
                                     valueRange = 0f..durationSec.toFloat(),
-                                    colors = SliderDefaults.colors(
-                                        thumbColor = colors.accent,
-                                        activeTrackColor = colors.accent,
-                                        inactiveTrackColor = colors.surfaceHighest
-                                    ),
+                                    accentColor = colors.accent,
                                     modifier = Modifier.testTag("clip_range_slider")
                                 )
                             }

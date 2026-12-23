@@ -2,6 +2,7 @@ package com.mediaarchiver.ui.screens
 
 import android.content.ClipboardManager
 import android.content.Context
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDpAsState
@@ -84,6 +85,7 @@ import com.mediaarchiver.ui.designsystem.VeloProCrownBadge
 import com.mediaarchiver.ui.designsystem.VeloRadii
 import com.mediaarchiver.ui.designsystem.VeloSpacing
 import com.mediaarchiver.ui.designsystem.VeloTextField
+import com.mediaarchiver.ui.designsystem.rememberVeloHaptics
 import com.mediaarchiver.ui.designsystem.veloGoldSweep
 import com.mediaarchiver.ui.designsystem.veloIdleBreath
 import com.mediaarchiver.ui.designsystem.veloIdleFloat
@@ -114,6 +116,8 @@ fun ProPaywallSheet(
     val premiumPalette = VeloDS.sections.premium
     val premiumTextColor = premiumPalette.labelColor(colors.isDark)
     val isArabic = LocalLocalizedContext.current.resources.configuration.locales[0]?.language == "ar"
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val haptics = rememberVeloHaptics()
     val context = LocalContext.current
 
     var selectedPlan by remember(visible) { mutableStateOf(ProPlanId.YEARLY) }
@@ -348,13 +352,28 @@ fun ProPaywallSheet(
                                     variant = if (showPlans == plans) VeloButtonVariant.Primary else VeloButtonVariant.Secondary,
                                     accentColor = Color(0xFFE3A81C),
                                     compact = true,
-                                    onClick = { showPlans = plans },
+                                    onClick = {
+                                        if (showPlans != plans) {
+                                            haptics.tick()
+                                            showPlans = plans
+                                        }
+                                    },
                                     modifier = Modifier.weight(1f)
                                 )
                             }
                     }
-                    if (!showPlans) PlanComparison(isArabic)
-                    if (showPlans) {
+                    AnimatedContent(
+                        targetState = showPlans,
+                        transitionSpec = { VeloMotion.tabContentTransition(reduceMotion, isRtl) },
+                        label = "paywall_compare_plans_switch"
+                    ) { showingPlans ->
+                    if (!showingPlans) {
+                        PlanComparison(isArabic)
+                    } else {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(VeloSpacing.md)
+                    ) {
 
                     // 4 Plans — preserving exact EGP prices (19 / 49 / 299 / 599)
                     Column(
@@ -396,7 +415,10 @@ fun ProPaywallSheet(
                                         interactionSource = interaction,
                                         indication = null,
                                         role = Role.RadioButton
-                                    ) { selectedPlan = plan }
+                                    ) {
+                                        haptics.tick()
+                                        selectedPlan = plan
+                                    }
                                     .padding(bottom = planLip)
                                     .testTag("pro_plan_card_${plan.name.lowercase()}"),
                                 propagateMinConstraints = true
@@ -433,7 +455,7 @@ fun ProPaywallSheet(
                                                 text = title,
                                                 style = VeloDS.type.title,
                                                 color = if (selected) premiumTextColor else colors.textPrimary,
-                                                maxLines = 1,
+                                                maxLines = 2,
                                                 overflow = TextOverflow.Ellipsis
                                             )
                                             if (isYearlyHighlight) {
@@ -524,6 +546,7 @@ fun ProPaywallSheet(
                                 indication = null,
                                 role = Role.Button
                             ) {
+                                haptics.confirm()
                                 if (supportsPlayBilling) {
                                     onPurchasePlan(selectedPlan)
                                 } else {
@@ -554,8 +577,7 @@ fun ProPaywallSheet(
                                 style = VeloDS.type.body.copy(fontWeight = FontWeight.ExtraBold),
                                 color = premiumPalette.onPrimary,
                                 textAlign = TextAlign.Center,
-                                maxLines = 1,
-                                softWrap = false,
+                                maxLines = 2,
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
@@ -612,6 +634,8 @@ fun ProPaywallSheet(
                                 modifier = Modifier.testTag("pro_restore_button")
                             )
                         }
+                    }
+                    }
                     }
                     }
                 }
@@ -694,6 +718,7 @@ fun ProPaywallSheet(
                                 selected = selectedPlan == plan,
                                 accentColor = Color(0xFFD99A16),
                                 onClick = {
+                                    haptics.tick()
                                     selectedPlan = plan
                                     previewPayload = null
                                     previewError = null
@@ -850,17 +875,20 @@ fun ProPaywallSheet(
                         }
                         onShowMessage(msg)
                         if (outcome is CodeRedeemOutcome.UnlockedPro) {
+                            haptics.success()
                             codeDraft = ""
                             previewPayload = null
                             previewError = null
                             showRedeemSheet = false
                             celebrationTick++
                         } else if (outcome is CodeRedeemOutcome.DiscountApplied) {
+                            haptics.success()
                             codeDraft = ""
                             previewPayload = null
                             previewError = null
                             showRedeemSheet = false
                         } else if (outcome is CodeRedeemOutcome.Rejected) {
+                            haptics.warning()
                             previewError = msg
                         }
                     },

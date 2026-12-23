@@ -7,9 +7,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -50,9 +47,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
@@ -60,6 +64,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import com.mediaarchiver.engine.formatTime
@@ -130,6 +135,8 @@ fun StudioScreen(
 
     val colors = VeloDS.colors
     val reduceMotion = VeloDS.reduceMotion
+    val haptics = rememberVeloHaptics()
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val isArabic = LocalLocalizedContext.current.resources.configuration.locales[0]?.language == "ar"
@@ -379,73 +386,86 @@ fun StudioScreen(
                                     val durLabel = if (file.durationMs > 0L) formatTime((file.durationMs / 1000L).toInt()) else ""
                                     val meta = listOf(sizeLabel, durLabel).filter { it.isNotBlank() }.joinToString(" · ")
                                     val rowShape = RoundedCornerShape(VeloRadii.md)
-                                    Row(
+                                    val rowLip = if (isCurrent) veloLipColor(kindColor, colors.isDark).copy(alpha = 0.7f)
+                                    else kindColor.copy(alpha = if (colors.isDark) 0.30f else 0.22f)
+                                    Box(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .clip(rowShape)
-                                            .background(if (isCurrent) kindColor.copy(alpha = 0.12f) else colors.surfaceLow)
-                                            .border(
-                                                width = if (isCurrent) 1.5.dp else 1.dp,
-                                                color = if (isCurrent) kindColor else kindColor.copy(alpha = 0.35f),
-                                                shape = rowShape
-                                            )
-                                            .clickable(enabled = !supportsMultiBatch && !running) {
-                                                activeFileIndex = idx
-                                                lastSavedPath = null
-                                            }
-                                            .padding(start = 10.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                            .background(rowLip)
+                                            .padding(bottom = 2.5.dp)
                                     ) {
-                                        StudioIconBadge(
-                                            icon = kindIcon,
-                                            color = kindColor,
-                                            size = 34.dp,
-                                            iconSize = 18.dp,
-                                            cornerRadius = 10.dp,
-                                            idlePhaseSeed = file.name
-                                        )
-                                        Column(
-                                            modifier = Modifier.weight(1f),
-                                            verticalArrangement = Arrangement.spacedBy(2.dp)
-                                        ) {
-                                            Text(
-                                                text = file.name,
-                                                style = VeloDS.type.body.copy(fontWeight = FontWeight.SemiBold, lineHeight = 1.4.em),
-                                                color = colors.textPrimary,
-                                                maxLines = 2,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                            if (meta.isNotBlank()) {
-                                                Text(
-                                                    text = meta,
-                                                    style = VeloDS.type.caption.copy(lineHeight = 1.35.em),
-                                                    color = colors.textSecondary,
-                                                    maxLines = 1
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clip(rowShape)
+                                                .background(if (isCurrent) kindColor.copy(alpha = 0.16f) else colors.surface)
+                                                .border(
+                                                    width = 1.5.dp,
+                                                    color = if (isCurrent) kindColor else kindColor.copy(alpha = 0.38f),
+                                                    shape = rowShape
                                                 )
-                                            }
-                                        }
-                                        StudioIconButton(
-                                            icon = VeloIcons.Close,
-                                            contentDescription = if (isArabic) "إزالة ${file.name}" else "Remove ${file.name}",
-                                            enabled = !running,
-                                            accentColor = colors.danger,
-                                            visualSize = 32.dp,
-                                            iconSize = 17.dp,
-                                            onClick = {
-                                                val updated = pickedFiles.filterIndexed { i, _ -> i != idx }
-                                                pickedFiles = updated
-                                                lastSavedPath = null
-                                                if (updated.isEmpty()) {
-                                                    resetSelection()
-                                                } else {
-                                                    activeFileIndex = activeFileIndex.coerceIn(0, updated.lastIndex)
+                                                .clickable(enabled = !supportsMultiBatch && !running) {
+                                                    haptics.tick()
+                                                    activeFileIndex = idx
+                                                    lastSavedPath = null
                                                 }
-                                            },
-                                            modifier = Modifier.testTag(
-                                                if (idx == 0) "studio_clear_file_button" else "studio_clear_file_$idx"
+                                                .padding(start = 10.dp, end = 4.dp, top = 7.dp, bottom = 7.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                        ) {
+                                            StudioIconBadge(
+                                                icon = kindIcon,
+                                                color = kindColor,
+                                                size = 34.dp,
+                                                iconSize = 18.dp,
+                                                cornerRadius = 10.dp,
+                                                idlePhaseSeed = file.name
                                             )
-                                        )
+                                            Column(
+                                                modifier = Modifier.weight(1f),
+                                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                                            ) {
+                                                Text(
+                                                    text = file.name,
+                                                    style = VeloDS.type.body.copy(fontWeight = FontWeight.SemiBold, lineHeight = 1.4.em),
+                                                    color = colors.textPrimary,
+                                                    maxLines = 2,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                if (meta.isNotBlank()) {
+                                                    Text(
+                                                        text = meta,
+                                                        style = VeloDS.type.caption.copy(lineHeight = 1.35.em),
+                                                        color = colors.textSecondary,
+                                                        maxLines = 2,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                }
+                                            }
+                                            StudioIconButton(
+                                                icon = VeloIcons.Close,
+                                                contentDescription = if (isArabic) "إزالة ${file.name}" else "Remove ${file.name}",
+                                                enabled = !running,
+                                                accentColor = colors.danger,
+                                                visualSize = 32.dp,
+                                                iconSize = 17.dp,
+                                                onClick = {
+                                                    haptics.destructive()
+                                                    val updated = pickedFiles.filterIndexed { i, _ -> i != idx }
+                                                    pickedFiles = updated
+                                                    lastSavedPath = null
+                                                    if (updated.isEmpty()) {
+                                                        resetSelection()
+                                                    } else {
+                                                        activeFileIndex = activeFileIndex.coerceIn(0, updated.lastIndex)
+                                                    }
+                                                },
+                                                modifier = Modifier.testTag(
+                                                    if (idx == 0) "studio_clear_file_button" else "studio_clear_file_$idx"
+                                                )
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -502,8 +522,7 @@ fun StudioScreen(
                 AnimatedContent(
                     targetState = Triple(selectedTab, toolOpen, compressFocus),
                     transitionSpec = {
-                        fadeIn(VeloMotion.shortTween(reduceMotion)) togetherWith
-                            fadeOut(VeloMotion.shortTween(reduceMotion))
+                        VeloMotion.tabContentTransition(reduceMotion, isRtl)
                     },
                     label = "studio_tab_content"
                 ) { (tab, open, focus) ->
@@ -612,30 +631,38 @@ fun StudioScreen(
                                 }
 
                                 lastSavedPath?.let { path ->
-                                    Row(
+                                    Box(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .clip(RoundedCornerShape(14.dp))
-                                            .background(VeloDS.states.success.copy(alpha = 0.12f))
-                                            .border(1.dp, VeloDS.states.success.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
-                                            .padding(12.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                            .background(veloLipColor(VeloDS.states.success, colors.isDark).copy(alpha = 0.65f))
+                                            .padding(bottom = 2.5.dp)
                                     ) {
-                                        StudioIconBadge(
-                                            icon = VeloIcons.Check,
-                                            color = VeloDS.states.success,
-                                            size = 30.dp,
-                                            iconSize = 16.dp,
-                                            cornerRadius = 9.dp,
-                                            idlePhaseSeed = "saved_ok"
-                                        )
-                                        Text(
-                                            text = if (isArabic) "تم الحفظ في: $path" else "Saved to: $path",
-                                            style = VeloDS.type.caption.copy(fontWeight = FontWeight.SemiBold, lineHeight = 1.45.em),
-                                            color = VeloDS.states.success,
-                                            modifier = Modifier.weight(1f)
-                                        )
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clip(RoundedCornerShape(14.dp))
+                                                .background(VeloDS.states.success.copy(alpha = 0.14f))
+                                                .border(1.5.dp, VeloDS.states.success.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
+                                                .padding(12.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                        ) {
+                                            StudioIconBadge(
+                                                icon = VeloIcons.Check,
+                                                color = VeloDS.states.success,
+                                                size = 30.dp,
+                                                iconSize = 16.dp,
+                                                cornerRadius = 9.dp,
+                                                idlePhaseSeed = "saved_ok"
+                                            )
+                                            Text(
+                                                text = if (isArabic) "تم الحفظ في: $path" else "Saved to: $path",
+                                                style = VeloDS.type.caption.copy(fontWeight = FontWeight.SemiBold, lineHeight = 1.45.em),
+                                                color = VeloDS.states.success,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                        }
                                     }
                                 }
 
@@ -691,6 +718,7 @@ fun StudioScreen(
                                                         running = false
                                                         batchLabel = ""
                                                         if (okCount > 0) {
+                                                            haptics.success()
                                                             lastSavedPath = if (targetFiles.size == 1) lastPath
                                                             else "$okCount/${targetFiles.size} → Download/Velo/Converted"
                                                             onShowMessage(
@@ -701,6 +729,7 @@ fun StudioScreen(
                                                                 }
                                                             )
                                                         } else {
+                                                            haptics.warning()
                                                             onShowMessage(if (isArabic) "تعذرت المعالجة على الملفات المختارة" else "Couldn't convert the selected file(s)")
                                                         }
                                                     } else {
@@ -731,12 +760,14 @@ fun StudioScreen(
                                                         running = false
                                                         batchLabel = ""
                                                         res.onSuccess { saved ->
+                                                            haptics.success()
                                                             lastSavedPath = saved.displayPath
                                                             onShowMessage(
                                                                 if (isArabic) "اكتملت المعالجة وتم الحفظ!"
                                                                 else "Done! Saved to Converted folder."
                                                             )
                                                         }.onFailure { err ->
+                                                            haptics.warning()
                                                             onShowMessage(
                                                                 if (isArabic) "تعذرت المعالجة: ${err.localizedMessage ?: "صيغة غير مدعومة"}"
                                                                 else "Failed: ${err.localizedMessage ?: "Unsupported file"}"
@@ -821,24 +852,35 @@ private fun StudioToolTabButton(
     val haptics = rememberVeloHaptics()
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
-    val lipHeight = 3.dp
+    val lipHeight = if (selected) 3.5.dp else 3.dp
     val offsetY by animateDpAsState(
         targetValue = if (pressed && enabled && !reduce) lipHeight else 0.dp,
         animationSpec = VeloMotion.bouncySpring(reduce),
         label = "studio_tab_btn_y"
     )
     val shape = RoundedCornerShape(14.dp)
-    val bgColor = if (selected) color else colors.surface
-    val lipColor = if (selected) veloLipColor(color, isDark = false)
-    else if (colors.isDark) color.copy(alpha = 0.28f) else color.copy(alpha = 0.22f)
-    val borderColor = if (selected) veloLipColor(color, isDark = false).copy(alpha = 0.35f)
-    else color.copy(alpha = if (colors.isDark) 0.48f else 0.34f)
+    val faceBrush = if (selected) {
+        Brush.linearGradient(listOf(lerp(color, Color.White, 0.05f), lerp(color, Color.Black, 0.16f)))
+    } else {
+        val tintBg = lerp(colors.surface, color, if (colors.isDark) 0.22f else 0.14f)
+        Brush.linearGradient(listOf(tintBg, tintBg))
+    }
+    val lipColor = if (selected) {
+        veloLipColor(color, isDark = false)
+    } else {
+        veloLipColor(color, isDark = colors.isDark).copy(alpha = if (colors.isDark) 0.55f else 0.42f)
+    }
+    val borderColor = if (selected) {
+        Color.White.copy(alpha = 0.28f)
+    } else {
+        color.copy(alpha = if (colors.isDark) 0.58f else 0.45f)
+    }
     val fgColor = if (selected) Color.White else colors.textPrimary
 
     Box(
         modifier = modifier
             .heightIn(min = 48.dp)
-            .veloPressScale(source, enabled = enabled, pressedScale = 0.96f)
+            .veloPressScale(source, enabled = enabled, pressedScale = 0.95f)
             .clip(shape)
             .background(lipColor)
             .semantics { this.selected = selected }
@@ -848,7 +890,7 @@ private fun StudioToolTabButton(
                 indication = null,
                 role = Role.Tab
             ) {
-                haptics.tap()
+                haptics.tick()
                 onClick()
             }
             .padding(bottom = lipHeight),
@@ -859,7 +901,16 @@ private fun StudioToolTabButton(
                 .fillMaxWidth()
                 .offset(y = offsetY)
                 .clip(shape)
-                .background(bgColor)
+                .background(faceBrush)
+                .drawWithContent {
+                    drawContent()
+                    drawRoundRect(
+                        color = Color.White.copy(alpha = if (selected) 0.24f else if (colors.isDark) 0.08f else 0.40f),
+                        topLeft = Offset(size.width * 0.08f, 2.dp.toPx()),
+                        size = Size(size.width * 0.84f, 2.dp.toPx()),
+                        cornerRadius = CornerRadius(1.dp.toPx(), 1.dp.toPx())
+                    )
+                }
                 .border(1.5.dp, borderColor, shape)
                 .padding(horizontal = 6.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -875,7 +926,7 @@ private fun StudioToolTabButton(
             )
             Text(
                 text = label,
-                style = VeloDS.type.caption.copy(fontWeight = FontWeight.Bold, lineHeight = 1.3.em),
+                style = VeloDS.type.caption.copy(fontWeight = FontWeight.Bold, lineHeight = 1.35.em),
                 color = fgColor,
                 textAlign = TextAlign.Center,
                 maxLines = 2,

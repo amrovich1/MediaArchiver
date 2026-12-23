@@ -168,6 +168,7 @@ fun VeloInfoIconButton(
                 }
             }
         }
+        val reduceMotion = VeloDS.reduceMotion
         Popup(
             popupPositionProvider = positionProvider,
             onDismissRequest = { showSheet = false },
@@ -175,9 +176,11 @@ fun VeloInfoIconButton(
         ) {
             AnimatedVisibility(
                 visible = true,
-                enter = fadeIn(tween(220)) + slideInVertically(tween(260)) { it / 10 } +
-                    scaleIn(tween(260), initialScale = 0.96f),
-                exit = fadeOut(tween(160)) + slideOutVertically(tween(160)) { it / 12 }
+                enter = fadeIn(VeloMotion.shortTween(reduceMotion)) +
+                    slideInVertically(VeloMotion.interactiveSpring(reduceMotion)) { it / 8 } +
+                    scaleIn(VeloMotion.popSpring(reduceMotion), initialScale = 0.94f),
+                exit = fadeOut(VeloMotion.shortTween(reduceMotion)) +
+                    slideOutVertically(VeloMotion.shortTween(reduceMotion)) { it / 12 }
             ) {
                 Column(
                     modifier = Modifier

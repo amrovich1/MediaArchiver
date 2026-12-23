@@ -49,6 +49,7 @@ import com.mediaarchiver.ui.designsystem.VeloDialog
 import com.mediaarchiver.ui.designsystem.VeloEmptyState
 import com.mediaarchiver.ui.designsystem.VeloIcons
 import com.mediaarchiver.ui.designsystem.VeloRadii
+import com.mediaarchiver.ui.designsystem.VeloSectionIconBadge
 import com.mediaarchiver.ui.designsystem.VeloSpacing
 import com.mediaarchiver.ui.designsystem.rememberVeloHaptics
 import com.mediaarchiver.ui.theme.LocalLocalizedContext
@@ -115,7 +116,7 @@ fun QueueScreen(
             verticalArrangement = Arrangement.spacedBy(VeloSpacing.sm)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                StudioIconBadge(
+                VeloSectionIconBadge(
                     icon = VeloIcons.Queue,
                     color = downloadsPalette.primary,
                     size = 42.dp,
@@ -123,7 +124,7 @@ fun QueueScreen(
                     idlePhaseSeed = "queue_hdr"
                 )
                 Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text(text = str(R.string.nav_queue), style = VeloDS.type.display.copy(lineHeight = 1.4.em), color = colors.textPrimary, maxLines = 1)
+                    Text(text = str(R.string.nav_queue), style = VeloDS.type.display.copy(lineHeight = 1.4.em), color = colors.textPrimary, maxLines = 2)
                     Text(text = if (isArabic) "تابع كل تحميل خطوة بخطوة" else "Follow every download step by step", style = VeloDS.type.caption, color = colors.textSecondary, maxLines = 2)
                 }
             }

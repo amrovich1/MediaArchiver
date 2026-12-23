@@ -1,11 +1,7 @@
 package com.mediaarchiver.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -35,6 +31,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -45,10 +42,12 @@ import com.mediaarchiver.R
 import com.mediaarchiver.ui.designsystem.VeloBentoCard
 import com.mediaarchiver.ui.designsystem.VeloCardTone
 import com.mediaarchiver.ui.designsystem.VeloDS
+import com.mediaarchiver.ui.designsystem.VeloIconButton
 import com.mediaarchiver.ui.designsystem.VeloIcons
 import com.mediaarchiver.ui.designsystem.VeloInfoIconButton
 import com.mediaarchiver.ui.designsystem.VeloMotion
 import com.mediaarchiver.ui.designsystem.VeloRadii
+import com.mediaarchiver.ui.designsystem.VeloSectionIconBadge
 import com.mediaarchiver.ui.designsystem.VeloSpacing
 import com.mediaarchiver.ui.designsystem.VeloToggle
 import com.mediaarchiver.ui.designsystem.rememberVeloHaptics
@@ -82,20 +81,14 @@ internal fun SettingsCategoryCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(VeloSpacing.sm)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(42.dp)
-                    .clip(RoundedCornerShape(VeloRadii.md))
-                    .background(colors.accentSoft),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = colors.accent,
-                    modifier = Modifier.size(20.dp)
-                )
-            }
+            VeloSectionIconBadge(
+                icon = icon,
+                color = colors.accent,
+                size = 42.dp,
+                iconSize = 21.dp,
+                cornerRadius = VeloRadii.md,
+                idlePhaseSeed = title
+            )
             Column(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -133,21 +126,6 @@ internal fun SettingsSubPageHeader(
     resetTag: String? = null
 ) {
     val colors = VeloDS.colors
-    val reduceMotion = VeloDS.reduceMotion
-    val haptics = rememberVeloHaptics()
-    val backInteraction = remember { MutableInteractionSource() }
-    val backPressed by backInteraction.collectIsPressedAsState()
-    val btnLip = 2.5.dp
-    val backOffsetY by animateDpAsState(
-        targetValue = if (backPressed && !reduceMotion) btnLip else 0.dp,
-        animationSpec = VeloMotion.bouncySpring(reduceMotion),
-        label = "subpage_back_y"
-    )
-    val rimColor = if (colors.isDark) {
-        androidx.compose.ui.graphics.lerp(colors.hairline, androidx.compose.ui.graphics.Color.Black, 0.4f)
-    } else {
-        androidx.compose.ui.graphics.lerp(colors.hairline, androidx.compose.ui.graphics.Color(0xFF94A3B8), 0.3f)
-    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -160,41 +138,14 @@ internal fun SettingsSubPageHeader(
             horizontalArrangement = Arrangement.spacedBy(VeloSpacing.sm),
             modifier = Modifier.weight(1f)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(48.dp)
-                    .veloPressScale(backInteraction, pressedScale = 0.93f)
-                    .clip(CircleShape)
-                    .background(rimColor)
-                    .clickable(
-                        interactionSource = backInteraction,
-                        indication = null,
-                        onClick = {
-                            haptics.tap()
-                            onBack()
-                        }
-                    )
-                    .padding(bottom = btnLip)
-                    .testTag("settings_subpage_back"),
-                contentAlignment = Alignment.Center
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(width = 48.dp, height = 45.5.dp)
-                        .offset(y = backOffsetY)
-                        .clip(CircleShape)
-                        .background(colors.surface)
-                        .border(1.5.dp, colors.hairline, CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = VeloIcons.Back,
-                        contentDescription = str(R.string.onboarding_back),
-                        tint = colors.textPrimary,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-            }
+            VeloIconButton(
+                icon = VeloIcons.Back,
+                contentDescription = str(R.string.onboarding_back),
+                onClick = onBack,
+                visualSize = 42.dp,
+                iconSize = 20.dp,
+                modifier = Modifier.testTag("settings_subpage_back")
+            )
             Text(
                 text = title,
                 style = VeloDS.type.headline,
@@ -204,48 +155,14 @@ internal fun SettingsSubPageHeader(
             )
         }
         if (onReset != null) {
-            val resetInteraction = remember { MutableInteractionSource() }
-            val resetPressed by resetInteraction.collectIsPressedAsState()
-            val resetOffsetY by animateDpAsState(
-                targetValue = if (resetPressed && !reduceMotion) btnLip else 0.dp,
-                animationSpec = VeloMotion.bouncySpring(reduceMotion),
-                label = "subpage_reset_y"
+            VeloIconButton(
+                icon = VeloIcons.Reset,
+                contentDescription = str(R.string.settings_reset_section),
+                onClick = onReset,
+                visualSize = 42.dp,
+                iconSize = 18.dp,
+                modifier = if (resetTag != null) Modifier.testTag(resetTag) else Modifier
             )
-            Box(
-                modifier = Modifier
-                    .size(48.dp)
-                    .veloPressScale(resetInteraction, pressedScale = 0.93f)
-                    .clip(CircleShape)
-                    .background(rimColor)
-                    .clickable(
-                        interactionSource = resetInteraction,
-                        indication = null,
-                        onClick = {
-                            haptics.tap()
-                            onReset()
-                        }
-                    )
-                    .padding(bottom = btnLip)
-                    .then(if (resetTag != null) Modifier.testTag(resetTag) else Modifier),
-                contentAlignment = Alignment.Center
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(width = 48.dp, height = 45.5.dp)
-                        .offset(y = resetOffsetY)
-                        .clip(CircleShape)
-                        .background(colors.surface)
-                        .border(1.5.dp, colors.hairline, CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = VeloIcons.Reset,
-                        contentDescription = str(R.string.settings_reset_section),
-                        tint = colors.textSecondary,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-            }
         }
     }
 }
@@ -279,6 +196,13 @@ internal fun SettingsBentoSection(
 ) {
     val colors = VeloDS.colors
     val reduceMotion = VeloDS.reduceMotion
+    val haptics = rememberVeloHaptics()
+    val headerInteraction = remember { MutableInteractionSource() }
+    val chevronRot by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = VeloMotion.interactiveSpring(reduceMotion),
+        label = "bento_section_chevron"
+    )
 
     VeloBentoCard(
         tone = VeloCardTone.Default,
@@ -289,30 +213,28 @@ internal fun SettingsBentoSection(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 56.dp)
+                .veloPressScale(headerInteraction, pressedScale = 0.985f)
                 .clickable(
-                    interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                    interactionSource = headerInteraction,
                     indication = null,
                     role = androidx.compose.ui.semantics.Role.Button
-                ) { onToggleExpand() }
+                ) {
+                    haptics.tick()
+                    onToggleExpand()
+                }
                 .padding(horizontal = VeloSpacing.md, vertical = 10.dp)
                 .testTag(sectionTag),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(VeloSpacing.sm)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(RoundedCornerShape(VeloRadii.md))
-                    .background(colors.accentSoft),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = colors.accent,
-                    modifier = Modifier.size(20.dp)
-                )
-            }
+            VeloSectionIconBadge(
+                icon = icon,
+                color = colors.accent,
+                size = 40.dp,
+                iconSize = 20.dp,
+                cornerRadius = VeloRadii.md,
+                idlePhaseSeed = title
+            )
 
             Column(
                 modifier = Modifier.weight(1f),
@@ -335,40 +257,28 @@ internal fun SettingsBentoSection(
             }
 
             if (expanded && onReset != null) {
-                Box(
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clip(CircleShape)
-                        .clickable(
-                            interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
-                            indication = null,
-                            role = androidx.compose.ui.semantics.Role.Button
-                        ) { onReset() }
-                        .then(if (resetTag != null) Modifier.testTag(resetTag) else Modifier),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = VeloIcons.Reset,
-                        contentDescription = str(R.string.settings_reset_section),
-                        tint = colors.textSecondary,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
+                VeloIconButton(
+                    icon = VeloIcons.Reset,
+                    contentDescription = str(R.string.settings_reset_section),
+                    onClick = onReset,
+                    visualSize = 36.dp,
+                    iconSize = 18.dp,
+                    modifier = if (resetTag != null) Modifier.testTag(resetTag) else Modifier
+                )
             }
 
             Icon(
-                imageVector = if (expanded) VeloIcons.ExpandLess else VeloIcons.ExpandMore,
+                imageVector = VeloIcons.ExpandMore,
                 contentDescription = null,
-                tint = colors.textSecondary
+                tint = colors.textSecondary,
+                modifier = Modifier.graphicsLayer { rotationZ = chevronRot }
             )
         }
 
         AnimatedVisibility(
             visible = expanded,
-            enter = fadeIn(VeloMotion.shortTween(reduceMotion)) +
-                expandVertically(VeloMotion.shortTween(reduceMotion)),
-            exit = fadeOut(VeloMotion.shortTween(reduceMotion)) +
-                shrinkVertically(VeloMotion.shortTween(reduceMotion))
+            enter = VeloMotion.accordionEnter(reduceMotion),
+            exit = VeloMotion.accordionExit(reduceMotion)
         ) {
             Column(
                 modifier = Modifier
@@ -403,6 +313,7 @@ internal fun SettingsSwitchRow(
     enabled: Boolean = true
 ) {
     val colors = VeloDS.colors
+    val haptics = rememberVeloHaptics()
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -410,10 +321,13 @@ internal fun SettingsSwitchRow(
             .clip(RoundedCornerShape(VeloRadii.md))
             .clickable(
                 enabled = enabled,
-                interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                interactionSource = remember { MutableInteractionSource() },
                 indication = null,
                 role = androidx.compose.ui.semantics.Role.Switch
-            ) { onCheckedChange(!checked) }
+            ) {
+                if (!checked) haptics.confirm() else haptics.tick()
+                onCheckedChange(!checked)
+            }
             .padding(vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween

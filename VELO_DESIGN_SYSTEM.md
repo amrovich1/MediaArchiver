@@ -10,19 +10,21 @@ Every interactive element in the app (`Button`, `IconButton`, `Action`, `Tab`, `
 - **3D Depth & Lip**: Thick darker bottom lip (`veloLipColor`) + crisp rounded corners (`VeloRadii`: cards `20.dp`, buttons `16.dp`, icon actions `12–14.dp`, pills `999.dp`).
 - **Top Highlight / Sheen**: Primary filled 3D surfaces carry a subtle top specular highlight (`Color.White.copy(alpha = 0.20f)`) or pure-gold metallic sweep (`veloGoldSweep`) for Premium.
 - **Tactile Press Physics**: On touch, the face literally drops down into the bottom lip (`offset(y = pressOffsetY)` + `veloPressScale`) and springs back with `VeloMotion.bouncySpring(reduceMotion)`. Zero default Material blue ripple (`LocalRippleConfiguration provides null`).
-- **Gentle Live Idle Motion**: Primary CTAs, active nav droplets, icon wells, and crowns gently breathe/float (`veloIdleBreath`, `veloIdleFloat`) when untouched, automatically honoring `VeloDS.reduceMotion` and `VeloDS.motionLevel == "full"`.
+- **Centralized Motion Tokens (`VeloMotion`)**: All springs (`DAMPING_BOUNCY`, `DAMPING_SNAPPY`, `STIFFNESS_INTERACTIVE`, `STIFFNESS_GENTLE`) and durations (`DURATION_QUICK_MS`, `DURATION_PANEL_MS`, `DURATION_TAB_MS`, `DURATION_STAGGER_STEP_MS`) live in `VeloMotion`. Use `VeloMotion.accordionEnter`/`Exit`, `VeloMotion.tabContentTransition`, and `veloStaggeredAppear`—never hardcode ad-hoc `tween`/`spring` durations.
+- **Gentle Live Idle Motion**: Primary CTAs, active nav droplets, icon wells, and crowns gently breathe/float (`veloIdleBreath`, `veloIdleFloat`) when untouched, automatically honoring `VeloDS.reduceMotion`, system `ANIMATOR_DURATION_SCALE`, and `VeloDS.motionLevel == "full"`.
 
 ## 2. Typography & Multilingual Polish (RTL / LTR)
 - **Brand Fonts**: Readex Pro (`VeloReadexFamily`) for headings/English, IBM Plex Sans Arabic (`VeloArabicFamily`) for Arabic UI/body, and JetBrains Mono (`VeloMonoFamily`) for tabular metrics (`tnum`).
 - **Global Inheritance**: `VeloTheme` provides `ProvideTextStyle(veloType.body)` globally so even nested `Text(...)` never reverts to default Roboto.
-- **No Clipping**: Always keep generous `lineHeight` (`1.4.em–1.55.em`) for Arabic ascenders/descenders and clean ellipsis/wrapping (`maxLines`), full RTL/LTR mirroring, and zero truncated titles.
+- **No Clipping**: Always keep generous `lineHeight` (`1.4.em–1.55.em`) for Arabic ascenders/descenders and clean ellipsis/wrapping (`maxLines >= 2` on titles/chips), full RTL/LTR mirroring, and zero truncated titles.
 
-## 3. Shared Primitives (Never Copy-Paste One-Off Flat UI)
+## 3. Shared Primitives & Semantic Haptics (Never Copy-Paste One-Off Flat UI)
 Always compose from `com.mediaarchiver.ui.designsystem`:
-- **Actions & Buttons**: `VeloButton`, `VeloIconButton`, `VeloLayoutToggleButton`, `VeloIconAction`, `VeloChip`, `VeloSegmentedControl`
+- **Actions & Buttons**: `VeloButton`, `VeloIconButton`, `VeloLayoutToggleButton`, `VeloIconAction`, `VeloChip`, `VeloSegmentedControl`, `VeloSectionIconBadge`
 - **Cards & Bento Tiles**: `VeloGradientTileCard` (shared hero/Home/Tools 3D gradient bento tile), `VeloBentoCard`, `VeloCollapsibleCard`
-- **Menus & Forms**: `VeloDropdownField`, `VeloDropdownMenu`, `VeloDropdownMenuItem`, `VeloTextField`, `VeloSearchField`, `VeloToggle`, `VeloCheckbox`
-- **Overlays & States**: `VeloBottomSheet`, `VeloDialog`, `VeloConfirmSheet`, `VeloToastHost`, `VeloEmptyState`, `VeloLinearProgress`, `VeloCircularProgress`
+- **Menus & Inputs**: `VeloDropdownField`, `VeloDropdownMenu`, `VeloDropdownMenuItem`, `VeloTextField`, `VeloSearchField`, `VeloToggle`, `VeloCheckbox`, `VeloSlider`, `VeloRangeSlider`
+- **Overlays & States**: `VeloBottomSheet` & `VeloDialog` (both include `imePadding()` by default), `VeloConfirmSheet`, `VeloToastHost`, `VeloEmptyState`, `VeloLinearProgress`, `VeloCircularProgress`
+- **Semantic Haptics (`rememberVeloHaptics()`)**: Always pair tactile interactions with semantic feedback honoring `VeloDS.hapticsEnabled`: `tap()`, `tick()`, `confirm()`, `success()`, `warning()`, `destructive()`.
 - **Premium**: `veloGoldSweep` **on the single unified Premium container/block (`ONE block`)**—never per-row inside a comparison table or feature list.
 
 ## 4. Accessibility & Quality Bar

@@ -6,6 +6,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -53,6 +54,8 @@ import com.mediaarchiver.ui.designsystem.VeloDS
 import com.mediaarchiver.ui.designsystem.VeloIcons
 import com.mediaarchiver.ui.designsystem.VeloRadii
 import com.mediaarchiver.ui.designsystem.VeloSlider
+import com.mediaarchiver.ui.designsystem.rememberVeloHaptics
+import com.mediaarchiver.ui.designsystem.veloLipColor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -69,6 +72,7 @@ internal fun SubtitlePanel(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val colors = VeloDS.colors
+    val haptics = rememberVeloHaptics()
     val subAccent = Color(0xFF06B6D4)
     val greenAccent = Color(0xFF58CC02)
 
@@ -90,8 +94,14 @@ internal fun SubtitlePanel(
             result = ""
             scope.launch {
                 runCatching { block() }
-                    .onSuccess { result = it }
-                    .onFailure { onMessage(fail) }
+                    .onSuccess {
+                        haptics.success()
+                        result = it
+                    }
+                    .onFailure {
+                        haptics.warning()
+                        onMessage(fail)
+                    }
                 busy = false
             }
         }
@@ -162,47 +172,56 @@ internal fun SubtitlePanel(
                 modifier = Modifier.testTag("studio_pick_subtitle_button")
             )
             subs?.let { parsed ->
-                Row(
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(VeloRadii.md))
-                        .background(subAccent.copy(alpha = 0.10f))
-                        .border(1.dp, subAccent.copy(alpha = 0.40f), RoundedCornerShape(VeloRadii.md))
-                        .padding(start = 10.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        .background(veloLipColor(subAccent, colors.isDark).copy(alpha = 0.65f))
+                        .padding(bottom = 2.5.dp)
                 ) {
-                    StudioIconBadge(
-                        icon = VeloIcons.Subtitles,
-                        color = subAccent,
-                        size = 32.dp,
-                        iconSize = 17.dp,
-                        cornerRadius = 9.dp,
-                        idlePhaseSeed = subsName
-                    )
-                    Text(
-                        text = (if (ar) "$subsName · ${parsed.cues.size} سطر" else "$subsName · ${parsed.cues.size} lines") +
-                            if (parsed.dropped > 0) (if (ar) " · حُذف ${parsed.dropped} تنسيق" else " · ${parsed.dropped} style tags removed") else "",
-                        color = colors.textPrimary,
-                        style = VeloDS.type.caption.copy(fontWeight = FontWeight.SemiBold, lineHeight = 1.45.em),
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
-                    StudioIconButton(
-                        icon = VeloIcons.Close,
-                        contentDescription = if (ar) "إزالة ملف الترجمة" else "Clear subtitle file",
-                        enabled = !busy,
-                        accentColor = colors.danger,
-                        visualSize = 32.dp,
-                        iconSize = 17.dp,
-                        onClick = {
-                            subs = null
-                            subsName = ""
-                            result = ""
-                        },
-                        modifier = Modifier.testTag("studio_clear_subtitle_button")
-                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(VeloRadii.md))
+                            .background(subAccent.copy(alpha = 0.14f))
+                            .border(1.5.dp, subAccent.copy(alpha = 0.45f), RoundedCornerShape(VeloRadii.md))
+                            .padding(start = 10.dp, end = 4.dp, top = 7.dp, bottom = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        StudioIconBadge(
+                            icon = VeloIcons.Subtitles,
+                            color = subAccent,
+                            size = 32.dp,
+                            iconSize = 17.dp,
+                            cornerRadius = 9.dp,
+                            idlePhaseSeed = subsName
+                        )
+                        Text(
+                            text = (if (ar) "$subsName · ${parsed.cues.size} سطر" else "$subsName · ${parsed.cues.size} lines") +
+                                if (parsed.dropped > 0) (if (ar) " · حُذف ${parsed.dropped} تنسيق" else " · ${parsed.dropped} style tags removed") else "",
+                            color = colors.textPrimary,
+                            style = VeloDS.type.caption.copy(fontWeight = FontWeight.SemiBold, lineHeight = 1.45.em),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        StudioIconButton(
+                            icon = VeloIcons.Close,
+                            contentDescription = if (ar) "إزالة ملف الترجمة" else "Clear subtitle file",
+                            enabled = !busy,
+                            accentColor = colors.danger,
+                            visualSize = 32.dp,
+                            iconSize = 17.dp,
+                            onClick = {
+                                haptics.destructive()
+                                subs = null
+                                subsName = ""
+                                result = ""
+                            },
+                            modifier = Modifier.testTag("studio_clear_subtitle_button")
+                        )
+                    }
                 }
             }
         }
@@ -302,30 +321,38 @@ internal fun SubtitlePanel(
             )
         }
         if (result.isNotBlank()) {
-            Row(
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(14.dp))
-                    .background(VeloDS.states.success.copy(alpha = 0.12f))
-                    .border(1.dp, VeloDS.states.success.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
-                    .padding(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    .background(veloLipColor(VeloDS.states.success, colors.isDark).copy(alpha = 0.65f))
+                    .padding(bottom = 2.5.dp)
             ) {
-                StudioIconBadge(
-                    icon = VeloIcons.Check,
-                    color = VeloDS.states.success,
-                    size = 30.dp,
-                    iconSize = 16.dp,
-                    cornerRadius = 9.dp,
-                    idlePhaseSeed = "sub_ok"
-                )
-                Text(
-                    text = result,
-                    style = VeloDS.type.caption.copy(fontWeight = FontWeight.SemiBold, lineHeight = 1.45.em),
-                    color = VeloDS.states.success,
-                    modifier = Modifier.weight(1f)
-                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(VeloDS.states.success.copy(alpha = 0.14f))
+                        .border(1.5.dp, VeloDS.states.success.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
+                        .padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    StudioIconBadge(
+                        icon = VeloIcons.Check,
+                        color = VeloDS.states.success,
+                        size = 30.dp,
+                        iconSize = 16.dp,
+                        cornerRadius = 9.dp,
+                        idlePhaseSeed = "sub_ok"
+                    )
+                    Text(
+                        text = result,
+                        style = VeloDS.type.caption.copy(fontWeight = FontWeight.SemiBold, lineHeight = 1.45.em),
+                        color = VeloDS.states.success,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
             }
         }
     }

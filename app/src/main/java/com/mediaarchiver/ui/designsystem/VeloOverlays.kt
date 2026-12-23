@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -104,18 +105,19 @@ fun VeloBottomSheet(
                         onClick = {}
                     )
                     .navigationBarsPadding()
+                    .imePadding()
                     .padding(horizontal = VeloSpacing.md, vertical = VeloSpacing.sm),
                 verticalArrangement = Arrangement.spacedBy(VeloSpacing.sm)
             ) {
                 Box(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(width = 42.dp, height = 5.dp)
+                            .size(width = 46.dp, height = 5.5.dp)
                             .clip(RoundedCornerShape(VeloRadii.pill))
-                            .background(colors.hairline)
+                            .background(colors.hairline.copy(alpha = 0.85f))
                     )
                 }
                 content()
@@ -141,6 +143,7 @@ fun VeloDialog(
 ) {
     val colors = VeloDS.colors
     val reduceMotion = VeloDS.reduceMotion
+    val haptics = rememberVeloHaptics()
 
     if (visible) {
         BackHandler(enabled = true) { onDismiss() }
@@ -155,6 +158,7 @@ fun VeloDialog(
             modifier = Modifier
                 .fillMaxSize()
                 .background(colors.scrim)
+                .imePadding()
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
@@ -202,7 +206,10 @@ fun VeloDialog(
                     }
                     VeloButton(
                         text = confirmLabel,
-                        onClick = onConfirm,
+                        onClick = {
+                            if (destructive) haptics.destructive() else haptics.confirm()
+                            onConfirm()
+                        },
                         variant = if (destructive) VeloButtonVariant.Destructive else VeloButtonVariant.Primary,
                         modifier = Modifier.weight(1f)
                     )
@@ -315,6 +322,7 @@ fun VeloConfirmSheet(
     onDismiss: () -> Unit
 ) {
     val colors = VeloDS.colors
+    val haptics = rememberVeloHaptics()
     VeloBottomSheet(visible = visible, onDismiss = onDismiss) {
         Text(text = title, style = VeloDS.type.headline.copy(lineHeight = 1.45.em), color = colors.textPrimary)
         Text(text = message, style = VeloDS.type.body, color = colors.textSecondary)
@@ -330,7 +338,10 @@ fun VeloConfirmSheet(
             )
             VeloButton(
                 text = confirmLabel,
-                onClick = onConfirm,
+                onClick = {
+                    haptics.destructive()
+                    onConfirm()
+                },
                 variant = VeloButtonVariant.Destructive,
                 leadingIcon = VeloIcons.Delete,
                 modifier = Modifier.weight(1f)

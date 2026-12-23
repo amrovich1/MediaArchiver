@@ -1,6 +1,12 @@
 package com.mediaarchiver.ui.designsystem
 
+import android.os.Build
 import android.provider.Settings
+import android.view.HapticFeedbackConstants
+import android.view.View
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -16,6 +22,15 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -45,7 +60,10 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
@@ -53,11 +71,22 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 object VeloMotion {
-    const val DURATION_MICRO = 150
-    const val DURATION_SHORT = 180
-    const val DURATION_MEDIUM = 250
-    const val DURATION_SCREEN = 300
-    const val DURATION_SHARED = 350
+    const val DURATION_MICRO = 140
+    const val DURATION_SHORT = 190
+    const val DURATION_MEDIUM = 260
+    const val DURATION_ACCORDION = 280
+    const val DURATION_SCREEN = 320
+    const val DURATION_SHARED = 360
+
+    /** Explicit spring physics tokens shared by all buttons, tabs, accordions, sheets, and cards. */
+    const val DAMPING_PRESS = 0.58f
+    const val STIFFNESS_PRESS = Spring.StiffnessMediumLow
+    const val DAMPING_POP = 0.52f
+    const val STIFFNESS_POP = Spring.StiffnessMedium
+    const val DAMPING_ACCORDION = Spring.DampingRatioNoBouncy
+    const val STIFFNESS_ACCORDION = Spring.StiffnessMediumLow
+    const val DAMPING_SCREEN = 0.82f
+    const val STIFFNESS_SCREEN = Spring.StiffnessMediumLow
 
     /**
      * Approved Premium pure-gold shine timings:
@@ -80,27 +109,54 @@ object VeloMotion {
 
     fun <T> gentleSpring(reduceMotion: Boolean): FiniteAnimationSpec<T> =
         if (reduceMotion) snap() else spring(
-            dampingRatio = Spring.DampingRatioNoBouncy,
-            stiffness = Spring.StiffnessMediumLow
+            dampingRatio = DAMPING_ACCORDION,
+            stiffness = STIFFNESS_ACCORDION
         )
 
     fun <T> interactiveSpring(reduceMotion: Boolean): FiniteAnimationSpec<T> =
         if (reduceMotion) snap() else spring(
             dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMediumLow
+            stiffness = STIFFNESS_PRESS
         )
 
     fun <T> bouncySpring(reduceMotion: Boolean): FiniteAnimationSpec<T> =
         if (reduceMotion) snap() else spring(
-            dampingRatio = 0.58f,
-            stiffness = Spring.StiffnessMediumLow
+            dampingRatio = DAMPING_PRESS,
+            stiffness = STIFFNESS_PRESS
         )
 
     fun <T> popSpring(reduceMotion: Boolean): FiniteAnimationSpec<T> =
         if (reduceMotion) snap() else spring(
-            dampingRatio = 0.50f,
-            stiffness = Spring.StiffnessMedium
+            dampingRatio = DAMPING_POP,
+            stiffness = STIFFNESS_POP
         )
+
+    fun accordionEnter(reduceMotion: Boolean): EnterTransition =
+        if (reduceMotion) fadeIn(snap())
+        else fadeIn(tween(DURATION_SHORT, easing = Easing)) +
+            expandVertically(
+                animationSpec = spring(dampingRatio = DAMPING_SCREEN, stiffness = STIFFNESS_SCREEN)
+            )
+
+    fun accordionExit(reduceMotion: Boolean): ExitTransition =
+        if (reduceMotion) fadeOut(snap())
+        else fadeOut(tween(DURATION_MICRO, easing = Easing)) +
+            shrinkVertically(
+                animationSpec = tween(DURATION_SHORT, easing = Easing)
+            )
+
+    fun tabContentTransition(reduceMotion: Boolean, isRtl: Boolean = false): ContentTransform {
+        if (reduceMotion) {
+            return fadeIn(snap()) togetherWith fadeOut(snap())
+        }
+        val slideOffset = if (isRtl) -24 else 24
+        return (fadeIn(tween(DURATION_SHORT, easing = Easing)) +
+            slideInHorizontally(spring<IntOffset>(dampingRatio = DAMPING_SCREEN, stiffness = STIFFNESS_SCREEN)) { slideOffset } +
+            scaleIn(spring(dampingRatio = 0.78f, stiffness = STIFFNESS_PRESS), initialScale = 0.985f)) togetherWith
+            (fadeOut(tween(DURATION_MICRO, easing = Easing)) +
+                slideOutHorizontally(tween(DURATION_MICRO, easing = Easing)) { -slideOffset / 2 } +
+                scaleOut(tween(DURATION_MICRO, easing = Easing), targetScale = 0.985f))
+    }
 }
 
 @Composable
@@ -324,24 +380,76 @@ fun Modifier.veloIdleFloat(
 
 class VeloHaptics(
     private val haptic: HapticFeedback,
+    private val view: View?,
     private val enabled: Boolean
 ) {
     fun tap() {
         if (!enabled) return
-        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        val performed = runCatching {
+            view?.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP) == true
+        }.getOrDefault(false)
+        if (!performed) {
+            runCatching { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
+        }
+    }
+
+    fun tick() {
+        if (!enabled) return
+        val performed = runCatching {
+            view?.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK) == true
+        }.getOrDefault(false)
+        if (!performed) {
+            runCatching { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
+        }
     }
 
     fun confirm() {
         if (!enabled) return
-        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+        val performed = runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                view?.performHapticFeedback(HapticFeedbackConstants.CONFIRM) == true
+            } else {
+                false
+            }
+        }.getOrDefault(false)
+        if (!performed) {
+            runCatching { haptic.performHapticFeedback(HapticFeedbackType.LongPress) }
+        }
+    }
+
+    fun success() = confirm()
+
+    fun warning() {
+        if (!enabled) return
+        val performed = runCatching {
+            view?.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS) == true
+        }.getOrDefault(false)
+        if (!performed) {
+            runCatching { haptic.performHapticFeedback(HapticFeedbackType.LongPress) }
+        }
+    }
+
+    fun destructive() {
+        if (!enabled) return
+        val performed = runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                view?.performHapticFeedback(HapticFeedbackConstants.REJECT) == true
+            } else {
+                view?.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS) == true
+            }
+        }.getOrDefault(false)
+        if (!performed) {
+            runCatching { haptic.performHapticFeedback(HapticFeedbackType.LongPress) }
+        }
     }
 }
 
 @Composable
 fun rememberVeloHaptics(): VeloHaptics {
     val haptic = LocalHapticFeedback.current
+    val view = LocalView.current
     val enabled = VeloDS.hapticsEnabled
-    return remember(haptic, enabled) { VeloHaptics(haptic, enabled) }
+    return remember(haptic, view, enabled) { VeloHaptics(haptic, view, enabled) }
 }
 
 private data class CelebrationParticle(

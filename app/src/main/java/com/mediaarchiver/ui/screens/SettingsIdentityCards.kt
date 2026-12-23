@@ -3,10 +3,6 @@ package com.mediaarchiver.ui.screens
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -57,6 +53,7 @@ import com.mediaarchiver.ui.designsystem.VeloInfoIconButton
 import com.mediaarchiver.ui.designsystem.VeloMotion
 import com.mediaarchiver.ui.designsystem.VeloProCrownBadge
 import com.mediaarchiver.ui.designsystem.VeloRadii
+import com.mediaarchiver.ui.designsystem.VeloSectionIconBadge
 import com.mediaarchiver.ui.designsystem.VeloSectionPalette
 import com.mediaarchiver.ui.designsystem.VeloSegmentItem
 import com.mediaarchiver.ui.designsystem.VeloSegmentedControl
@@ -90,7 +87,7 @@ internal fun SettingsPremiumFoldableCard(
     val interaction = remember { MutableInteractionSource() }
     val chevronRotation by animateFloatAsState(
         targetValue = if (expanded) 180f else 0f,
-        animationSpec = VeloMotion.shortTween(reduceMotion),
+        animationSpec = VeloMotion.interactiveSpring(reduceMotion),
         label = "premium_chevron"
     )
 
@@ -131,7 +128,7 @@ internal fun SettingsPremiumFoldableCard(
                     indication = null,
                     role = Role.Button,
                     onClick = {
-                        haptics.tap()
+                        haptics.tick()
                         onToggleExpand()
                     }
                 )
@@ -196,8 +193,8 @@ internal fun SettingsPremiumFoldableCard(
 
             AnimatedVisibility(
                 visible = expanded,
-                enter = fadeIn(VeloMotion.shortTween(reduceMotion)) + expandVertically(VeloMotion.shortTween(reduceMotion)),
-                exit = fadeOut(VeloMotion.shortTween(reduceMotion)) + shrinkVertically(VeloMotion.shortTween(reduceMotion))
+                enter = VeloMotion.accordionEnter(reduceMotion),
+                exit = VeloMotion.accordionExit(reduceMotion)
             ) {
                 Column(
                     modifier = Modifier
@@ -269,7 +266,7 @@ internal fun SettingsPremiumFoldableCard(
                                     text = label,
                                     style = VeloDS.type.body.copy(fontWeight = FontWeight.Bold),
                                     color = Color(0xFF451A03),
-                                    maxLines = 1,
+                                    maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f)
                                 )
@@ -310,7 +307,7 @@ internal fun SettingsFoldableGroupCard(
     val interaction = remember { MutableInteractionSource() }
     val chevronRotation by animateFloatAsState(
         targetValue = if (expanded) 180f else 0f,
-        animationSpec = VeloMotion.shortTween(reduceMotion),
+        animationSpec = VeloMotion.interactiveSpring(reduceMotion),
         label = "group_chevron"
     )
 
@@ -352,40 +349,28 @@ internal fun SettingsFoldableGroupCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 66.dp)
+                    .veloPressScale(interaction, pressedScale = 0.985f)
                     .clickable(
                         interactionSource = interaction,
                         indication = null,
-                        role = Role.Button,
-                        onClick = onToggle
-                    )
+                        role = Role.Button
+                    ) {
+                        haptics.tick()
+                        onToggle()
+                    }
                     .padding(horizontal = VeloSpacing.md, vertical = 12.dp)
                     .then(if (headerTag != null) Modifier.testTag(headerTag) else Modifier),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(VeloSpacing.sm)
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(width = 46.dp, height = 48.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(palette.lipColor())
-                        .padding(bottom = 2.5.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(width = 46.dp, height = 45.5.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(palette.gradient()),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = icon,
-                            contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(22.dp)
-                        )
-                    }
-                }
+                VeloSectionIconBadge(
+                    icon = icon,
+                    color = palette.primary,
+                    size = 46.dp,
+                    iconSize = 22.dp,
+                    cornerRadius = 14.dp,
+                    idlePhaseSeed = title
+                )
 
             Column(
                 modifier = Modifier.weight(1f),
@@ -420,8 +405,8 @@ internal fun SettingsFoldableGroupCard(
 
         AnimatedVisibility(
             visible = expanded,
-            enter = fadeIn(VeloMotion.shortTween(reduceMotion)) + expandVertically(VeloMotion.shortTween(reduceMotion)),
-            exit = fadeOut(VeloMotion.shortTween(reduceMotion)) + shrinkVertically(VeloMotion.shortTween(reduceMotion))
+            enter = VeloMotion.accordionEnter(reduceMotion),
+            exit = VeloMotion.accordionExit(reduceMotion)
         ) {
             Column(
                 modifier = Modifier
@@ -484,7 +469,8 @@ internal fun SettingsSimpleToggleRow(
                     text = liveValue,
                     style = VeloDS.type.caption,
                     color = colors.textSecondary,
-                    maxLines = 1
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
@@ -644,47 +630,76 @@ private fun LogoOptionTile(
     modifier: Modifier = Modifier
 ) {
     val colors = VeloDS.colors
+    val reduceMotion = VeloDS.reduceMotion
+    val haptics = rememberVeloHaptics()
     val interaction = remember { MutableInteractionSource() }
-    Row(
+    val pressed by interaction.collectIsPressedAsState()
+    val lipHeight = 2.5.dp
+    val offsetY by animateDpAsState(
+        targetValue = if (pressed && !reduceMotion) lipHeight else 0.dp,
+        animationSpec = VeloMotion.bouncySpring(reduceMotion),
+        label = "logo_tile_y"
+    )
+    val tileShape = RoundedCornerShape(VeloRadii.md)
+    val lipColor = if (selected) {
+        veloLipColor(accentColor, isDark = colors.isDark).copy(alpha = 0.72f)
+    } else if (colors.isDark) {
+        androidx.compose.ui.graphics.lerp(colors.hairline, Color.Black, 0.40f)
+    } else {
+        androidx.compose.ui.graphics.lerp(colors.hairline, Color(0xFF94A3B8), 0.30f)
+    }
+
+    Box(
         modifier = modifier
-            .heightIn(min = 56.dp)
             .veloPressScale(interaction)
-            .clip(RoundedCornerShape(VeloRadii.md))
-            .background(if (selected) accentColor.copy(alpha = 0.14f) else colors.surface)
-            .border(
-                width = if (selected) 1.5.dp else 1.dp,
-                color = if (selected) accentColor else colors.hairline.copy(alpha = 0.7f),
-                shape = RoundedCornerShape(VeloRadii.md)
-            )
+            .clip(tileShape)
+            .background(lipColor)
             .clickable(
                 interactionSource = interaction,
                 indication = null,
-                role = Role.RadioButton,
-                onClick = onClick
-            )
-            .padding(horizontal = 8.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                role = Role.RadioButton
+            ) {
+                haptics.tick()
+                onClick()
+            }
+            .padding(bottom = lipHeight),
+        propagateMinConstraints = true
     ) {
-        VeloLogo(size = 28.dp, isGold = isGold)
-        Text(
-            text = label,
-            style = VeloDS.type.caption.copy(fontWeight = FontWeight.Bold, fontSize = 11.5.sp),
-            color = if (selected) accentColor else colors.textPrimary,
-            maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f)
-        )
-        if (locked) {
-            VeloProCrownBadge(size = 18.dp)
-        } else if (selected) {
-            Icon(
-                imageVector = VeloIcons.Check,
-                contentDescription = null,
-                tint = accentColor,
-                modifier = Modifier.size(16.dp)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 54.dp)
+                .offset(y = offsetY)
+                .clip(tileShape)
+                .background(if (selected) accentColor.copy(alpha = 0.16f) else colors.surface)
+                .border(
+                    width = 1.5.dp,
+                    color = if (selected) accentColor else colors.hairline.copy(alpha = 0.75f),
+                    shape = tileShape
+                )
+                .padding(horizontal = 8.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            VeloLogo(size = 28.dp, isGold = isGold)
+            Text(
+                text = label,
+                style = VeloDS.type.caption.copy(fontWeight = FontWeight.Bold, fontSize = 11.5.sp),
+                color = if (selected) accentColor else colors.textPrimary,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
             )
+            if (locked) {
+                VeloProCrownBadge(size = 18.dp)
+            } else if (selected) {
+                Icon(
+                    imageVector = VeloIcons.Check,
+                    contentDescription = null,
+                    tint = accentColor,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
         }
     }
 }
@@ -753,20 +768,14 @@ internal fun SettingsDrillInRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(34.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(tint.copy(alpha = if (colors.isDark) 0.22f else 0.14f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = tint,
-                    modifier = Modifier.size(19.dp)
-                )
-            }
+            VeloSectionIconBadge(
+                icon = icon,
+                color = tint,
+                size = 36.dp,
+                iconSize = 19.dp,
+                cornerRadius = 10.dp,
+                idlePhaseSeed = title
+            )
         Column(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -824,61 +833,80 @@ internal fun SettingsNestedAdvancedAccordion(
     val interaction = remember { MutableInteractionSource() }
     val chevronRotation by animateFloatAsState(
         targetValue = if (expanded) 180f else 0f,
-        animationSpec = VeloMotion.shortTween(reduceMotion),
+        animationSpec = VeloMotion.interactiveSpring(reduceMotion),
         label = "nested_adv_chevron"
     )
-    Column(
+    val advColor = Color(0xFF7C3AED)
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(VeloRadii.md))
-            .background(colors.surfaceLow)
-            .border(1.dp, Color(0xFFA78BFA).copy(alpha = 0.65f), RoundedCornerShape(18.dp))
+            .clip(RoundedCornerShape(18.dp))
+            .background(veloLipColor(advColor, colors.isDark).copy(alpha = 0.45f))
+            .padding(bottom = 2.dp)
     ) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 48.dp)
-                .veloPressScale(interaction)
-                .clickable(
-                    interactionSource = interaction,
-                    indication = null,
-                    role = Role.Button,
-                    onClick = {
-                        haptics.tap()
-                        onToggle()
-                    }
-                )
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+                .clip(RoundedCornerShape(18.dp))
+                .background(colors.surfaceLow)
+                .border(1.5.dp, Color(0xFFA78BFA).copy(alpha = 0.65f), RoundedCornerShape(18.dp))
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Box(modifier = Modifier.clip(RoundedCornerShape(VeloRadii.pill)).background(Color(0xFF7C3AED)).padding(horizontal = 8.dp, vertical = 3.dp)) {
-                    Text(text = if (isArabic) "متقدم" else "Advanced", style = VeloDS.type.caption.copy(fontWeight = FontWeight.Bold, fontSize = 11.sp), color = Color.White, maxLines = 2)
-                }
-                Text(text = if (isArabic) "إعدادات متقدمة" else "Advanced settings", style = VeloDS.type.body.copy(fontWeight = FontWeight.SemiBold), color = colors.textPrimary, maxLines = 1)
-            }
-            Icon(
-                imageVector = VeloIcons.ExpandMore,
-                contentDescription = null,
-                tint = accentColor,
-                modifier = Modifier
-                    .size(18.dp)
-                    .graphicsLayer { rotationZ = chevronRotation }
-            )
-        }
-        AnimatedVisibility(
-            visible = expanded,
-            enter = fadeIn(VeloMotion.shortTween(reduceMotion)) + expandVertically(VeloMotion.shortTween(reduceMotion)),
-            exit = fadeOut(VeloMotion.shortTween(reduceMotion)) + shrinkVertically(VeloMotion.shortTween(reduceMotion))
-        ) {
-            Column(
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 8.dp, end = 8.dp, bottom = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-                content = content
-            )
+                    .heightIn(min = 48.dp)
+                    .veloPressScale(interaction)
+                    .clickable(
+                        interactionSource = interaction,
+                        indication = null,
+                        role = Role.Button,
+                        onClick = {
+                            haptics.tick()
+                            onToggle()
+                        }
+                    )
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Box(modifier = Modifier.clip(RoundedCornerShape(VeloRadii.pill)).background(advColor).padding(horizontal = 8.dp, vertical = 3.dp)) {
+                        Text(text = if (isArabic) "متقدم" else "Advanced", style = VeloDS.type.caption.copy(fontWeight = FontWeight.Bold, fontSize = 11.sp), color = Color.White, maxLines = 1)
+                    }
+                    Text(
+                        text = if (isArabic) "إعدادات متقدمة" else "Advanced settings",
+                        style = VeloDS.type.body.copy(fontWeight = FontWeight.SemiBold),
+                        color = colors.textPrimary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Icon(
+                    imageVector = VeloIcons.ExpandMore,
+                    contentDescription = null,
+                    tint = accentColor,
+                    modifier = Modifier
+                        .size(18.dp)
+                        .graphicsLayer { rotationZ = chevronRotation }
+                )
+            }
+            AnimatedVisibility(
+                visible = expanded,
+                enter = VeloMotion.accordionEnter(reduceMotion),
+                exit = VeloMotion.accordionExit(reduceMotion)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 8.dp, end = 8.dp, bottom = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    content = content
+                )
+            }
         }
     }
 }

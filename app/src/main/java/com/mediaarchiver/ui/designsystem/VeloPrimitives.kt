@@ -55,6 +55,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -91,6 +92,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -214,6 +216,7 @@ fun VeloBentoCard(
 ) {
     val colors = VeloDS.colors
     val reduceMotion = VeloDS.reduceMotion
+    val haptics = rememberVeloHaptics()
     val shape = RoundedCornerShape(cornerRadius)
     val bg = when (tone) {
         VeloCardTone.Low -> colors.surfaceLow
@@ -245,6 +248,11 @@ fun VeloBentoCard(
     // Zero-negative-offset tactile 3D lip container: face stays flush at y=0 and drops inside bounds on press
     Box(
         modifier = modifier
+            .then(
+                if (onClick != null) {
+                    Modifier.veloPressScale(interactionSource, pressedScale = 0.985f)
+                } else Modifier
+            )
             .clip(shape)
             .background(rimColor)
             .then(
@@ -253,7 +261,10 @@ fun VeloBentoCard(
                         interactionSource = interactionSource,
                         indication = null,
                         role = Role.Button,
-                        onClick = onClick
+                        onClick = {
+                            haptics.tap()
+                            onClick()
+                        }
                     )
                 } else Modifier
             )
@@ -265,6 +276,19 @@ fun VeloBentoCard(
                 .offset(y = pressOffsetY)
                 .clip(shape)
                 .background(bg)
+                .then(
+                    if (onClick != null || tone == VeloCardTone.Elevated) {
+                        Modifier.drawWithContent {
+                            drawContent()
+                            drawRoundRect(
+                                color = Color.White.copy(alpha = if (colors.isDark) 0.06f else 0.35f),
+                                topLeft = Offset(size.width * 0.05f, 2.dp.toPx()),
+                                size = Size(size.width * 0.90f, 2.dp.toPx()),
+                                cornerRadius = CornerRadius(1.dp.toPx(), 1.dp.toPx())
+                            )
+                        }
+                    } else Modifier
+                )
                 .then(
                     if (neonBorder) {
                         Modifier.veloNeonBorder(
@@ -306,14 +330,14 @@ fun VeloCollapsibleCard(
     var internalExpanded by rememberSaveable { mutableStateOf(defaultExpanded) }
     val isExpanded = expandedState ?: internalExpanded
     val toggle: () -> Unit = {
-        haptics.tap()
+        haptics.tick()
         val next = !isExpanded
         if (onExpandedChange != null) onExpandedChange(next)
         else internalExpanded = next
     }
     val chevronRotation by animateFloatAsState(
         targetValue = if (isExpanded) 180f else 0f,
-        animationSpec = VeloMotion.shortTween(reduceMotion),
+        animationSpec = VeloMotion.interactiveSpring(reduceMotion),
         label = "collapsible_chevron"
     )
 
@@ -339,20 +363,13 @@ fun VeloCollapsibleCard(
             horizontalArrangement = Arrangement.spacedBy(VeloSpacing.sm)
         ) {
             if (leadingIcon != null) {
-                Box(
-                    modifier = Modifier
-                        .size(36.dp)
-                        .clip(RoundedCornerShape(VeloRadii.sm))
-                        .background(colors.accentSoft),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = leadingIcon,
-                        contentDescription = null,
-                        tint = colors.accent,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
+                VeloSectionIconBadge(
+                    icon = leadingIcon,
+                    color = colors.accent,
+                    size = 38.dp,
+                    iconSize = 19.dp,
+                    cornerRadius = 11.dp
+                )
             }
             Column(
                 modifier = Modifier.weight(1f),
@@ -388,10 +405,8 @@ fun VeloCollapsibleCard(
 
         AnimatedVisibility(
             visible = isExpanded,
-            enter = fadeIn(VeloMotion.shortTween(reduceMotion)) +
-                expandVertically(VeloMotion.shortTween(reduceMotion)),
-            exit = fadeOut(VeloMotion.shortTween(reduceMotion)) +
-                shrinkVertically(VeloMotion.shortTween(reduceMotion))
+            enter = VeloMotion.accordionEnter(reduceMotion),
+            exit = VeloMotion.accordionExit(reduceMotion)
         ) {
             Column(
                 modifier = Modifier
@@ -500,7 +515,7 @@ fun VeloButton(
                 interactionSource = interactionSource,
                 indication = null,
                 onClick = {
-                    haptics.tap()
+                    if (variant == VeloButtonVariant.Destructive) haptics.destructive() else haptics.tap()
                     onClick()
                 }
             )
@@ -515,12 +530,18 @@ fun VeloButton(
                 .clip(btnShape)
                 .background(containerColor)
                 .then(
-                    if (variant == VeloButtonVariant.Primary && enabled) {
+                    if (enabled && variant != VeloButtonVariant.Ghost) {
+                        val sheenAlpha = when (variant) {
+                            VeloButtonVariant.Primary -> 0.22f
+                            VeloButtonVariant.Destructive -> if (colors.isDark) 0.10f else 0.35f
+                            VeloButtonVariant.Secondary -> if (colors.isDark) 0.07f else 0.45f
+                            VeloButtonVariant.Ghost -> 0f
+                        }
                         Modifier.drawWithContent {
                             drawContent()
                             // Crisp Duolingo-like top specular sheen matching exact button width
                             drawRoundRect(
-                                color = Color.White.copy(alpha = 0.20f),
+                                color = Color.White.copy(alpha = sheenAlpha),
                                 topLeft = Offset(size.width * 0.05f, 2.5.dp.toPx()),
                                 size = Size(size.width * 0.90f, 3.dp.toPx()),
                                 cornerRadius = CornerRadius(2.dp.toPx(), 2.dp.toPx())
@@ -624,7 +645,7 @@ fun VeloChip(
                     indication = null,
                     role = Role.RadioButton
                 ) {
-                    haptics.tap()
+                    haptics.tick()
                     onClick()
                 }
                 .padding(bottom = lipHeight),
@@ -635,6 +656,19 @@ fun VeloChip(
                     .offset(y = pressOffsetY)
                     .clip(chipShape)
                     .background(bg)
+                    .then(
+                        if (selected) {
+                            Modifier.drawWithContent {
+                                drawContent()
+                                drawRoundRect(
+                                    color = Color.White.copy(alpha = 0.22f),
+                                    topLeft = Offset(size.width * 0.08f, 2.dp.toPx()),
+                                    size = Size(size.width * 0.84f, 2.dp.toPx()),
+                                    cornerRadius = CornerRadius(1.dp.toPx(), 1.dp.toPx())
+                                )
+                            }
+                        } else Modifier
+                    )
                     .border(1.5.dp, borderColor, chipShape)
                     .padding(horizontal = 14.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -723,7 +757,7 @@ fun VeloToggle(
                 interactionSource = interaction,
                 indication = null
             ) {
-                if (!checked) haptics.confirm() else haptics.tap()
+                if (!checked) haptics.confirm() else haptics.tick()
                 onCheckedChange(!checked)
             },
         contentAlignment = Alignment.Center
@@ -827,7 +861,7 @@ fun VeloSlider(
             .pointerInput(enabled, valueRange, steps, isRtl) {
                 if (!enabled) return@pointerInput
                 detectTapGestures { pos ->
-                    haptics.tap()
+                    haptics.tick()
                     onValueChange(mapOffsetToValue(pos.x, size.width.toFloat()))
                 }
             }
@@ -840,7 +874,7 @@ fun VeloSlider(
                     val bucket = (((mapped - valueRange.start) / span) * buckets).roundToInt()
                     if (bucket != lastHapticBucket) {
                         lastHapticBucket = bucket
-                        haptics.tap()
+                        haptics.tick()
                     }
                     onValueChange(mapped)
                 }
@@ -909,6 +943,167 @@ fun VeloSlider(
                 radius = 4.5.dp.toPx(),
                 center = Offset(thumbX, cy)
             )
+        }
+    }
+}
+
+/**
+ * 3D Mimo/Duolingo dual-thumb range slider replacing raw Material RangeSlider.
+ * Supports RTL reading direction, 48.dp minimum interactive height, and tick haptics.
+ */
+@Composable
+fun VeloRangeSlider(
+    value: ClosedFloatingPointRange<Float>,
+    onValueChange: (ClosedFloatingPointRange<Float>) -> Unit,
+    modifier: Modifier = Modifier,
+    valueRange: ClosedFloatingPointRange<Float> = 0f..1f,
+    enabled: Boolean = true,
+    accentColor: Color? = null
+) {
+    val colors = VeloDS.colors
+    val haptics = rememberVeloHaptics()
+    val accent = accentColor ?: colors.accent
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val span = (valueRange.endInclusive - valueRange.start).coerceAtLeast(0.0001f)
+    val startFrac = ((value.start - valueRange.start) / span).coerceIn(0f, 1f)
+    val endFrac = ((value.endInclusive - valueRange.start) / span).coerceIn(startFrac, 1f)
+    val latestValue by rememberUpdatedState(value)
+    var activeThumb by remember { mutableStateOf<Int?>(null) } // 0 = start, 1 = end
+    var lastHapticBucket by remember { mutableStateOf(-1) }
+
+    fun mapOffsetToValue(xPx: Float, widthPx: Float): Float {
+        if (widthPx <= 0f) return latestValue.start
+        val padPx = 32f
+        val usable = (widthPx - padPx * 2f).coerceAtLeast(1f)
+        val rawFrac = ((xPx - padPx) / usable).coerceIn(0f, 1f)
+        val norm = if (isRtl) 1f - rawFrac else rawFrac
+        return (valueRange.start + norm * span).coerceIn(valueRange.start, valueRange.endInclusive)
+    }
+
+    val minGap = (span * 0.02f).coerceAtMost(1f)
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .pointerInput(enabled, valueRange, isRtl) {
+                if (!enabled) return@pointerInput
+                detectTapGestures { pos ->
+                    val mapped = mapOffsetToValue(pos.x, size.width.toFloat())
+                    val current = latestValue
+                    val dStart = abs(mapped - current.start)
+                    val dEnd = abs(mapped - current.endInclusive)
+                    haptics.tick()
+                    if (dStart <= dEnd) {
+                        val nextStart = mapped.coerceAtMost((current.endInclusive - minGap).coerceAtLeast(valueRange.start))
+                        onValueChange(nextStart..current.endInclusive)
+                    } else {
+                        val nextEnd = mapped.coerceAtLeast((current.start + minGap).coerceAtMost(valueRange.endInclusive))
+                        onValueChange(current.start..nextEnd)
+                    }
+                }
+            }
+            .pointerInput(enabled, valueRange, isRtl) {
+                if (!enabled) return@pointerInput
+                detectHorizontalDragGestures(
+                    onDragStart = { offset ->
+                        val mapped = mapOffsetToValue(offset.x, size.width.toFloat())
+                        val current = latestValue
+                        activeThumb = if (abs(mapped - current.start) <= abs(mapped - current.endInclusive)) 0 else 1
+                        lastHapticBucket = -1
+                    },
+                    onDragEnd = { activeThumb = null },
+                    onDragCancel = { activeThumb = null }
+                ) { change, _ ->
+                    change.consume()
+                    val current = latestValue
+                    val mapped = mapOffsetToValue(change.position.x, size.width.toFloat())
+                    val bucket = (((mapped - valueRange.start) / span) * 24f).roundToInt()
+                    if (bucket != lastHapticBucket) {
+                        lastHapticBucket = bucket
+                        haptics.tick()
+                    }
+                    when (activeThumb) {
+                        0 -> {
+                            val nextStart = mapped.coerceAtMost((current.endInclusive - minGap).coerceAtLeast(valueRange.start))
+                            onValueChange(nextStart..current.endInclusive)
+                        }
+                        1 -> {
+                            val nextEnd = mapped.coerceAtLeast((current.start + minGap).coerceAtMost(valueRange.endInclusive))
+                            onValueChange(current.start..nextEnd)
+                        }
+                    }
+                }
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(32.dp)
+        ) {
+            val trackH = 10.dp.toPx()
+            val cy = size.height / 2f
+            val pad = 12.dp.toPx()
+            val usableW = (size.width - pad * 2).coerceAtLeast(1f)
+            val startX = if (isRtl) pad + usableW * (1f - startFrac) else pad + usableW * startFrac
+            val endX = if (isRtl) pad + usableW * (1f - endFrac) else pad + usableW * endFrac
+
+            val trackLipColor = if (colors.isDark) Color(0xFF172236) else Color(0xFFCBD5E1)
+            val trackBg = if (colors.isDark) Color(0xFF24344F) else Color(0xFFE5EAF2)
+            drawRoundRect(
+                color = trackLipColor,
+                topLeft = Offset(pad, cy - trackH / 2f + 1.5.dp.toPx()),
+                size = Size(usableW, trackH),
+                cornerRadius = CornerRadius(trackH / 2f, trackH / 2f)
+            )
+            drawRoundRect(
+                color = trackBg,
+                topLeft = Offset(pad, cy - trackH / 2f),
+                size = Size(usableW, trackH),
+                cornerRadius = CornerRadius(trackH / 2f, trackH / 2f)
+            )
+
+            val activeLeft = minOf(startX, endX)
+            val activeWidth = abs(endX - startX)
+            if (activeWidth > 0f) {
+                val activeColor = if (enabled) accent else colors.textMuted
+                drawRoundRect(
+                    color = activeColor,
+                    topLeft = Offset(activeLeft, cy - trackH / 2f),
+                    size = Size(activeWidth, trackH),
+                    cornerRadius = CornerRadius(trackH / 2f, trackH / 2f)
+                )
+                if (activeWidth > trackH) {
+                    drawRoundRect(
+                        color = Color.White.copy(alpha = 0.25f),
+                        topLeft = Offset(activeLeft + trackH * 0.28f, cy - trackH / 2f + trackH * 0.16f),
+                        size = Size((activeWidth - trackH * 0.56f).coerceAtLeast(0f), trackH * 0.24f),
+                        cornerRadius = CornerRadius(trackH * 0.2f, trackH * 0.2f)
+                    )
+                }
+            }
+
+            val thumbBase = if (enabled) accent else colors.textMuted
+            val thumbLip = veloLipColor(thumbBase, colors.isDark)
+            val r = 11.dp.toPx()
+            listOf(startX, endX).forEach { tx ->
+                drawCircle(
+                    color = thumbLip,
+                    radius = r,
+                    center = Offset(tx, cy + 2.dp.toPx())
+                )
+                drawCircle(
+                    color = thumbBase,
+                    radius = r,
+                    center = Offset(tx, cy)
+                )
+                drawCircle(
+                    color = Color.White,
+                    radius = 4.5.dp.toPx(),
+                    center = Offset(tx, cy)
+                )
+            }
         }
     }
 }
@@ -992,7 +1187,7 @@ fun <T> VeloSegmentedControl(
                                 indication = null,
                                 role = Role.Tab
                             ) {
-                                haptics.tap()
+                                haptics.tick()
                                 onSelect(item.value)
                             }
                             .then(if (item.testTag.isNotEmpty()) Modifier.testTag(item.testTag) else Modifier),
@@ -1481,7 +1676,7 @@ fun <T> VeloDropdownField(
     val fieldShape = RoundedCornerShape(VeloRadii.md)
     val chevronRot by animateFloatAsState(
         targetValue = if (expanded) 180f else 0f,
-        animationSpec = VeloMotion.shortTween(reduceMotion),
+        animationSpec = VeloMotion.interactiveSpring(reduceMotion),
         label = "dropdown_chevron"
     )
     val interaction = remember { MutableInteractionSource() }
@@ -1540,20 +1735,13 @@ fun <T> VeloDropdownField(
                 ) {
                     val rowIcon = selectedOption?.icon ?: leadingIcon
                     if (rowIcon != null) {
-                        Box(
-                            modifier = Modifier
-                                .size(34.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(accent.copy(alpha = 0.14f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = rowIcon,
-                                contentDescription = null,
-                                tint = accent,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
+                        VeloSectionIconBadge(
+                            icon = rowIcon,
+                            color = accent,
+                            size = 36.dp,
+                            iconSize = 18.dp,
+                            cornerRadius = 10.dp
+                        )
                     }
                     Column(
                         modifier = Modifier.weight(1f),
@@ -1563,7 +1751,7 @@ fun <T> VeloDropdownField(
                             text = selectedOption?.label ?: "",
                             style = VeloDS.type.body.copy(fontWeight = FontWeight.Bold),
                             color = colors.textPrimary,
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
                         if (!selectedOption?.subtitle.isNullOrBlank()) {
@@ -1571,7 +1759,7 @@ fun <T> VeloDropdownField(
                                 text = selectedOption?.subtitle.orEmpty(),
                                 style = VeloDS.type.caption,
                                 color = colors.textSecondary,
-                                maxLines = 1,
+                                maxLines = 2,
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
@@ -1892,7 +2080,7 @@ fun VeloCheckbox(
                 indication = null,
                 role = Role.Checkbox
             ) {
-                haptics.tap()
+                if (!checked) haptics.confirm() else haptics.tick()
                 onCheckedChange(!checked)
             },
         contentAlignment = Alignment.Center
@@ -2122,20 +2310,13 @@ fun VeloNavRow(
             horizontalArrangement = Arrangement.spacedBy(VeloSpacing.sm)
         ) {
             if (leadingIcon != null) {
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(accent.copy(alpha = 0.16f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = leadingIcon,
-                        contentDescription = null,
-                        tint = accent,
-                        modifier = Modifier.size(21.dp)
-                    )
-                }
+                VeloSectionIconBadge(
+                    icon = leadingIcon,
+                    color = accent,
+                    size = 40.dp,
+                    iconSize = 21.dp,
+                    cornerRadius = 12.dp
+                )
             }
             Column(
                 modifier = Modifier.weight(1f),

@@ -6,6 +6,7 @@ import android.content.ContextWrapper
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -62,11 +63,14 @@ import com.mediaarchiver.ui.designsystem.VeloDropdownField
 import com.mediaarchiver.ui.designsystem.VeloDropdownOption
 import com.mediaarchiver.ui.designsystem.VeloIcons
 import com.mediaarchiver.ui.designsystem.VeloLinearProgress
+import com.mediaarchiver.ui.designsystem.VeloMotion
 import com.mediaarchiver.ui.designsystem.VeloRadii
+import com.mediaarchiver.ui.designsystem.VeloSectionIconBadge
 import com.mediaarchiver.ui.designsystem.VeloSegmentItem
 import com.mediaarchiver.ui.designsystem.VeloSegmentedControl
 import com.mediaarchiver.ui.designsystem.VeloSpacing
 import com.mediaarchiver.ui.designsystem.VeloTextField
+import com.mediaarchiver.ui.designsystem.rememberVeloHaptics
 import com.mediaarchiver.ui.theme.LocalLocalizedContext
 import com.mediaarchiver.ui.theme.str
 import com.mediaarchiver.ui.viewmodel.PendingDriveOperation
@@ -162,6 +166,9 @@ internal fun GoogleDriveBackupSheet(
     onDismiss: () -> Unit
 ) {
     val colors = VeloDS.colors
+    val reduceMotion = VeloDS.reduceMotion
+    val haptics = rememberVeloHaptics()
+    val accountsAccent = VeloDS.sections.accounts.primary
     val context = LocalContext.current
     val activity = context.findActivityOrNull()
     val isSignedIn = prefs.driveAccountEmail.isNotBlank()
@@ -189,94 +196,166 @@ internal fun GoogleDriveBackupSheet(
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(VeloSpacing.sm)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            // 3D Header Card contrasting cleanly inside the bottom sheet
+            VeloBentoCard(
+                tone = VeloCardTone.Default,
+                neonBorder = true,
+                neonColor = accountsAccent,
+                cornerRadius = VeloRadii.lg,
+                modifier = Modifier.fillMaxWidth()
             ) {
-                RingedGoogleMark(
-                    avatarUrl = if (isSignedIn) prefs.driveAccountAvatarUrl else "",
-                    size = 42.dp
-                )
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Text(
-                        text = if (!isSignedIn) (if (isArabic) "سجّل دخولك بجوجل" else "Sign in with Google") else str(R.string.drive_sheet_title),
-                        style = VeloDS.type.headline,
-                        color = colors.textPrimary
+                    RingedGoogleMark(
+                        avatarUrl = if (isSignedIn) prefs.driveAccountAvatarUrl else "",
+                        size = 44.dp
                     )
-                    Text(
-                        text = str(R.string.drive_sheet_subtitle),
-                        style = VeloDS.type.caption,
-                        color = colors.textSecondary
-                    )
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Text(
+                            text = if (!isSignedIn) (if (isArabic) "سجّل دخولك بجوجل" else "Sign in with Google") else str(R.string.drive_sheet_title),
+                            style = VeloDS.type.headline,
+                            color = colors.textPrimary,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = str(R.string.drive_sheet_subtitle),
+                            style = VeloDS.type.caption,
+                            color = colors.textSecondary,
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(VeloRadii.pill))
+                            .background(
+                                (if (isSignedIn) colors.success else accountsAccent).copy(alpha = 0.14f)
+                            )
+                            .border(
+                                1.dp,
+                                (if (isSignedIn) colors.success else accountsAccent).copy(alpha = 0.4f),
+                                RoundedCornerShape(VeloRadii.pill)
+                            )
+                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                    ) {
+                        Text(
+                            text = if (isSignedIn) {
+                                if (isArabic) "متصل" else "Connected"
+                            } else {
+                                if (isArabic) "اختياري" else "Optional"
+                            },
+                            style = VeloDS.type.caption.copy(fontWeight = FontWeight.Bold),
+                            color = if (isSignedIn) colors.success else accountsAccent,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
                 }
             }
 
             if (!uiState.drivePlayServicesOk) {
                 VeloBentoCard(
-                    tone = VeloCardTone.Elevated,
+                    tone = VeloCardTone.Default,
+                    neonColor = colors.warning,
                     cornerRadius = VeloRadii.md,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(
-                        text = str(R.string.drive_err_gms),
-                        style = VeloDS.type.body,
-                        color = colors.warning
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        VeloSectionIconBadge(
+                            icon = VeloIcons.Warning,
+                            color = colors.warning,
+                            size = 34.dp,
+                            iconSize = 18.dp,
+                            cornerRadius = 10.dp
+                        )
+                        Text(
+                            text = str(R.string.drive_err_gms),
+                            style = VeloDS.type.body,
+                            color = colors.warning,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
                 }
             } else if (!uiState.driveConfigured) {
                 VeloBentoCard(
-                    tone = VeloCardTone.Elevated,
+                    tone = VeloCardTone.Default,
+                    neonColor = colors.warning,
                     cornerRadius = VeloRadii.md,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(
-                        text = str(R.string.drive_err_client_id),
-                        style = VeloDS.type.body,
-                        color = colors.warning
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        VeloSectionIconBadge(
+                            icon = VeloIcons.Warning,
+                            color = colors.warning,
+                            size = 34.dp,
+                            iconSize = 18.dp,
+                            cornerRadius = 10.dp
+                        )
+                        Text(
+                            text = str(R.string.drive_err_client_id),
+                            style = VeloDS.type.body,
+                            color = colors.warning,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
                 }
             }
 
             if (!isSignedIn) {
                 VeloBentoCard(
-                    tone = VeloCardTone.Elevated,
+                    tone = VeloCardTone.Low,
+                    neonColor = accountsAccent,
                     cornerRadius = VeloRadii.lg,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text(
                             text = if (isArabic) "اختياري تماماً — يعمل التطبيق بدونه، ويفيدك في:" else "Completely optional — the app works without it. It helps with:",
-                            style = VeloDS.type.caption.copy(fontWeight = FontWeight.SemiBold),
+                            style = VeloDS.type.caption.copy(fontWeight = FontWeight.Bold),
                             color = colors.textSecondary
                         )
                         listOf(
-                            if (isArabic) "حفظ اشتراكك — يظل اشتراك Premium محفوظاً عند تغيير الجهاز أو إعادة التثبيت." else "Your subscription stays with you if you change phones or reinstall.",
-                            if (isArabic) "مزامنة تحميلاتك — تستعيد سجلك ومكتبتك كما هما على أي جهاز." else "Your downloads and library come back on any device.",
-                            if (isArabic) "دون كلمة مرور جديدة — خطوة واحدة باستخدام حساب Google الحالي." else "No new password — one tap with your existing Google account."
-                        ).forEach { line ->
+                            Triple(
+                                VeloIcons.Premium,
+                                VeloDS.sections.premium.primary,
+                                if (isArabic) "حفظ اشتراكك — يظل اشتراك Premium محفوظاً عند تغيير الجهاز أو إعادة التثبيت." else "Your subscription stays with you if you change phones or reinstall."
+                            ),
+                            Triple(
+                                VeloIcons.BackupExport,
+                                accountsAccent,
+                                if (isArabic) "مزامنة تحميلاتك — تستعيد سجلك ومكتبتك كما هما على أي جهاز." else "Your downloads and library come back on any device."
+                            ),
+                            Triple(
+                                VeloIcons.Privacy,
+                                colors.success,
+                                if (isArabic) "دون كلمة مرور جديدة — خطوة واحدة باستخدام حساب Google الحالي." else "No new password — one tap with your existing Google account."
+                            )
+                        ).forEach { (badgeIcon, badgeColor, line) ->
                             Row(
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(24.dp)
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(VeloDS.sections.accounts.soft(colors.isDark))
-                                        .border(1.dp, VeloDS.sections.accounts.primary.copy(alpha = 0.45f), RoundedCornerShape(8.dp)),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = VeloIcons.Check,
-                                        contentDescription = null,
-                                        tint = VeloDS.sections.accounts.primary,
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                }
+                                VeloSectionIconBadge(
+                                    icon = badgeIcon,
+                                    color = badgeColor,
+                                    size = 34.dp,
+                                    iconSize = 18.dp,
+                                    cornerRadius = 10.dp,
+                                    idlePhaseSeed = line
+                                )
                                 Text(
                                     text = line,
                                     style = VeloDS.type.body,
@@ -293,32 +372,61 @@ internal fun GoogleDriveBackupSheet(
                 VeloButton(
                     text = if (isArabic) "المتابعة بحساب جوجل" else "Continue with Google",
                     leadingIcon = VeloIcons.Public,
+                    accentColor = accountsAccent,
                     loading = uiState.isDriveBusy,
                     fillWidth = true,
                     onClick = { activity?.let { viewModel.signInGoogle(it) } },
                     modifier = Modifier.testTag("drive_sign_in_button")
                 )
-                Text(text = if (isArabic) "لا نطّلع على كلمة مرورك، ويمكنك تسجيل الخروج في أي وقت من الإعدادات." else "We never see your password, and you can sign out anytime in Settings.", style = VeloDS.type.caption, color = colors.textSecondary)
+                Text(
+                    text = if (isArabic) "لا نطّلع على كلمة مرورك، ويمكنك تسجيل الخروج في أي وقت من الإعدادات." else "We never see your password, and you can sign out anytime in Settings.",
+                    style = VeloDS.type.caption,
+                    color = colors.textSecondary
+                )
             } else {
                 VeloBentoCard(
-                    tone = VeloCardTone.Elevated,
-                    cornerRadius = VeloRadii.md,
+                    tone = VeloCardTone.Low,
+                    neonColor = accountsAccent,
+                    cornerRadius = VeloRadii.lg,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(
-                        text = prefs.driveAccountName.ifBlank { prefs.driveAccountEmail },
-                        style = VeloDS.type.title,
-                        color = colors.textPrimary
-                    )
-                    Text(
-                        text = prefs.driveAccountEmail,
-                        style = VeloDS.type.caption,
-                        color = colors.textSecondary
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        VeloSectionIconBadge(
+                            icon = VeloIcons.BackupExport,
+                            color = accountsAccent,
+                            size = 40.dp,
+                            iconSize = 21.dp,
+                            cornerRadius = 12.dp,
+                            idlePhaseSeed = "drive_acct"
+                        )
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Text(
+                                text = prefs.driveAccountName.ifBlank { prefs.driveAccountEmail },
+                                style = VeloDS.type.title,
+                                color = colors.textPrimary,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = prefs.driveAccountEmail,
+                                style = VeloDS.type.caption,
+                                color = colors.textSecondary,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
                     val lastMs = prefs.driveLastBackupMs
                     val remoteSize = uiState.remoteBackupMeta?.sizeBytes ?: prefs.driveLastBackupBytes
                     if (lastMs > 0L || remoteSize > 0L) {
-                        Spacer(modifier = Modifier.height(6.dp))
                         val timeText = if (lastMs > 0L) {
                             DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(lastMs))
                         } else {
@@ -326,8 +434,14 @@ internal fun GoogleDriveBackupSheet(
                         }
                         Text(
                             text = str(R.string.drive_last_backup_fmt, timeText, formatBytes(remoteSize)),
-                            style = VeloDS.type.monoTabular,
-                            color = colors.accent
+                            style = VeloDS.type.monoTabular.copy(fontWeight = FontWeight.SemiBold),
+                            color = accountsAccent
+                        )
+                    } else {
+                        Text(
+                            text = if (isArabic) "لا توجد نسخة احتياطية مرفوعة بعد — اضغط رفع الآن لحفظ بياناتك." else "No cloud backup uploaded yet — tap Back up now to save your data.",
+                            style = VeloDS.type.caption,
+                            color = colors.textSecondary
                         )
                     }
                 }
@@ -349,7 +463,12 @@ internal fun GoogleDriveBackupSheet(
                     testTag = "drive_auto_backup_switch"
                 )
 
-                if (prefs.driveAutoBackupEnabled) {
+                AnimatedVisibility(
+                    visible = prefs.driveAutoBackupEnabled,
+                    enter = VeloMotion.accordionEnter(reduceMotion),
+                    exit = VeloMotion.accordionExit(reduceMotion)
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(VeloSpacing.sm)) {
                     VeloDropdownField(
                         label = if (isArabic) "جدول النسخ الاحتياطي التلقائي" else "Auto Backup Schedule",
                         options = listOf(
@@ -384,6 +503,7 @@ internal fun GoogleDriveBackupSheet(
                             )
                         }
                     )
+                    }
                 }
 
                 // Restore Mode
@@ -428,7 +548,11 @@ internal fun GoogleDriveBackupSheet(
                     testTag = "drive_include_cookies_switch"
                 )
 
-                if (includeCookies || cookiePassphrase.isNotEmpty()) {
+                AnimatedVisibility(
+                    visible = includeCookies || cookiePassphrase.isNotEmpty(),
+                    enter = VeloMotion.accordionEnter(reduceMotion),
+                    exit = VeloMotion.accordionExit(reduceMotion)
+                ) {
                     VeloTextField(
                         value = cookiePassphrase,
                         onValueChange = { cookiePassphrase = it },
@@ -589,15 +713,28 @@ internal fun DownloadDoctorSheet(
                         DoctorSeverity.CRITICAL -> colors.danger
                     }
                     VeloBentoCard(
-                        tone = VeloCardTone.Elevated,
+                        tone = VeloCardTone.Low,
+                        neonColor = badgeColor,
                         cornerRadius = VeloRadii.md,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
+                            VeloSectionIconBadge(
+                                icon = when (item.severity) {
+                                    DoctorSeverity.OK -> VeloIcons.Check
+                                    DoctorSeverity.WARNING -> VeloIcons.Warning
+                                    DoctorSeverity.CRITICAL -> VeloIcons.Close
+                                },
+                                color = badgeColor,
+                                size = 34.dp,
+                                iconSize = 18.dp,
+                                cornerRadius = 10.dp,
+                                idlePhaseSeed = item.title
+                            )
                             Column(
                                 modifier = Modifier.weight(1f),
                                 verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -647,7 +784,7 @@ internal fun DownloadDoctorSheet(
                 }
             } else {
                 VeloBentoCard(
-                    tone = VeloCardTone.Elevated,
+                    tone = VeloCardTone.Low,
                     cornerRadius = VeloRadii.md,
                     modifier = Modifier.fillMaxWidth()
                 ) {

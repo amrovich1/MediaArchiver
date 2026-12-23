@@ -657,7 +657,7 @@ fun VeloBrowserScreen(
                                 ),
                                 style = VeloDS.type.caption.copy(fontWeight = FontWeight.SemiBold),
                                 color = colors.textPrimary,
-                                maxLines = 1,
+                                maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f)
                             )
@@ -715,7 +715,7 @@ fun VeloBrowserScreen(
                             text = str(R.string.browser_blob_hint),
                             style = VeloDS.type.caption,
                             color = colors.warning,
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                         )

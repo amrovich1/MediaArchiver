@@ -1,6 +1,7 @@
 package com.mediaarchiver.ui.screens
 
 import android.content.Context
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -16,6 +17,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.mediaarchiver.domain.WebDavSyncWorker
@@ -24,9 +26,14 @@ import com.mediaarchiver.security.VeloSecurePrefs
 import com.mediaarchiver.ui.designsystem.VeloBentoCard
 import com.mediaarchiver.ui.designsystem.VeloButton
 import com.mediaarchiver.ui.designsystem.VeloButtonVariant
+import com.mediaarchiver.ui.designsystem.VeloCardTone
 import com.mediaarchiver.ui.designsystem.VeloDS
+import com.mediaarchiver.ui.designsystem.VeloIcons
+import com.mediaarchiver.ui.designsystem.VeloMotion
+import com.mediaarchiver.ui.designsystem.VeloSectionIconBadge
 import com.mediaarchiver.ui.designsystem.VeloTextField
 import com.mediaarchiver.ui.designsystem.VeloToggle
+import com.mediaarchiver.ui.designsystem.rememberVeloHaptics
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -50,6 +57,9 @@ internal fun SyncSection(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val haptics = rememberVeloHaptics()
+    val reduceMotion = VeloDS.reduceMotion
+    val syncAccent = VeloDS.sections.browser.primary
     var config by remember { mutableStateOf(VeloSecurePrefs.loadWebDavConfig(context)) }
     var editing by remember { mutableStateOf(config.serverBaseUrl.isBlank()) }
     var testing by remember { mutableStateOf(false) }
@@ -65,7 +75,10 @@ internal fun SyncSection(
 
     fun syncNow() {
         if (!isProActive) onOpenPaywall()
-        else WebDavSyncWorker.triggerImmediateSync(context, config.wifiOnly)
+        else {
+            haptics.confirm()
+            WebDavSyncWorker.triggerImmediateSync(context, config.wifiOnly)
+        }
     }
 
     fun testAndSave() {
@@ -75,6 +88,7 @@ internal fun SyncSection(
         }
         val url = config.serverBaseUrl.trim()
         if (!url.startsWith("https://") && !url.startsWith("http://")) {
+            haptics.warning()
             onMessage(if (ar) "العنوان لازم يبدأ بـ https://" else "The address must start with https://")
             return
         }
@@ -85,17 +99,56 @@ internal fun SyncSection(
             }
             testing = false
             result.onSuccess {
+                haptics.success()
                 persist(config.copy(serverBaseUrl = url, enabled = true))
                 editing = false
                 onMessage(if (ar) "الاتصال ناجح" else "Connected")
-            }.onFailure { onMessage(explain(it.message.orEmpty(), ar)) }
+            }.onFailure {
+                haptics.warning()
+                onMessage(explain(it.message.orEmpty(), ar))
+            }
         }
     }
 
-    VeloBentoCard(modifier = Modifier.fillMaxWidth()) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    VeloBentoCard(
+        tone = if (config.enabled && !editing) VeloCardTone.Elevated else VeloCardTone.Default,
+        neonBorder = config.enabled && !editing,
+        neonColor = syncAccent,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                VeloSectionIconBadge(
+                    icon = VeloIcons.CloudSync,
+                    color = syncAccent,
+                    size = 38.dp,
+                    iconSize = 20.dp,
+                    idlePhaseSeed = "webdav_sync_hdr"
+                )
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = if (editing) {
+                            if (ar) "ربط خادم WebDAV" else "Connect WebDAV server"
+                        } else {
+                            if (ar) "مزامنة WebDAV" else "WebDAV Sync"
+                        },
+                        style = VeloDS.type.title.copy(fontWeight = FontWeight.Bold),
+                        color = primary
+                    )
+                    Text(
+                        text = statusText(context, live, ar),
+                        style = VeloDS.type.caption,
+                        color = secondary,
+                        maxLines = 2
+                    )
+                }
+            }
+
             if (editing) {
-                Text(if (ar) "اربط السيرفر بتاعك" else "Connect your server", style = VeloDS.type.title, color = primary)
                 VeloTextField(
                     value = config.serverBaseUrl,
                     onValueChange = { config = config.copy(serverBaseUrl = it) },
@@ -115,7 +168,7 @@ internal fun SyncSection(
                 if (config.serverBaseUrl.startsWith("http://")) {
                     Text(
                         if (ar) "تنبيه: http بيبعت كلمة المرور من غير تشفير" else "Warning: http sends your password unencrypted",
-                        style = VeloDS.type.caption,
+                        style = VeloDS.type.caption.copy(fontWeight = FontWeight.SemiBold),
                         color = VeloDS.colors.danger
                     )
                 }
@@ -125,6 +178,9 @@ internal fun SyncSection(
                     } else {
                         if (ar) "اختبار وحفظ" else "Test and save"
                     },
+                    leadingIcon = VeloIcons.Check,
+                    accentColor = syncAccent,
+                    fillWidth = true,
                     enabled = !testing,
                     onClick = { testAndSave() }
                 )
@@ -137,38 +193,64 @@ internal fun SyncSection(
                     Text(if (ar) "على الواي فاي فقط" else "Wi-Fi only", color = primary, modifier = Modifier.weight(1f))
                     VeloToggle(checked = config.wifiOnly, onCheckedChange = { persist(config.copy(wifiOnly = it)) })
                 }
-                Text(statusText(context, live, ar), color = secondary)
-                VeloButton(
-                    text = if (ar) "مزامنة الآن" else "Sync now",
-                    enabled = config.enabled && live?.phase != WebDavSyncWorker.RUNNING,
-                    onClick = { syncNow() }
-                )
-                VeloButton(
-                    text = if (ar) "تعديل السيرفر" else "Edit server",
-                    variant = VeloButtonVariant.Ghost,
-                    onClick = { editing = true }
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    VeloButton(
+                        text = if (ar) "مزامنة الآن" else "Sync now",
+                        leadingIcon = VeloIcons.CloudSync,
+                        accentColor = syncAccent,
+                        enabled = config.enabled && live?.phase != WebDavSyncWorker.RUNNING,
+                        onClick = { syncNow() },
+                        modifier = Modifier.weight(1f)
+                    )
+                    VeloButton(
+                        text = if (ar) "تعديل السيرفر" else "Edit server",
+                        leadingIcon = VeloIcons.Settings,
+                        variant = VeloButtonVariant.Secondary,
+                        accentColor = syncAccent,
+                        onClick = {
+                            haptics.tick()
+                            editing = true
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
             }
         }
     }
 
     VeloButton(
-        text = if (ar) "ⓘ إيه اللي بيتزامن؟" else "ⓘ What gets synced?",
-        variant = VeloButtonVariant.Ghost,
-        onClick = { info = !info }
+        text = if (ar) "إيه اللي بيتزامن؟" else "What gets synced?",
+        leadingIcon = VeloIcons.Info,
+        variant = VeloButtonVariant.Secondary,
+        accentColor = syncAccent,
+        fillWidth = true,
+        compact = true,
+        onClick = {
+            haptics.tick()
+            info = !info
+        }
     )
-    if (info) {
-        Text(
-            if (ar) {
-                "تحميلاتك المكتملة بتترفع للمجلد ده بس. مفيش تنزيل ولا مسح من السيرفر، والملف اللي اترفع مش بيترفع تاني. " +
-                    "لو فيه ملف بنفس الاسم بالظبط على السيرفر بيتكتب فوقه. الخزنة السرية مش بتترفع أبدًا."
-            } else {
-                "Finished downloads are uploaded to that folder only. Nothing is downloaded or deleted, and a sent file isn’t sent again. " +
-                    "A server file with exactly the same name is overwritten. The Secret Vault is never uploaded."
-            },
-            style = VeloDS.type.caption,
-            color = secondary
-        )
+    AnimatedVisibility(
+        visible = info,
+        enter = VeloMotion.accordionEnter(reduceMotion),
+        exit = VeloMotion.accordionExit(reduceMotion)
+    ) {
+        VeloBentoCard(tone = VeloCardTone.Low, modifier = Modifier.fillMaxWidth()) {
+            Text(
+                if (ar) {
+                    "تحميلاتك المكتملة بتترفع للمجلد ده بس. مفيش تنزيل ولا مسح من السيرفر، والملف اللي اترفع مش بيترفع تاني. " +
+                        "لو فيه ملف بنفس الاسم بالظبط على السيرفر بيتكتب فوقه. الخزنة السرية مش بتترفع أبدًا."
+                } else {
+                    "Finished downloads are uploaded to that folder only. Nothing is downloaded or deleted, and a sent file isn’t sent again. " +
+                        "A server file with exactly the same name is overwritten. The Secret Vault is never uploaded."
+                },
+                style = VeloDS.type.caption,
+                color = secondary
+            )
+        }
     }
 }
 
