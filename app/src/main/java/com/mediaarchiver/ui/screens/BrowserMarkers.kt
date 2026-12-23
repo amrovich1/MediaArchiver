@@ -76,22 +76,95 @@ internal object BrowserMarkers {
         }.getOrNull()
     }
 
+    fun isToggleBars(payload: String): Boolean {
+        if (payload.length > 256 || !payload.contains("\"toggleBars\"")) return false
+        return runCatching {
+            JSONObject(payload).optInt("toggleBars") == 1
+        }.getOrDefault(false)
+    }
+
     /**
-     * Puts a round button on every downloadable item that is on screen.
+     * Puts a 3D green button on every downloadable item that is on screen,
+     * and notifies the app when the user taps a genuinely empty area of the page.
      * [siteModeJs] sets `mode` ("files" or "pages") and `pageMarks`.
      */
     fun script(siteModeJs: String): String = """
         (function() {
-            if (window.__veloMarks || !document) return;
+            if (!document) return;
+            function post(obj) {
+                var p = JSON.stringify(obj);
+                if (window.__veloBridge) window.__veloBridge.postMessage(p);
+                else if (window.__veloCompat) window.__veloCompat.report(p);
+            }
+            if (!window.__veloTapBars) {
+                window.__veloTapBars = true;
+                var sx = 0, sy = 0, st = 0, moved = false;
+                var interactiveSel = 'a,button,input,textarea,select,option,label,summary,details,video,audio,iframe,embed,object,canvas,svg,[role="button"],[role="link"],[role="tab"],[role="menuitem"],[role="checkbox"],[role="switch"],[role="option"],[role="slider"],[role="textbox"],[contenteditable="true"],[onclick],[data-velo-mark],#__velo_layer';
+                function onDown(ev) {
+                    var pt = ev.touches && ev.touches[0] ? ev.touches[0] : ev;
+                    sx = pt.clientX || 0;
+                    sy = pt.clientY || 0;
+                    st = Date.now();
+                    moved = false;
+                }
+                function onMove(ev) {
+                    if (moved) return;
+                    var pt = ev.touches && ev.touches[0] ? ev.touches[0] : ev;
+                    if (Math.abs((pt.clientX || 0) - sx) > 10 || Math.abs((pt.clientY || 0) - sy) > 10) {
+                        moved = true;
+                    }
+                }
+                function isEmptyTarget(el) {
+                    if (!el || el.nodeType !== 1) return false;
+                    if (el.closest && el.closest(interactiveSel)) return false;
+                    try {
+                        if (el !== document.body && el !== document.documentElement) {
+                            var cs = window.getComputedStyle && window.getComputedStyle(el);
+                            if (cs && cs.cursor === 'pointer') return false;
+                        }
+                    } catch (e) {}
+                    try {
+                        var sel = window.getSelection && window.getSelection();
+                        if (sel && String(sel).trim().length > 0) return false;
+                    } catch (e) {}
+                    return true;
+                }
+                document.addEventListener('pointerdown', onDown, { passive: true, capture: true });
+                document.addEventListener('pointermove', onMove, { passive: true, capture: true });
+                document.addEventListener('touchstart', onDown, { passive: true, capture: true });
+                document.addEventListener('touchmove', onMove, { passive: true, capture: true });
+                document.addEventListener('click', function(ev) {
+                    if (moved || ev.defaultPrevented || ev.button > 0) return;
+                    if (Date.now() - st > 600 && st > 0) return;
+                    if (!isEmptyTarget(ev.target)) return;
+                    post({ toggleBars: 1 });
+                }, false);
+            }
+            if (window.__veloMarks) return;
             window.__veloMarks = true;
             var mode = 'files', pageLinks = '', pageMarks = true;
             $siteModeJs
             var files = /\.(zip|rar|7z|pdf|apk|torrent|mp4|webm|mkv|mov|mp3|m4a|wav|flac|ogg|jpe?g|png|gif|webp)(\?|#|${'$'})/i;
             var layer = null, pool = [];
+            function ensureStyle() {
+                if (document.getElementById('__velo_mark_css')) return;
+                var style = document.createElement('style');
+                style.id = '__velo_mark_css';
+                style.textContent =
+                    '@keyframes __veloMarkPulse{0%,100%{transform:translateY(0) scale(1)}50%{transform:translateY(-1.5px) scale(1.04)}}' +
+                    'button.__velo_mark_btn{position:fixed;width:36px;height:36px;padding:0;margin:0;border:0;' +
+                    'border-radius:12px;background:linear-gradient(180deg,#63D80A 0%,#58CC02 100%);color:#fff;' +
+                    'font:900 19px/33px system-ui,-apple-system,sans-serif;text-align:center;' +
+                    'box-shadow:0 3px 0 #46A302,inset 0 2px 0 rgba(255,255,255,0.28),0 4px 10px rgba(70,163,2,0.28);' +
+                    'z-index:2147483647;pointer-events:auto;cursor:pointer;touch-action:manipulation;' +
+                    'animation:__veloMarkPulse 2.8s ease-in-out infinite;transition:transform 90ms ease,box-shadow 90ms ease;}' +
+                    'button.__velo_mark_btn:active{animation:none;transform:translateY(2.5px) scale(0.96);' +
+                    'box-shadow:0 1px 0 #46A302,inset 0 1px 0 rgba(255,255,255,0.22);}' +
+                    '@media (prefers-reduced-motion:reduce){button.__velo_mark_btn{animation:none;transition:none;}}';
+                (document.head || document.documentElement).appendChild(style);
+            }
             function send(item) {
-                var p = JSON.stringify({ mark: 1, url: item.url, type: item.type, title: item.title });
-                if (window.__veloBridge) window.__veloBridge.postMessage(p);
-                else if (window.__veloCompat) window.__veloCompat.report(p);
+                post({ mark: 1, url: item.url, type: item.type, title: item.title });
             }
             function http(u) { return typeof u === 'string' && /^https?:/i.test(u) && u.length < 6000; }
             function collect() {
@@ -146,11 +219,11 @@ internal object BrowserMarkers {
                 if (pool[n]) return pool[n];
                 var b = document.createElement('button');
                 b.type = 'button';
+                b.className = '__velo_mark_btn';
+                b.setAttribute('data-velo-mark', '1');
                 b.textContent = '\u2193';
                 b.setAttribute('aria-label', 'Download');
-                b.style.cssText = 'position:fixed;width:34px;height:34px;padding:0;margin:0;border:0;' +
-                    'border-radius:12px;background:#58CC02;color:#fff;font:bold 20px/32px sans-serif;' +
-                    'box-shadow:0 3px 0 #46A302;z-index:2147483647;pointer-events:auto';
+                b.style.animationDelay = ((n % 5) * 0.24) + 's';
                 b.addEventListener('click', function(e) {
                     e.preventDefault(); e.stopPropagation();
                     if (b.__item) send(b.__item);
@@ -162,9 +235,12 @@ internal object BrowserMarkers {
             function draw() {
                 try {
                     if (!document.body) return;
+                    ensureStyle();
                     if (!layer || !layer.isConnected) {
                         layer = document.createElement('div');
-                        layer.style.cssText = 'position:fixed;left:0;top:0;width:0;height:0;z-index:2147483647';
+                        layer.id = '__velo_layer';
+                        layer.setAttribute('data-velo-mark', '1');
+                        layer.style.cssText = 'position:fixed;left:0;top:0;width:0;height:0;z-index:2147483647;pointer-events:none';
                         document.documentElement.appendChild(layer);
                         pool = [];
                     }
@@ -172,7 +248,7 @@ internal object BrowserMarkers {
                     for (i = 0; i < items.length; i++) {
                         var b = button(i), r = items[i].r;
                         b.__item = items[i];
-                        b.style.left = Math.max(4, Math.min(innerWidth - 38, r.right - 38)) + 'px';
+                        b.style.left = Math.max(4, Math.min(innerWidth - 40, r.right - 40)) + 'px';
                         b.style.top = Math.max(4, r.top + 4) + 'px';
                         b.style.display = 'block';
                     }

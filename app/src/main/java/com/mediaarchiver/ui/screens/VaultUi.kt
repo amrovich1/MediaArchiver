@@ -62,13 +62,17 @@ internal fun isViewableInVault(t: DownloadTaskEntity) =
 
 /** App-wide: auto-lock on background, progress, and the system delete prompt. */
 @Composable
-fun VaultHost(viewModel: LibraryViewModel) {
+fun VaultHost(viewModel: LibraryViewModel, onStopVaultMedia: () -> Unit = {}) {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
     DisposableEffect(owner) {
         val observer = LifecycleEventObserver { _, event ->
             val rotating = (context as? Activity)?.isChangingConfigurations == true
-            if (event == Lifecycle.Event.ON_STOP && !rotating) viewModel.setPrivateVaultUnlocked(false)
+            if (event == Lifecycle.Event.ON_STOP && !rotating) {
+                viewModel.setPrivateVaultUnlocked(false)
+                onStopVaultMedia()
+                VaultStore.wipePlayCache(context)
+            }
         }
         owner.lifecycle.addObserver(observer)
         onDispose { owner.lifecycle.removeObserver(observer) }
@@ -128,14 +132,35 @@ internal fun VaultPinDialog(
             onClose()
             return
         }
+        val waitMs = VeloSecurePrefs.vaultLockRemainingMs(context)
+        if (waitMs > 0L) {
+            val secs = (waitMs + 999L) / 1000L
+            onMessage(if (ar) "محاولات خاطئة كثيرة. انتظر $secs ثانية" else "Too many wrong tries. Wait ${secs}s")
+            return
+        }
         val proven = if (mode == VaultDialog.RECOVER) {
             VeloSecurePrefs.checkVaultRecovery(context, proof)
         } else {
             VeloSecurePrefs.verifyVaultPin(context, proof) == VaultPinUnlockOutcome.REAL_VAULT
         }
+        if (!proven) {
+            VeloSecurePrefs.noteVaultFail(context)
+            val newWaitMs = VeloSecurePrefs.vaultLockRemainingMs(context)
+            if (newWaitMs > 0L) {
+                val secs = (newWaitMs + 999L) / 1000L
+                onMessage(if (ar) "محاولات خاطئة كثيرة. انتظر $secs ثانية" else "Too many wrong tries. Wait ${secs}s")
+            } else {
+                val left = VeloSecurePrefs.vaultAttemptsLeftBeforeLock(context)
+                onMessage(
+                    if (ar) "الرمز الحالي غير صحيح • متبقي $left محاولات"
+                    else "Current code is incorrect • $left tries left"
+                )
+            }
+            return
+        }
+        VeloSecurePrefs.clearVaultFails(context)
         val removingDecoy = mode == VaultDialog.DECOY && pin.isEmpty() && again.isEmpty()
         val error = when {
-            !proven -> if (ar) "الرمز الحالي غير صحيح" else "Current code is incorrect"
             !removingDecoy && (pin.length < 4 || pin != again) ->
                 if (ar) "أدخل رمزين متطابقين من 4 إلى 6 أرقام" else "Enter two matching 4–6 digit PINs"
             mode == VaultDialog.DECOY && !VeloSecurePrefs.setVaultDecoyPin(context, pin) ->
@@ -179,6 +204,14 @@ internal fun VaultPinDialog(
                 color = VeloDS.colors.textSecondary
             )
         } else {
+            if (mode == VaultDialog.DECOY) {
+                Text(
+                    if (ar) "تفعيل الرمز المموّه يعطّل البصمة تلقائياً لمنع تجاوز الخزنة المموّهة."
+                    else "Enabling a Decoy PIN automatically disables biometrics so biometrics cannot bypass it.",
+                    style = VeloDS.type.caption,
+                    color = VeloDS.colors.textSecondary
+                )
+            }
             VeloTextField(
                 value = proof,
                 onValueChange = { proof = if (mode == VaultDialog.RECOVER) it.take(20) else digits(it) },
@@ -220,6 +253,13 @@ internal fun VaultViewer(task: DownloadTaskEntity, ar: Boolean, onClose: () -> U
     var text by remember(task.id) { mutableStateOf("") }
     val ext = extOf(task)
 
+    DisposableEffect(task.id) {
+        onDispose {
+            bitmap?.recycle()
+            bitmap = null
+            VaultStore.wipePlayCache(context)
+        }
+    }
     LaunchedEffect(task.id) { file = VaultStore.openForPlayback(context, task) }
     LaunchedEffect(file, page) {
         val path = file?.path ?: return@LaunchedEffect

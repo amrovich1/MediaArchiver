@@ -70,6 +70,7 @@ internal class StreamingGifEncoder(
             bitmap.getPixels(data, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
             for (i in data.indices step maxOf(1, data.size / 6000)) all.add(data[i] and 0xFFFFFF)
         }
+        if (all.isEmpty()) return intArrayOf(0x000000)
         val boxes = mutableListOf<List<Int>>(all)
         fun range(box: List<Int>, shift: Int) =
             box.maxOf { it shr shift and 255 } - box.minOf { it shr shift and 255 }
@@ -118,6 +119,13 @@ internal class StreamingGifEncoder(
             }
         }
         emit(256)
+        if (data.isEmpty()) {
+            emit(257)
+            if (bitCount > 0) block[length++] = bits.toByte()
+            flush()
+            out.write(0)
+            return
+        }
         var prefix = data[0]
         for (i in 1 until data.size) {
             val value = data[i]

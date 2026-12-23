@@ -39,7 +39,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.ui.unit.em
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardOptions
@@ -101,11 +101,30 @@ internal fun LibraryManageOrgSheet(
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(VeloSpacing.md)
         ) {
-            Text(
-                text = str(R.string.org_manage_title),
-                style = VeloDS.type.headline,
-                color = colors.textPrimary
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                StudioIconBadge(
+                    icon = VeloIcons.Label,
+                    color = VeloDS.sections.library.primary,
+                    size = 40.dp,
+                    iconSize = 20.dp,
+                    idlePhaseSeed = "org_manage_hdr"
+                )
+                Text(
+                    text = str(R.string.org_manage_title),
+                    style = VeloDS.type.headline.copy(lineHeight = 1.45.em),
+                    color = colors.textPrimary,
+                    modifier = Modifier.weight(1f)
+                )
+                StudioIconButton(
+                    icon = VeloIcons.Close,
+                    contentDescription = str(R.string.action_close),
+                    onClick = onDismiss
+                )
+            }
 
             // Collections section
             VeloBentoCard(tone = VeloCardTone.Low, modifier = Modifier.fillMaxWidth()) {
@@ -364,21 +383,33 @@ internal fun VaultStorageStatsSheet(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = str(R.string.stats_title),
-                    style = VeloDS.type.headline,
-                    color = colors.textPrimary
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    StudioIconBadge(
+                        icon = VeloIcons.BarChart,
+                        color = VeloDS.sections.browser.primary,
+                        size = 40.dp,
+                        iconSize = 20.dp,
+                        idlePhaseSeed = "storage_stats_hdr"
+                    )
+                    Text(
+                        text = str(R.string.stats_title),
+                        style = VeloDS.type.headline.copy(lineHeight = 1.45.em),
+                        color = colors.textPrimary
+                    )
+                }
                 if (isScanning) {
                     VeloCircularProgress(size = 20.dp)
                 } else {
-                    IconButton(onClick = onRefresh) {
-                        Icon(
-                            imageVector = VeloIcons.Refresh,
-                            contentDescription = str(R.string.action_retry),
-                            tint = colors.accent
-                        )
-                    }
+                    StudioIconButton(
+                        icon = VeloIcons.Refresh,
+                        contentDescription = str(R.string.action_retry),
+                        accentColor = VeloDS.sections.browser.primary,
+                        onClick = onRefresh
+                    )
                 }
             }
 
@@ -666,23 +697,56 @@ internal fun TrashBinSheet(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = str(R.string.trash_bin_title),
-                        style = VeloDS.type.headline,
-                        color = colors.textPrimary
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    StudioIconBadge(
+                        icon = VeloIcons.Restore,
+                        color = colors.warning,
+                        size = 40.dp,
+                        iconSize = 20.dp,
+                        idlePhaseSeed = "trash_bin_hdr"
                     )
-                    Text(
-                        text = str(R.string.trash_bin_subtitle, retentionDays),
-                        style = VeloDS.type.caption,
-                        color = colors.textSecondary
-                    )
+                    Column {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = str(R.string.trash_bin_title),
+                                style = VeloDS.type.headline.copy(lineHeight = 1.45.em),
+                                color = colors.textPrimary
+                            )
+                            if (tasks.isNotEmpty()) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(VeloRadii.pill))
+                                        .background(colors.warning.copy(alpha = 0.18f))
+                                        .padding(horizontal = 8.dp, vertical = 2.dp)
+                                ) {
+                                    Text(
+                                        text = tasks.size.toString(),
+                                        style = VeloDS.type.monoTabular.copy(fontWeight = FontWeight.Bold),
+                                        color = colors.warning
+                                    )
+                                }
+                            }
+                        }
+                        Text(
+                            text = str(R.string.trash_bin_subtitle, retentionDays),
+                            style = VeloDS.type.caption,
+                            color = colors.textSecondary
+                        )
+                    }
                 }
                 if (tasks.isNotEmpty()) {
                     VeloButton(
                         text = str(R.string.trash_empty_action),
                         leadingIcon = VeloIcons.DeleteSweep,
                         variant = VeloButtonVariant.Destructive,
+                        compact = true,
                         onClick = { confirmEmptyTrash = true },
                         modifier = Modifier.testTag("trash_empty_button")
                     )
@@ -731,27 +795,24 @@ internal fun TrashBinSheet(
                                     color = colors.textSecondary
                                 )
                             }
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                IconButton(
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                StudioIconButton(
+                                    icon = VeloIcons.Restore,
+                                    contentDescription = str(R.string.trash_restore_action),
+                                    accentColor = VeloDS.sections.library.primary,
                                     onClick = { onRestore(task) },
                                     modifier = Modifier.testTag("trash_restore_${task.id}")
-                                ) {
-                                    Icon(
-                                        imageVector = VeloIcons.Restore,
-                                        contentDescription = str(R.string.trash_restore_action),
-                                        tint = VeloDS.sections.library.primary
-                                    )
-                                }
-                                IconButton(
+                                )
+                                StudioIconButton(
+                                    icon = VeloIcons.Delete,
+                                    contentDescription = str(R.string.trash_delete_forever),
+                                    accentColor = colors.danger,
                                     onClick = { purgeTask = task },
                                     modifier = Modifier.testTag("trash_purge_${task.id}")
-                                ) {
-                                    Icon(
-                                        imageVector = VeloIcons.Delete,
-                                        contentDescription = str(R.string.trash_delete_forever),
-                                        tint = colors.danger
-                                    )
-                                }
+                                )
                             }
                         }
                     }
@@ -892,11 +953,11 @@ internal fun BulkRenameSheet(
                 color = colors.textPrimary
             )
 
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs)
+            @OptIn(ExperimentalLayoutApi::class)
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs),
+                verticalArrangement = Arrangement.spacedBy(VeloSpacing.xs)
             ) {
                 VeloChip(
                     label = str(R.string.bulk_rename_mode_prefix),

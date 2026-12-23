@@ -1218,20 +1218,36 @@ object VeloSecurePrefs {
             .apply()
     }
 
+    private const val KEY_PRO_REVOKED_CODES = "pro_revoked_code_ids"
+
     fun clearProEntitlement(ctx: Context) {
-        getPrefs(ctx).edit()
+        val prefs = getPrefs(ctx)
+        val activeId = prefs.getString(KEY_PRO_PRODUCT, "").orEmpty().trim()
+        val edit = prefs.edit()
             .putBoolean(KEY_PRO_ACTIVE, false)
             .putString(KEY_PRO_SOURCE, com.mediaarchiver.monetization.EntitlementSource.FREE.name)
             .putString(KEY_PRO_PRODUCT, "")
             .putLong(KEY_PRO_EXPIRES_MS, 0L)
             .putInt(KEY_PRO_DISCOUNT_PCT, 0)
+            .putString("pro_discount_plan", "")
             .putString(KEY_PRO_NOTE, "")
-            .apply()
+        if (activeId.isNotEmpty() && !activeId.startsWith("velo_pro_")) {
+            val redeemed = prefs.getStringSet(KEY_PRO_REDEEMED_CODES, emptySet())?.toMutableSet() ?: mutableSetOf()
+            redeemed.add(activeId)
+            val revoked = prefs.getStringSet(KEY_PRO_REVOKED_CODES, emptySet())?.toMutableSet() ?: mutableSetOf()
+            revoked.add(activeId)
+            edit.putStringSet(KEY_PRO_REDEEMED_CODES, redeemed)
+            edit.putStringSet(KEY_PRO_REVOKED_CODES, revoked)
+        }
+        edit.apply()
     }
 
     fun isCodeRedeemed(ctx: Context, codeId: String): Boolean {
-        val set = getPrefs(ctx).getStringSet(KEY_PRO_REDEEMED_CODES, emptySet()).orEmpty()
-        return codeId.trim() in set
+        val id = codeId.trim()
+        val prefs = getPrefs(ctx)
+        val redeemed = prefs.getStringSet(KEY_PRO_REDEEMED_CODES, emptySet()).orEmpty()
+        val revoked = prefs.getStringSet(KEY_PRO_REVOKED_CODES, emptySet()).orEmpty()
+        return id in redeemed || id in revoked
     }
 
     fun markCodeRedeemed(ctx: Context, codeId: String) {
@@ -1245,6 +1261,8 @@ object VeloSecurePrefs {
         val trimmed = codeId.trim()
         if (trimmed.isEmpty()) return
         val prefs = getPrefs(ctx)
+        val revoked = prefs.getStringSet(KEY_PRO_REVOKED_CODES, emptySet()).orEmpty()
+        if (trimmed in revoked) return
         val set = prefs.getStringSet(KEY_PRO_REDEEMED_CODES, emptySet())?.toMutableSet() ?: return
         if (set.remove(trimmed)) {
             prefs.edit().putStringSet(KEY_PRO_REDEEMED_CODES, set).apply()
@@ -1359,16 +1377,25 @@ object VeloSecurePrefs {
     fun hasVaultDecoy(ctx: Context): Boolean =
         !getPrefs(ctx).getString(KEY_VAULT_DECOY_PIN_HASH, "").isNullOrBlank()
 
+    const val VAULT_MAX_TRIES_PER_LOCK = 5
+
     /** Milliseconds left before another PIN try is allowed. */
     fun vaultLockRemainingMs(ctx: Context): Long =
         (getPrefs(ctx).getLong("vault_lock_until", 0L) - System.currentTimeMillis()).coerceAtLeast(0L)
+
+    fun vaultAttemptsLeftBeforeLock(ctx: Context): Int {
+        if (vaultLockRemainingMs(ctx) > 0L) return 0
+        val fails = getPrefs(ctx).getInt("vault_fails", 0)
+        val mod = fails % VAULT_MAX_TRIES_PER_LOCK
+        return VAULT_MAX_TRIES_PER_LOCK - mod
+    }
 
     /** Every 5th wrong PIN locks entry: 30s, then doubling, up to 1 hour. */
     fun noteVaultFail(ctx: Context) {
         val fails = getPrefs(ctx).getInt("vault_fails", 0) + 1
         val edit = getPrefs(ctx).edit().putInt("vault_fails", fails)
-        if (fails % 5 == 0) {
-            val waitMs = (30_000L shl (fails / 5 - 1).coerceAtMost(7)).coerceAtMost(3_600_000L)
+        if (fails % VAULT_MAX_TRIES_PER_LOCK == 0) {
+            val waitMs = (30_000L shl (fails / VAULT_MAX_TRIES_PER_LOCK - 1).coerceAtMost(7)).coerceAtMost(3_600_000L)
             edit.putLong("vault_lock_until", System.currentTimeMillis() + waitMs)
         }
         edit.apply()

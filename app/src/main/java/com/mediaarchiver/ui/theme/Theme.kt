@@ -145,11 +145,11 @@ private fun buildMaterialTypography(scale: VeloTypeScale): Typography {
         headlineSmall = scale.headline,
         titleLarge = scale.title.copy(fontSize = 18.sp, fontWeight = FontWeight.Bold),
         titleMedium = scale.title,
-        titleSmall = scale.body.copy(fontWeight = FontWeight.SemiBold),
+        titleSmall = scale.title.copy(fontSize = 14.sp, fontWeight = FontWeight.SemiBold),
         bodyLarge = scale.body,
         bodyMedium = scale.body,
         bodySmall = scale.caption,
-        labelLarge = scale.body.copy(fontWeight = FontWeight.SemiBold),
+        labelLarge = scale.title.copy(fontSize = 14.sp, fontWeight = FontWeight.Bold),
         labelMedium = scale.caption,
         labelSmall = scale.caption.copy(fontSize = 11.sp)
     )

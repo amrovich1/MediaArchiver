@@ -248,11 +248,20 @@ fun VeloApp(
         val onVaultRoute = currentDestination?.hasRoute<VeloRoute.Vault>() == true
         // Runs on every screen change; the unlock itself never navigates.
         LaunchedEffect(currentDestination?.route) {
-            if (!onVaultRoute) libraryViewModel.setPrivateVaultUnlocked(false)
+            if (!onVaultRoute) {
+                libraryViewModel.setPrivateVaultUnlocked(false)
+                if (playerViewModel.uiState.value.currentTask?.isPrivateVault == true) {
+                    playerViewModel.close()
+                }
+                com.mediaarchiver.security.VaultStore.wipePlayCache(appContext)
+            }
         }
         LaunchedEffect(vaultOpen) {
-            if (!vaultOpen && playerViewModel.uiState.value.currentTask?.isPrivateVault == true) {
-                playerViewModel.close()
+            if (!vaultOpen) {
+                if (playerViewModel.uiState.value.currentTask?.isPrivateVault == true) {
+                    playerViewModel.close()
+                }
+                com.mediaarchiver.security.VaultStore.wipePlayCache(appContext)
             }
         }
         var dockCollapsed by remember { mutableStateOf(false) }
@@ -260,7 +269,14 @@ fun VeloApp(
         var showGlobalSearch by remember { mutableStateOf(false) }
         var showHomeDriveSheet by remember { mutableStateOf(false) }
         var showGlobalPaywall by remember { mutableStateOf(false) }
-        com.mediaarchiver.ui.screens.VaultHost(libraryViewModel)
+        com.mediaarchiver.ui.screens.VaultHost(
+            viewModel = libraryViewModel,
+            onStopVaultMedia = {
+                if (playerViewModel.uiState.value.currentTask?.isPrivateVault == true) {
+                    playerViewModel.close()
+                }
+            }
+        )
         val allLibraryTasks by repository.libraryTasks.collectAsStateWithLifecycle(initialValue = emptyList())
         val allQueueTasks by queueViewModel.queueTasks.collectAsStateWithLifecycle()
 
@@ -391,9 +407,11 @@ fun VeloApp(
                     // Only the browser handles its own insets; Vault and Studio titles were clipped without them.
                     contentWindowInsets = if (currentDestination?.hasRoute<VeloRoute.Browser>() == true) WindowInsets(0) else WindowInsets.safeDrawing,
                     bottomBar = {
+                        val showMiniPlayer = playerState.currentTask != null &&
+                            (playerState.currentTask?.isPrivateVault != true || (onVaultRoute && vaultOpen))
                         if (!useRail && !isInPipMode && !isBrowserRoute) {
                             Column {
-                                if (playerState.currentTask != null) {
+                                if (showMiniPlayer) {
                                     MiniPlayerBar(
                                         state = playerState,
                                         onTogglePlay = playerViewModel::togglePlayPause,
@@ -528,6 +546,9 @@ fun VeloApp(
                                                     forceAudioOnly = forceAudio
                                                 )
                                             },
+                                            onPlayLocalUri = { uri ->
+                                                playerViewModel.playLocalUri(uri, expand = true)
+                                            },
                                             onShowMessage = { msg -> toastState.show(msg) },
                                             onOpenSettings = { navigateTo(VeloRoute.Settings) },
                                             onOpenVault = { navController.navigate(VeloRoute.Vault) }
@@ -588,6 +609,11 @@ fun VeloApp(
                                                     expand = !forceAudio && !task.isAudioOnly,
                                                     forceAudioOnly = forceAudio
                                                 )
+                                            },
+                                            onStopVaultMedia = {
+                                                if (playerViewModel.uiState.value.currentTask?.isPrivateVault == true) {
+                                                    playerViewModel.close()
+                                                }
                                             },
                                             onShowMessage = { msg -> toastState.show(msg) },
                                             onBack = { navController.popBackStack() }
@@ -663,7 +689,9 @@ fun VeloApp(
                                 }
                             }
 
-                            if (useRail && !isInPipMode && !isBrowserRoute && playerState.currentTask != null) {
+                            val showMiniRail = playerState.currentTask != null &&
+                                (playerState.currentTask?.isPrivateVault != true || (onVaultRoute && vaultOpen))
+                            if (useRail && !isInPipMode && !isBrowserRoute && showMiniRail) {
                                 MiniPlayerBar(
                                     state = playerState,
                                     onTogglePlay = playerViewModel::togglePlayPause,
@@ -676,12 +704,14 @@ fun VeloApp(
                 }
 
                 if (!isInPipMode) {
+                    val miniVisible = playerState.currentTask != null &&
+                        (playerState.currentTask?.isPrivateVault != true || (onVaultRoute && vaultOpen))
                     VeloToastHost(
                         state = toastState,
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .padding(
-                                bottom = if (useRail) 24.dp else if (playerState.currentTask != null) 148.dp else 92.dp,
+                                bottom = if (useRail) 24.dp else if (miniVisible) 148.dp else 92.dp,
                                 start = 16.dp,
                                 end = 16.dp
                             )

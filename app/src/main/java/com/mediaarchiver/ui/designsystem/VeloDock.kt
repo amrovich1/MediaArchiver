@@ -9,10 +9,12 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -49,6 +51,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -154,42 +157,84 @@ fun VeloFloatingDock(
                 .padding(horizontal = 4.dp, vertical = capsuleVerticalPadding)
                 .clip(RoundedCornerShape(16.dp))
         ) {
-            val slotWidth = maxWidth / items.size
             val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-            val pillOffset by animateDpAsState(
-                // Modifier.offset is layout-direction aware: in RTL it already measures
-                // from the right edge, so reversing here double-mirrored the pill onto
-                // the opposite tab in Arabic.
-                targetValue = slotWidth * selectedIdx,
+            val visualTargetIdx = if (isRtl) (items.lastIndex - selectedIdx).coerceAtLeast(0) else selectedIdx
+            // Canvas coordinates are always physical left-to-right, so use visualTargetIdx directly.
+            val animatedSlot by animateFloatAsState(
+                targetValue = visualTargetIdx.toFloat(),
                 animationSpec = VeloMotion.bouncySpring(reduceMotion),
-                label = "dock_pill_offset"
+                label = "dock_droplet_slot"
             )
-            val pillLipColor = veloLipColor(selectedItem.gradientStart ?: activeAccent, isDark = false)
+            val gradStart = selectedItem.gradientStart ?: activeAccent
+            val gradEnd = selectedItem.gradientEnd ?: activeAccent
+            val pillLipColor = veloLipColor(gradStart, isDark = false)
 
-            // Raised tactile 3D active capsule with crisp darker bottom lip
-            Box(
+            // Liquid droplet 3D indicator: stretches subtly when sliding across tabs and settles with a teardrop crown
+            Canvas(
                 modifier = Modifier
-                    .offset(x = pillOffset)
-                    .width(slotWidth)
+                    .fillMaxWidth()
                     .height(itemMinHeight)
-                    .padding(horizontal = 2.dp, vertical = 2.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(pillLipColor)
-                    .padding(bottom = 3.dp)
             ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .fillMaxHeight()
-                        .clip(RoundedCornerShape(13.dp))
-                        .background(
-                            Brush.linearGradient(
-                                listOf(
-                                    selectedItem.gradientStart ?: activeAccent,
-                                    selectedItem.gradientEnd ?: activeAccent
-                                )
-                            )
-                        )
+                val slotPx = size.width / items.size.toFloat()
+                val padX = 2.dp.toPx()
+                val padY = 2.dp.toPx()
+                val lipPx = 3.dp.toPx()
+                val travel = kotlin.math.abs(animatedSlot - visualTargetIdx).coerceIn(0f, 1.5f)
+                val baseW = (slotPx - padX * 2f).coerceAtLeast(24f)
+                val pillW = (baseW + travel * slotPx * 0.20f).coerceAtMost(size.width - padX * 2f)
+                val centerX = (animatedSlot + 0.5f) * slotPx
+                val left = (centerX - pillW / 2f).coerceIn(padX, (size.width - padX - pillW).coerceAtLeast(padX))
+                val right = left + pillW
+                val top = padY
+                val bottom = size.height - padY - lipPx
+                val h = (bottom - top).coerceAtLeast(12f)
+                val r = 14.dp.toPx().coerceAtMost(h * 0.45f)
+                val crownDip = 3.dp.toPx() * (1f - (travel * 0.55f).coerceAtMost(0.8f))
+
+                fun dropletPath(yShift: Float): Path = Path().apply {
+                    val t = top + yShift
+                    val b = bottom + yShift
+                    val midX = (left + right) * 0.5f
+                    moveTo(left + r, t + crownDip * 0.35f)
+                    // Liquid teardrop top crown arching gently in the middle
+                    cubicTo(
+                        left + pillW * 0.32f, t + crownDip * 0.25f,
+                        midX - pillW * 0.14f, t - crownDip,
+                        midX, t - crownDip
+                    )
+                    cubicTo(
+                        midX + pillW * 0.14f, t - crownDip,
+                        right - pillW * 0.32f, t + crownDip * 0.25f,
+                        right - r, t + crownDip * 0.35f
+                    )
+                    quadraticTo(right, t + crownDip * 0.35f, right, t + r)
+                    lineTo(right, b - r)
+                    quadraticTo(right, b, right - r, b)
+                    lineTo(left + r, b)
+                    quadraticTo(left, b, left, b - r)
+                    lineTo(left, t + r)
+                    quadraticTo(left, t + crownDip * 0.35f, left + r, t + crownDip * 0.35f)
+                    close()
+                }
+
+                // 3D bottom lip
+                drawPath(path = dropletPath(lipPx), color = pillLipColor)
+                // Glossy droplet face
+                drawPath(
+                    path = dropletPath(0f),
+                    brush = Brush.linearGradient(
+                        colors = listOf(gradStart, gradEnd),
+                        start = Offset(left, top),
+                        end = Offset(right, bottom)
+                    )
+                )
+                // Crisp liquid specular highlight along the droplet crest
+                val glossW = (pillW * 0.56f).coerceAtLeast(14.dp.toPx())
+                drawRoundRect(
+                    color = Color.White.copy(alpha = 0.28f),
+                    topLeft = Offset(centerX - glossW / 2f, top + 1.5.dp.toPx()),
+                    size = androidx.compose.ui.geometry.Size(glossW, 2.5.dp.toPx()),
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(2.dp.toPx(), 2.dp.toPx())
                 )
             }
 
@@ -240,6 +285,7 @@ fun VeloFloatingDock(
                                 modifier = Modifier
                                     .padding(horizontal = 6.dp, vertical = 2.dp)
                                     .size(21.dp)
+                                    .veloIdleFloat(enabled = selected, amplitudeDp = 1.4f, periodMs = 2600)
                                     .graphicsLayer { scaleX = iconScale; scaleY = iconScale }
                             )
                             if (item.badgeCount > 0) {
@@ -355,29 +401,26 @@ fun VeloAdaptiveRail(
                 label = "rail_tint"
             )
             val interactionSource = remember { MutableInteractionSource() }
+            val pressed by interactionSource.collectIsPressedAsState()
+            val railLip = if (selected) 3.dp else 0.dp
+            val railOffsetY by animateDpAsState(
+                targetValue = if (pressed && selected && !reduceMotion) railLip else 0.dp,
+                animationSpec = VeloMotion.bouncySpring(reduceMotion),
+                label = "rail_press_y"
+            )
+            val iconScale by animateFloatAsState(
+                targetValue = if (selected && !reduceMotion) 1.14f else 1f,
+                animationSpec = VeloMotion.popSpring(reduceMotion),
+                label = "rail_icon_scale"
+            )
+            val lipColor = if (selected) veloLipColor(item.gradientStart ?: itemAccent, isDark = false) else Color.Transparent
 
-            Column(
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 56.dp)
-                    .veloPressScale(interactionSource, pressedScale = 0.95f)
+                    .veloPressScale(interactionSource, pressedScale = 0.94f)
                     .clip(RoundedCornerShape(VeloRadii.md))
-                    .then(
-                        if (selected && item.gradientStart != null && item.gradientEnd != null) {
-                            Modifier.background(
-                                androidx.compose.ui.graphics.Brush.linearGradient(
-                                    listOf(item.gradientStart, item.gradientEnd)
-                                )
-                            )
-                        } else Modifier.background(bg)
-                    )
-                    .then(
-                        if (selected) Modifier.border(
-                            0.75.dp,
-                            itemAccent.copy(alpha = 0.4f),
-                            RoundedCornerShape(VeloRadii.md)
-                        ) else Modifier
-                    )
+                    .background(lipColor)
                     .clickable(
                         interactionSource = interactionSource,
                         indication = null,
@@ -386,57 +429,78 @@ fun VeloAdaptiveRail(
                         haptics.tap()
                         onSelect(item.id)
                     }
-                    .padding(vertical = 8.dp, horizontal = 4.dp)
+                    .padding(bottom = railLip)
                     .testTag(item.testTag),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
+                propagateMinConstraints = true
             ) {
-                Box(contentAlignment = Alignment.TopEnd) {
-                    Icon(
-                        imageVector = item.icon,
-                        contentDescription = item.label,
-                        tint = tint,
-                        modifier = Modifier
-                            .padding(horizontal = 6.dp)
-                            .size(22.dp)
-                    )
-                    if (item.badgeCount > 0) {
-                        Box(
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 56.dp)
+                        .offset(y = railOffsetY)
+                        .clip(RoundedCornerShape(VeloRadii.md))
+                        .then(
+                            if (selected && item.gradientStart != null && item.gradientEnd != null) {
+                                Modifier.background(
+                                    Brush.linearGradient(
+                                        listOf(item.gradientStart, item.gradientEnd)
+                                    )
+                                )
+                            } else Modifier.background(bg)
+                        )
+                        .padding(vertical = 8.dp, horizontal = 4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Box(contentAlignment = Alignment.TopEnd) {
+                        Icon(
+                            imageVector = item.icon,
+                            contentDescription = item.label,
+                            tint = tint,
                             modifier = Modifier
-                                .clip(CircleShape)
-                                .background(itemAccent)
-                                .padding(horizontal = 4.dp, vertical = 1.dp)
-                        ) {
-                            Text(
-                                text = item.badgeCount.toString(),
-                                style = VeloDS.type.monoTabular.copy(
-                                    fontSize = 10.sp, lineHeight = 13.sp,
-                                    fontWeight = FontWeight.Bold
-                                ),
-                                color = Color.White
+                                .padding(horizontal = 6.dp)
+                                .size(22.dp)
+                                .veloIdleFloat(enabled = selected, amplitudeDp = 1.4f, periodMs = 2600)
+                                .graphicsLayer { scaleX = iconScale; scaleY = iconScale }
+                        )
+                        if (item.badgeCount > 0) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(if (selected) Color.White else itemAccent)
+                                    .padding(horizontal = 4.dp, vertical = 1.dp)
+                            ) {
+                                Text(
+                                    text = item.badgeCount.toString(),
+                                    style = VeloDS.type.monoTabular.copy(
+                                        fontSize = 10.sp, lineHeight = 13.sp,
+                                        fontWeight = FontWeight.Bold
+                                    ),
+                                    color = if (selected) itemAccent else Color.White
+                                )
+                            }
+                        } else if (item.hasDot) {
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(VeloDS.sections.premium.primary)
                             )
                         }
-                    } else if (item.hasDot) {
-                        Box(
-                            modifier = Modifier
-                                .size(7.dp)
-                                .clip(CircleShape)
-                                .background(VeloDS.sections.premium.primary)
-                        )
                     }
+                    Spacer(modifier = Modifier.height(3.dp))
+                    Text(
+                        text = item.label,
+                        style = VeloDS.type.caption.copy(
+                            fontSize = 10.sp, lineHeight = 13.sp,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                        ),
+                        color = tint,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
-                Spacer(modifier = Modifier.height(3.dp))
-                Text(
-                    text = item.label,
-                    style = VeloDS.type.caption.copy(
-                        fontSize = 10.sp, lineHeight = 13.sp,
-                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-                    ),
-                    color = tint,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis
-                )
             }
         }
     }

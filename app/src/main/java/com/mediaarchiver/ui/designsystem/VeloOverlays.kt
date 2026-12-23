@@ -44,6 +44,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import kotlinx.coroutines.delay
 
 /**
@@ -181,7 +182,7 @@ fun VeloDialog(
             ) {
                 Text(
                     text = title,
-                    style = VeloDS.type.headline,
+                    style = VeloDS.type.headline.copy(lineHeight = 1.45.em),
                     color = colors.textPrimary
                 )
                 Spacer(modifier = Modifier.height(VeloSpacing.sm))
@@ -315,7 +316,7 @@ fun VeloConfirmSheet(
 ) {
     val colors = VeloDS.colors
     VeloBottomSheet(visible = visible, onDismiss = onDismiss) {
-        Text(text = title, style = VeloDS.type.headline, color = colors.textPrimary)
+        Text(text = title, style = VeloDS.type.headline.copy(lineHeight = 1.45.em), color = colors.textPrimary)
         Text(text = message, style = VeloDS.type.body, color = colors.textSecondary)
         Row(
             modifier = Modifier.fillMaxWidth(),

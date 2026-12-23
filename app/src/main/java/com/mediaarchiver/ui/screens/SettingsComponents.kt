@@ -1,6 +1,7 @@
 package com.mediaarchiver.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -9,6 +10,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,6 +21,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -27,6 +30,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,6 +51,8 @@ import com.mediaarchiver.ui.designsystem.VeloMotion
 import com.mediaarchiver.ui.designsystem.VeloRadii
 import com.mediaarchiver.ui.designsystem.VeloSpacing
 import com.mediaarchiver.ui.designsystem.VeloToggle
+import com.mediaarchiver.ui.designsystem.rememberVeloHaptics
+import com.mediaarchiver.ui.designsystem.veloPressScale
 import com.mediaarchiver.ui.theme.str
 
 @Composable
@@ -127,6 +133,21 @@ internal fun SettingsSubPageHeader(
     resetTag: String? = null
 ) {
     val colors = VeloDS.colors
+    val reduceMotion = VeloDS.reduceMotion
+    val haptics = rememberVeloHaptics()
+    val backInteraction = remember { MutableInteractionSource() }
+    val backPressed by backInteraction.collectIsPressedAsState()
+    val btnLip = 2.5.dp
+    val backOffsetY by animateDpAsState(
+        targetValue = if (backPressed && !reduceMotion) btnLip else 0.dp,
+        animationSpec = VeloMotion.bouncySpring(reduceMotion),
+        label = "subpage_back_y"
+    )
+    val rimColor = if (colors.isDark) {
+        androidx.compose.ui.graphics.lerp(colors.hairline, androidx.compose.ui.graphics.Color.Black, 0.4f)
+    } else {
+        androidx.compose.ui.graphics.lerp(colors.hairline, androidx.compose.ui.graphics.Color(0xFF94A3B8), 0.3f)
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -136,29 +157,43 @@ internal fun SettingsSubPageHeader(
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs),
+            horizontalArrangement = Arrangement.spacedBy(VeloSpacing.sm),
             modifier = Modifier.weight(1f)
         ) {
             Box(
                 modifier = Modifier
                     .size(48.dp)
+                    .veloPressScale(backInteraction, pressedScale = 0.93f)
                     .clip(CircleShape)
-                    .background(colors.surface)
-                    .border(0.75.dp, colors.hairline.copy(alpha = 0.7f), CircleShape)
+                    .background(rimColor)
                     .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
+                        interactionSource = backInteraction,
                         indication = null,
-                        onClick = onBack
+                        onClick = {
+                            haptics.tap()
+                            onBack()
+                        }
                     )
+                    .padding(bottom = btnLip)
                     .testTag("settings_subpage_back"),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
-                    imageVector = VeloIcons.Back,
-                    contentDescription = str(R.string.onboarding_back),
-                    tint = colors.textPrimary,
-                    modifier = Modifier.size(20.dp)
-                )
+                Box(
+                    modifier = Modifier
+                        .size(width = 48.dp, height = 45.5.dp)
+                        .offset(y = backOffsetY)
+                        .clip(CircleShape)
+                        .background(colors.surface)
+                        .border(1.5.dp, colors.hairline, CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = VeloIcons.Back,
+                        contentDescription = str(R.string.onboarding_back),
+                        tint = colors.textPrimary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
             }
             Text(
                 text = title,
@@ -169,26 +204,47 @@ internal fun SettingsSubPageHeader(
             )
         }
         if (onReset != null) {
+            val resetInteraction = remember { MutableInteractionSource() }
+            val resetPressed by resetInteraction.collectIsPressedAsState()
+            val resetOffsetY by animateDpAsState(
+                targetValue = if (resetPressed && !reduceMotion) btnLip else 0.dp,
+                animationSpec = VeloMotion.bouncySpring(reduceMotion),
+                label = "subpage_reset_y"
+            )
             Box(
                 modifier = Modifier
                     .size(48.dp)
+                    .veloPressScale(resetInteraction, pressedScale = 0.93f)
                     .clip(CircleShape)
-                    .background(colors.surface)
-                    .border(0.75.dp, colors.hairline.copy(alpha = 0.7f), CircleShape)
+                    .background(rimColor)
                     .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
+                        interactionSource = resetInteraction,
                         indication = null,
-                        onClick = onReset
+                        onClick = {
+                            haptics.tap()
+                            onReset()
+                        }
                     )
+                    .padding(bottom = btnLip)
                     .then(if (resetTag != null) Modifier.testTag(resetTag) else Modifier),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
-                    imageVector = VeloIcons.Reset,
-                    contentDescription = str(R.string.settings_reset_section),
-                    tint = colors.textSecondary,
-                    modifier = Modifier.size(18.dp)
-                )
+                Box(
+                    modifier = Modifier
+                        .size(width = 48.dp, height = 45.5.dp)
+                        .offset(y = resetOffsetY)
+                        .clip(CircleShape)
+                        .background(colors.surface)
+                        .border(1.5.dp, colors.hairline, CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = VeloIcons.Reset,
+                        contentDescription = str(R.string.settings_reset_section),
+                        tint = colors.textSecondary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
             }
         }
     }
@@ -343,7 +399,8 @@ internal fun SettingsSwitchRow(
     subtitle: String,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
-    testTag: String
+    testTag: String,
+    enabled: Boolean = true
 ) {
     val colors = VeloDS.colors
     Row(
@@ -352,6 +409,7 @@ internal fun SettingsSwitchRow(
             .heightIn(min = 48.dp)
             .clip(RoundedCornerShape(VeloRadii.md))
             .clickable(
+                enabled = enabled,
                 interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
                 indication = null,
                 role = androidx.compose.ui.semantics.Role.Switch
@@ -363,7 +421,7 @@ internal fun SettingsSwitchRow(
         Text(
             text = title,
             style = VeloDS.type.body.copy(fontWeight = FontWeight.Medium),
-            color = colors.textPrimary,
+            color = if (enabled) colors.textPrimary else colors.textSecondary,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f).padding(end = 8.dp)
@@ -379,6 +437,7 @@ internal fun SettingsSwitchRow(
             checked = checked,
             onCheckedChange = onCheckedChange,
             contentDesc = title,
+            enabled = enabled,
             modifier = Modifier.testTag(testTag)
         )
     }

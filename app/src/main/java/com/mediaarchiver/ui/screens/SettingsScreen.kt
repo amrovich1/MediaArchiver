@@ -93,18 +93,23 @@ fun SettingsScreen(
     var showLicensesSheet by remember { mutableStateOf(false) }
     var activeSectionName by remember { mutableStateOf<String?>(null) } // closed per entry, identity rule
 
-    // ALL Settings groups & Premium card start CLOSED/COLLAPSED by default
-    var premiumExpanded by remember { mutableStateOf(false) }
-    var accountsExpanded by remember { mutableStateOf(false) }
-    var appearanceExpanded by remember { mutableStateOf(false) }
-    var downloadsExpanded by remember { mutableStateOf(false) }
+    // ALL Settings groups & Premium card start CLOSED/COLLAPSED by default;
+    // strict accordion: opening one section automatically collapses all others.
+    var expandedSectionId by remember { mutableStateOf<String?>(null) }
     var downloadsAdvExpanded by remember { mutableStateOf(false) }
     var appearanceAdvExpanded by remember { mutableStateOf(false) }
-    var notificationsExpanded by remember { mutableStateOf(false) }
-    var storageExpanded by remember { mutableStateOf(false) }
-    var privacyExpanded by remember { mutableStateOf(false) }
     var privacyAdvExpanded by remember { mutableStateOf(false) }
-    var aboutExpanded by remember { mutableStateOf(false) }
+
+    fun toggleAccordion(sectionId: String) {
+        if (expandedSectionId == sectionId) {
+            expandedSectionId = null
+        } else {
+            expandedSectionId = sectionId
+            if (sectionId != "appearance") appearanceAdvExpanded = false
+            if (sectionId != "downloads") downloadsAdvExpanded = false
+            if (sectionId != "privacy") privacyAdvExpanded = false
+        }
+    }
 
     val driveConsentLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartIntentSenderForResult()
@@ -323,9 +328,9 @@ fun SettingsScreen(
                     // FIRST Card (scrolls normally — NOT sticky): Solid pure-gold Premium tab, closed by default + peek strip
                     if (matchPremium) SettingsPremiumFoldableCard(
                         entitlement = entitlement,
-                        expanded = premiumExpanded || isSearching,
+                        expanded = expandedSectionId == "premium" || isSearching,
                         isArabic = isArabic,
-                        onToggleExpand = { premiumExpanded = !premiumExpanded },
+                        onToggleExpand = { toggleAccordion("premium") },
                         onOpenPaywall = { paywallFocusRedeem = false; showProPaywallSheet = true },
                         onOpenRedeem = { paywallFocusRedeem = true; showProPaywallSheet = true }
                     )
@@ -358,8 +363,8 @@ fun SettingsScreen(
                             title = if (isArabic) "حسابي والحسابات" else "Accounts",
                             icon = VeloIcons.Public,
                             palette = VeloDS.sections.accounts,
-                            expanded = accountsExpanded || isSearching,
-                            onToggle = { accountsExpanded = !accountsExpanded },
+                            expanded = expandedSectionId == "accounts" || isSearching,
+                            onToggle = { toggleAccordion("accounts") },
                             liveValue = prefs.driveAccountEmail.takeIf { it.isNotBlank() },
                             headerTag = "section_accounts"
                         ) {
@@ -384,8 +389,8 @@ fun SettingsScreen(
                             title = appearanceTitle,
                             icon = VeloIcons.Palette,
                             palette = VeloDS.sections.settings,
-                            expanded = appearanceExpanded || isSearching,
-                            onToggle = { appearanceExpanded = !appearanceExpanded },
+                            expanded = expandedSectionId == "appearance" || isSearching,
+                            onToggle = { toggleAccordion("appearance") },
                             liveValue = "$currentThemeLabel • $currentLanguageLabel",
                             headerTag = "section_appearance"
                         ) {
@@ -448,8 +453,8 @@ fun SettingsScreen(
                             title = downloadsTitle,
                             icon = VeloIcons.Capture,
                             palette = VeloDS.sections.downloads,
-                            expanded = downloadsExpanded || isSearching,
-                            onToggle = { downloadsExpanded = !downloadsExpanded },
+                            expanded = expandedSectionId == "downloads" || isSearching,
+                            onToggle = { toggleAccordion("downloads") },
                             liveValue = modeSummary,
                             headerTag = "section_downloads"
                         ) {
@@ -510,8 +515,8 @@ fun SettingsScreen(
                             title = if (isArabic) "الإشعارات" else "Notifications",
                             icon = VeloIcons.Notifications,
                             palette = VeloDS.sections.tools,
-                            expanded = notificationsExpanded || isSearching,
-                            onToggle = { notificationsExpanded = !notificationsExpanded },
+                            expanded = expandedSectionId == "notifications" || isSearching,
+                            onToggle = { toggleAccordion("notifications") },
                             headerTag = "section_notifications"
                         ) {
                             SettingsSimpleToggleRow(
@@ -537,8 +542,8 @@ fun SettingsScreen(
                             title = storageTitle,
                             icon = VeloIcons.Storage,
                             palette = VeloDS.sections.library,
-                            expanded = storageExpanded || isSearching,
-                            onToggle = { storageExpanded = !storageExpanded },
+                            expanded = expandedSectionId == "storage" || isSearching,
+                            onToggle = { toggleAccordion("storage") },
                             liveValue = if (prefs.driveLastBackupMs > 0L) "Drive OK" else "Local",
                             headerTag = "section_storage"
                         ) {
@@ -579,8 +584,8 @@ fun SettingsScreen(
                             title = if (isArabic) "المتصفح والخصوصية" else "Browser & Privacy",
                             icon = VeloIcons.Privacy,
                             palette = VeloDS.sections.browser,
-                            expanded = privacyExpanded || isSearching,
-                            onToggle = { privacyExpanded = !privacyExpanded },
+                            expanded = expandedSectionId == "privacy" || isSearching,
+                            onToggle = { toggleAccordion("privacy") },
                             liveValue = if (uiState.hasCookies) str(R.string.settings_cookies_loaded_short) else null,
                             headerTag = "section_privacy"
                         ) {
@@ -613,8 +618,8 @@ fun SettingsScreen(
                             title = aboutTitle,
                             icon = VeloIcons.Info,
                             palette = VeloDS.sections.settings,
-                            expanded = aboutExpanded || isSearching,
-                            onToggle = { aboutExpanded = !aboutExpanded },
+                            expanded = expandedSectionId == "about" || isSearching,
+                            onToggle = { toggleAccordion("about") },
                             liveValue = "v${BuildConfig.VERSION_NAME} ($flavorLabel) • $primaryAbi",
                             headerTag = "section_about"
                         ) {

@@ -217,7 +217,9 @@ object SubtitleKit {
                 val w = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toInt() ?: error("no video")
                 val h = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toInt() ?: error("no video")
                 val turn = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toInt() ?: 0
-                if (turn % 180 != 0) h to w else w to h
+                val rawW = if (turn % 180 != 0) h else w
+                val rawH = if (turn % 180 != 0) w else h
+                (rawW and 1.inv()).coerceAtLeast(2) to (rawH and 1.inv()).coerceAtLeast(2)
             } finally {
                 r.release()
             }
@@ -225,7 +227,7 @@ object SubtitleKit {
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         val paint = TextPaint(TextPaint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE
-            textSize = minOf(width, height) * 0.055f
+            textSize = (minOf(width, height) * 0.055f).coerceAtLeast(16f)
             setShadowLayer(textSize / 8f, 0f, 0f, Color.BLACK)
         }
         val overlay = object : BitmapOverlay() {
@@ -237,38 +239,44 @@ object SubtitleKit {
                     shown = text
                     bitmap.eraseColor(Color.TRANSPARENT)
                     if (text.isNotEmpty()) {
-                        val layout = StaticLayout.Builder.obtain(text, 0, text.length, paint, (width * 0.9f).toInt())
+                        val layoutWidth = (width * 0.9f).toInt().coerceAtLeast(1)
+                        val layout = StaticLayout.Builder.obtain(text, 0, text.length, paint, layoutWidth)
                             .setAlignment(Layout.Alignment.ALIGN_CENTER).build()
                         val canvas = Canvas(bitmap)
-                        canvas.translate(width * 0.05f, height * 0.94f - layout.height)
+                        canvas.translate(width * 0.05f, (height * 0.94f - layout.height).coerceAtLeast(0f))
                         layout.draw(canvas)
                     }
                 }
                 return bitmap
             }
         }
-        val out = File(ctx.cacheDir, VeloUrlSecurity.sanitizeFileName("${base}_subtitled.mp4"))
-        withContext(Dispatchers.Main) {
-            suspendCancellableCoroutine<Unit> { done ->
-                val transformer = Transformer.Builder(ctx)
-                    .setVideoMimeType(MimeTypes.VIDEO_H264)
-                    .addListener(object : Transformer.Listener {
-                        override fun onCompleted(composition: Composition, exportResult: ExportResult) {
-                            done.resume(Unit)
-                        }
+        val safeBase = VeloUrlSecurity.sanitizeFileName(base).ifBlank { "media" }
+        val out = File(ctx.cacheDir, VeloUrlSecurity.sanitizeFileName("${safeBase}_subtitled.mp4"))
+        try {
+            withContext(Dispatchers.Main) {
+                suspendCancellableCoroutine<Unit> { done ->
+                    val transformer = Transformer.Builder(ctx)
+                        .setVideoMimeType(MimeTypes.VIDEO_H264)
+                        .addListener(object : Transformer.Listener {
+                            override fun onCompleted(composition: Composition, exportResult: ExportResult) {
+                                if (done.isActive) done.resume(Unit)
+                            }
 
-                        override fun onError(composition: Composition, exportResult: ExportResult, exportException: ExportException) {
-                            done.resumeWithException(exportException)
-                        }
-                    })
-                    .build()
-                val item = EditedMediaItem.Builder(MediaItem.fromUri(video))
-                    .setEffects(Effects(emptyList(), listOf(OverlayEffect(ImmutableList.of<TextureOverlay>(overlay)))))
-                    .build()
-                done.invokeOnCancellation { android.os.Handler(android.os.Looper.getMainLooper()).post { transformer.cancel() } }
-                transformer.start(item, out.path)
+                            override fun onError(composition: Composition, exportResult: ExportResult, exportException: ExportException) {
+                                if (done.isActive) done.resumeWithException(exportException)
+                            }
+                        })
+                        .build()
+                    val item = EditedMediaItem.Builder(MediaItem.fromUri(video))
+                        .setEffects(Effects(emptyList(), listOf(OverlayEffect(ImmutableList.of<TextureOverlay>(overlay)))))
+                        .build()
+                    done.invokeOnCancellation { android.os.Handler(android.os.Looper.getMainLooper()).post { transformer.cancel() } }
+                    transformer.start(item, out.path)
+                }
             }
+            return withContext(Dispatchers.IO) { publish(ctx, out, "video/mp4") }
+        } finally {
+            runCatching { out.delete() }
         }
-        return withContext(Dispatchers.IO) { publish(ctx, out, "video/mp4") }
     }
 }

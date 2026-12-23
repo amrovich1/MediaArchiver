@@ -3,10 +3,12 @@ package com.mediaarchiver.ui.designsystem
 import android.provider.Settings
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.StartOffset
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
@@ -59,10 +61,10 @@ object VeloMotion {
 
     /**
      * Approved Premium pure-gold shine timings:
-     * ONE vivid 2.0s sweep crossing inside every 4.0s cycle (rest between sweeps).
+     * ONE vivid 2.3s sweep crossing inside every 4.8s cycle (calm rest between sweeps).
      */
-    const val GOLD_SWEEP_CYCLE_MS = 4000
-    const val GOLD_SWEEP_ACTIVE_FRACTION = 2000f / 4000f
+    const val GOLD_SWEEP_CYCLE_MS = 4800
+    const val GOLD_SWEEP_ACTIVE_FRACTION = 2300f / 4800f
 
     /** Logo shine: ONE 2s sweep inside a 5s cycle (approved logo timing). */
     const val LOGO_SHINE_CYCLE_MS = 5000
@@ -260,6 +262,63 @@ fun Modifier.veloStaggeredAppear(
         translationY = offsetY
         scaleX = scale
         scaleY = scale
+    }
+}
+
+/**
+ * Gentle permanent idle breathing animation for primary 3D actions and hero CTAs.
+ * Automatically disables when reduceMotion is active or motionLevel != "full".
+ */
+fun Modifier.veloIdleBreath(
+    enabled: Boolean = true,
+    amplitude: Float = 0.015f,
+    periodMs: Int = 2800,
+    phaseMs: Int = 0
+): Modifier = composed {
+    val reduceMotion = VeloDS.reduceMotion
+    if (!enabled || reduceMotion || VeloDS.motionLevel != "full") return@composed this
+    val infinite = rememberInfiniteTransition(label = "velo_idle_breath")
+    val scale by infinite.animateFloat(
+        initialValue = 1f,
+        targetValue = 1f + amplitude,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = periodMs / 2, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse,
+            initialStartOffset = StartOffset(phaseMs)
+        ),
+        label = "idle_breath_scale"
+    )
+    graphicsLayer {
+        scaleX = scale
+        scaleY = scale
+    }
+}
+
+/**
+ * Gentle permanent idle vertical micro-float for 3D icon badges, active tab icons, and crowns.
+ * Automatically disables when reduceMotion is active or motionLevel != "full".
+ */
+fun Modifier.veloIdleFloat(
+    enabled: Boolean = true,
+    amplitudeDp: Float = 1.6f,
+    periodMs: Int = 3000,
+    phaseMs: Int = 0
+): Modifier = composed {
+    val reduceMotion = VeloDS.reduceMotion
+    if (!enabled || reduceMotion || VeloDS.motionLevel != "full") return@composed this
+    val infinite = rememberInfiniteTransition(label = "velo_idle_float")
+    val offsetY by infinite.animateFloat(
+        initialValue = -amplitudeDp,
+        targetValue = amplitudeDp,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = periodMs / 2, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse,
+            initialStartOffset = StartOffset(phaseMs)
+        ),
+        label = "idle_float_y"
+    )
+    graphicsLayer {
+        translationY = offsetY * density
     }
 }
 

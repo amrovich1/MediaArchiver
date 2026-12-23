@@ -32,10 +32,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.ContentPaste
-import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -53,7 +49,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -78,6 +76,7 @@ import com.mediaarchiver.ui.designsystem.VeloButton
 import com.mediaarchiver.ui.designsystem.VeloButtonVariant
 import com.mediaarchiver.ui.designsystem.VeloCardTone
 import com.mediaarchiver.ui.designsystem.VeloCelebrationBurst
+import com.mediaarchiver.ui.designsystem.VeloChip
 import com.mediaarchiver.ui.designsystem.VeloDS
 import com.mediaarchiver.ui.designsystem.VeloIcons
 import com.mediaarchiver.ui.designsystem.VeloMotion
@@ -86,6 +85,8 @@ import com.mediaarchiver.ui.designsystem.VeloRadii
 import com.mediaarchiver.ui.designsystem.VeloSpacing
 import com.mediaarchiver.ui.designsystem.VeloTextField
 import com.mediaarchiver.ui.designsystem.veloGoldSweep
+import com.mediaarchiver.ui.designsystem.veloIdleBreath
+import com.mediaarchiver.ui.designsystem.veloIdleFloat
 import com.mediaarchiver.ui.designsystem.veloPressScale
 import com.mediaarchiver.ui.theme.LocalLocalizedContext
 import com.mediaarchiver.ui.theme.str
@@ -109,6 +110,7 @@ fun ProPaywallSheet(
     initialFocusRedeem: Boolean = false
 ) {
     val colors = VeloDS.colors
+    val reduceMotion = VeloDS.reduceMotion
     val premiumPalette = VeloDS.sections.premium
     val premiumTextColor = premiumPalette.labelColor(colors.isDark)
     val isArabic = LocalLocalizedContext.current.resources.configuration.locales[0]?.language == "ar"
@@ -210,7 +212,9 @@ fun ProPaywallSheet(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(VeloSpacing.sm)
                     ) {
-                        VeloAssetSlots.PremiumCrown(size = 36.dp, tint = premiumPalette.onPrimary)
+                        Box(modifier = Modifier.veloIdleFloat(amplitudeDp = 1.8f, periodMs = 2800)) {
+                            VeloAssetSlots.PremiumCrown(size = 36.dp, tint = premiumPalette.onPrimary)
+                        }
                         Column(
                             modifier = Modifier.weight(1f),
                             verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -279,7 +283,7 @@ fun ProPaywallSheet(
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Rounded.Check,
+                                        imageVector = VeloIcons.Check,
                                         contentDescription = null,
                                         tint = VeloDS.states.success,
                                         modifier = Modifier.size(18.dp)
@@ -307,7 +311,7 @@ fun ProPaywallSheet(
                             }
                             Spacer(modifier = Modifier.height(4.dp))
                             VeloButton(
-                                text = if (isArabic) "إلغاء التفعيل والعودة للمجاني" else "Deactivate / Cancel Subscription",
+                                text = if (isArabic) "إلغاء التفعيل نهائياً والعودة للمجاني" else "Cancel Premium Permanently",
                                 variant = VeloButtonVariant.Destructive,
                                 fillWidth = true,
                                 compact = true,
@@ -341,7 +345,8 @@ fun ProPaywallSheet(
                             .forEach { (plans, label) ->
                                 VeloButton(
                                     text = label,
-                                    variant = if (showPlans == plans) VeloButtonVariant.Primary else VeloButtonVariant.Ghost,
+                                    variant = if (showPlans == plans) VeloButtonVariant.Primary else VeloButtonVariant.Secondary,
+                                    accentColor = Color(0xFFE3A81C),
                                     compact = true,
                                     onClick = { showPlans = plans },
                                     modifier = Modifier.weight(1f)
@@ -432,32 +437,40 @@ fun ProPaywallSheet(
                                                 overflow = TextOverflow.Ellipsis
                                             )
                                             if (isYearlyHighlight) {
-                                                val shineTransition = rememberInfiniteTransition(label = "best_value_shine")
-                                                val shineX by shineTransition.animateFloat(
-                                                    initialValue = -120f,
-                                                    targetValue = 240f,
-                                                    animationSpec = infiniteRepeatable(
-                                                        animation = tween(
-                                                            durationMillis = VeloMotion.GOLD_SWEEP_CYCLE_MS,
-                                                            easing = LinearEasing
+                                                val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+                                                val badgeBrush = if (reduceMotion) {
+                                                    Brush.linearGradient(
+                                                        colors = listOf(Color(0xFFB97E10), Color(0xFFE3A81C))
+                                                    )
+                                                } else {
+                                                    val shineTransition = rememberInfiniteTransition(label = "best_value_shine")
+                                                    val shineX by shineTransition.animateFloat(
+                                                        initialValue = if (isRtl) 240f else -120f,
+                                                        targetValue = if (isRtl) -120f else 240f,
+                                                        animationSpec = infiniteRepeatable(
+                                                            animation = tween(
+                                                                durationMillis = VeloMotion.GOLD_SWEEP_CYCLE_MS,
+                                                                easing = LinearEasing
+                                                            ),
+                                                            repeatMode = RepeatMode.Restart
                                                         ),
-                                                        repeatMode = RepeatMode.Restart
-                                                    ),
-                                                    label = "best_value_shine_x"
-                                                )
+                                                        label = "best_value_shine_x"
+                                                    )
+                                                    Brush.linearGradient(
+                                                        colors = listOf(
+                                                            Color(0xFF9A6F05), Color(0xFFD99A16),
+                                                            Color(0xFFFFF0A8), Color(0xFFD99A16),
+                                                            Color(0xFF9A6F05)
+                                                        ),
+                                                        start = Offset(shineX - 120f, 0f),
+                                                        end = Offset(shineX + 120f, 40f)
+                                                    )
+                                                }
                                                 Text(
                                                     text = if (isArabic) "الأوفر" else "BEST VALUE",
                                                     style = VeloDS.type.caption.copy(
                                                         fontWeight = FontWeight.ExtraBold,
-                                                        brush = Brush.linearGradient(
-                                                            colors = listOf(
-                                                                Color(0xFF9A6F05), Color(0xFFD99A16),
-                                                                Color(0xFFFFF0A8), Color(0xFFD99A16),
-                                                                Color(0xFF9A6F05)
-                                                            ),
-                                                            start = Offset(shineX - 120f, 0f),
-                                                            end = Offset(shineX + 120f, 40f)
-                                                        )
+                                                        brush = badgeBrush
                                                     ),
                                                     maxLines = 1,
                                                     softWrap = false
@@ -503,6 +516,7 @@ fun ProPaywallSheet(
                         modifier = Modifier
                             .fillMaxWidth()
                             .minimumInteractiveComponentSize()
+                            .veloIdleBreath(enabled = !ctaPressed, amplitude = 0.014f, periodMs = 2800)
                             .clip(RoundedCornerShape(VeloRadii.md))
                             .background(Color(0xFF6B3F00))
                             .clickable(
@@ -660,20 +674,38 @@ fun ProPaywallSheet(
             }
             Text(
                 text = if (isArabic) {
-                    "أدخل الكود الموقّع لتفعيل الميزات الاحترافية فوراً. يمكنك الإلغاء في أي وقت."
+                    "الأكواد مرتبطة بخطة محددة فقط. اختر خطة الكود وأدخله لتفعيل الميزات الاحترافية فوراً."
                 } else {
-                    "Enter your signed activation code to unlock Premium immediately. You can deactivate anytime."
+                    "Activation codes are bound to one specific plan. Choose that plan and paste your code below."
                 },
                 style = VeloDS.type.caption,
                 color = colors.textSecondary
             )
 
-            Text(
-                text = if (isArabic) "الخطة المختارة: ${planName(selectedPlan.name, true)}"
-                    else "Selected plan: ${planName(selectedPlan.name, false)}",
-                style = VeloDS.type.caption.copy(fontWeight = FontWeight.Bold),
-                color = premiumTextColor
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                ProPlanId.entries.chunked(2).forEach { pair ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        pair.forEach { plan ->
+                            VeloChip(
+                                label = "${planName(plan.name, isArabic)} • ${plan.egpLabel}",
+                                selected = selectedPlan == plan,
+                                accentColor = Color(0xFFD99A16),
+                                onClick = {
+                                    selectedPlan = plan
+                                    previewPayload = null
+                                    previewError = null
+                                },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("pro_redeem_plan_${plan.name.lowercase()}")
+                            )
+                        }
+                    }
+                }
+            }
 
             VeloTextField(
                 value = codeDraft,
@@ -712,7 +744,7 @@ fun ProPaywallSheet(
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.ContentPaste,
+                            imageVector = VeloIcons.Paste,
                             contentDescription = if (isArabic) "لصق الكود" else "Paste code",
                             tint = premiumTextColor,
                             modifier = Modifier.size(20.dp)

@@ -3,6 +3,7 @@ package com.mediaarchiver.ui.screens
 import android.app.Activity
 import android.app.KeyguardManager
 import android.content.Context
+import android.content.ContextWrapper
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -10,29 +11,49 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.fragment.app.FragmentActivity
+import com.mediaarchiver.security.BiometricAuthHelper
 import com.mediaarchiver.ui.designsystem.VeloDS
 import com.mediaarchiver.ui.designsystem.VeloDialog
+import com.mediaarchiver.ui.designsystem.VeloIcons
+import com.mediaarchiver.ui.designsystem.VeloProCrownBadge
+import com.mediaarchiver.ui.designsystem.veloGoldSweep
 import com.mediaarchiver.ui.theme.LocalLocalizedContext
 
-/** Every row mirrors a gate that exists in the code. */
+private tailrec fun Context.findPremiumFragmentActivity(): FragmentActivity? = when (this) {
+    is FragmentActivity -> this
+    is ContextWrapper -> baseContext.findPremiumFragmentActivity()
+    else -> null
+}
+
+/** Two-column comparison (Free vs shiny animated gold Premium) kept consistent before & after activation. */
 @Composable
 internal fun PlanComparison(ar: Boolean) {
     val rows = listOf(
@@ -44,53 +65,141 @@ internal fun PlanComparison(ar: Boolean) {
         (if (ar) "استقبال وإرسال مع الكمبيوتر" else "Share with your computer") to false,
         (if (ar) "قواعد الأتمتة" else "Automation rules") to false,
         (if (ar) "المزامنة السحابية" else "Cloud sync") to false,
-        (if (ar) "رمز مموّه للخزنة" else "Decoy vault PIN") to false,
-        (if (ar) "الشعار الذهبي" else "Gold logo") to false
+        (if (ar) "رمز مموّه للخزنة السرية" else "Secret Vault decoy PIN") to false,
+        (if (ar) "الشعار الذهبي اللامع" else "Shiny Gold logo") to false
     )
-    val primary = VeloDS.colors.textPrimary
-    val gold = Brush.linearGradient(listOf(Color(0xFFFDE68A), Color(0xFFD97706), Color(0xFFFDE68A)))
-    val shape = RoundedCornerShape(16.dp)
+    val colors = VeloDS.colors
+    val primary = colors.textPrimary
+    val goldBorder = Brush.linearGradient(listOf(Color(0xFF8A5A00), Color(0xFFFFF0A8), Color(0xFFD99A16)))
+    val premiumInk = Color(0xFF3A1E00)
+    val tableShape = RoundedCornerShape(18.dp)
 
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
-            Cell("", primary)
-            rows.forEach { Cell(it.first, primary, TextAlign.Start) }
-        }
-        Column(Modifier.width(64.dp).padding(vertical = 4.dp)) {
-            Cell(if (ar) "مجاني" else "Free", primary, bold = true)
-            rows.forEach { Mark(it.second) }
-        }
-        Column(
-            Modifier.width(76.dp)
-                .background(Color(0xFFF59E0B).copy(alpha = 0.10f), shape)
-                .border(2.dp, gold, shape)
-                .padding(vertical = 4.dp)
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(tableShape)
+            .background(colors.surface)
+            .border(1.5.dp, colors.hairline, tableShape)
+    ) {
+        // Header row
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(IntrinsicSize.Min)
+                .background(colors.surfaceLow),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Cell("Premium", Color(0xFFD97706), bold = true)
-            rows.forEach { Mark(true) }
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                contentAlignment = Alignment.CenterStart
+            ) {
+                Text(
+                    text = if (ar) "الميزة" else "Feature",
+                    style = VeloDS.type.caption.copy(fontWeight = FontWeight.Bold, lineHeight = 1.4.em),
+                    color = colors.textSecondary
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .width(62.dp)
+                    .fillMaxHeight()
+                    .padding(vertical = 10.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = if (ar) "مجاني" else "Free",
+                    style = VeloDS.type.caption.copy(fontWeight = FontWeight.Bold, lineHeight = 1.4.em),
+                    color = primary,
+                    textAlign = TextAlign.Center
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .width(92.dp)
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(topEnd = 16.dp))
+                    .veloGoldSweep(cornerRadius = 0.dp)
+                    .border(
+                        width = 1.dp,
+                        brush = goldBorder,
+                        shape = RoundedCornerShape(topEnd = 16.dp)
+                    )
+                    .padding(horizontal = 6.dp, vertical = 10.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    VeloProCrownBadge(size = 15.dp)
+                    Text(
+                        text = "Premium",
+                        style = VeloDS.type.caption.copy(fontWeight = FontWeight.ExtraBold, lineHeight = 1.35.em),
+                        color = premiumInk,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+
+        // Feature rows
+        rows.forEachIndexed { idx, (label, freeSupported) ->
+            val isLast = idx == rows.lastIndex
+            val rowDividerColor = colors.hairline.copy(alpha = 0.6f)
+            Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(rowDividerColor))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(IntrinsicSize.Min)
+                    .heightIn(min = 38.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = label,
+                    style = VeloDS.type.caption.copy(fontWeight = FontWeight.Medium, lineHeight = 1.4.em),
+                    color = primary,
+                    maxLines = 2,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                )
+                Box(
+                    modifier = Modifier
+                        .width(62.dp)
+                        .fillMaxHeight(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = if (freeSupported) "✓" else "✗",
+                        style = VeloDS.type.body.copy(fontWeight = FontWeight.ExtraBold),
+                        color = if (freeSupported) VeloDS.states.success else VeloDS.states.error,
+                        textAlign = TextAlign.Center
+                    )
+                }
+                val cellShape = if (isLast) RoundedCornerShape(bottomEnd = 16.dp) else RectangleShape
+                Box(
+                    modifier = Modifier
+                        .width(92.dp)
+                        .fillMaxHeight()
+                        .clip(cellShape)
+                        .veloGoldSweep(cornerRadius = 0.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "✓",
+                        style = VeloDS.type.body.copy(fontWeight = FontWeight.ExtraBold),
+                        color = premiumInk,
+                        textAlign = TextAlign.Center
+                    )
+                }
+            }
         }
     }
 }
 
-@Composable
-private fun Cell(text: String, color: Color, align: TextAlign = TextAlign.Center, bold: Boolean = false) {
-    Box(Modifier.fillMaxWidth().height(32.dp), contentAlignment = Alignment.Center) {
-        Text(
-            text,
-            modifier = Modifier.fillMaxWidth(),
-            textAlign = align,
-            color = color,
-            maxLines = 2,
-            style = VeloDS.type.caption.copy(fontWeight = if (bold) FontWeight.Bold else FontWeight.Medium)
-        )
-    }
-}
-
-@Composable
-private fun Mark(yes: Boolean) =
-    Cell(if (yes) "✓" else "✗", if (yes) Color(0xFF16A34A) else Color(0xFFDC2626), bold = true)
-
-/** Permanent warning first, then the phone's own lock (fingerprint, pattern or PIN). */
+/** Permanent warning first, then passkey / biometrics / device lock verification before permanently revoking. */
 @Composable
 internal fun CancelPremiumDialog(onVerified: () -> Unit, onMessage: (String) -> Unit, onClose: () -> Unit) {
     val context = LocalContext.current
@@ -101,9 +210,24 @@ internal fun CancelPremiumDialog(onVerified: () -> Unit, onMessage: (String) -> 
 
     @Suppress("DEPRECATION")
     fun verify() {
+        val fragmentActivity = context.findPremiumFragmentActivity()
+        if (fragmentActivity != null && BiometricAuthHelper.isAvailable(fragmentActivity)) {
+            BiometricAuthHelper.authenticate(
+                activity = fragmentActivity,
+                title = if (ar) "تأكيد الإلغاء الدائم" else "Confirm permanent cancellation",
+                subtitle = if (ar) "تحقق بالبصمة أو رمز المرور أو قفل الجهاز" else "Verify with passkey, biometrics, or screen lock",
+                negativeText = if (ar) "إلغاء" else "Cancel",
+                onSuccess = { onVerified() },
+                onError = { err ->
+                    onMessage(err)
+                    onClose()
+                }
+            )
+            return
+        }
         val keyguard = context.getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
         val intent = keyguard.createConfirmDeviceCredentialIntent(
-            if (ar) "تأكيد الإلغاء" else "Confirm cancellation",
+            if (ar) "تأكيد الإلغاء الدائم" else "Confirm permanent cancellation",
             if (ar) "أثبت أنك صاحب الجهاز" else "Verify it is you"
         )
         if (intent == null) {
@@ -118,16 +242,48 @@ internal fun CancelPremiumDialog(onVerified: () -> Unit, onMessage: (String) -> 
         VeloDialog(
             visible = true,
             onDismiss = onClose,
-            title = if (ar) "إلغاء Premium نهائياً؟" else "Cancel Premium for good?",
-            confirmLabel = if (ar) "إلغاء نهائي" else "Cancel forever",
-            dismissLabel = if (ar) "الاحتفاظ به" else "Keep it",
+            title = if (ar) "إلغاء Premium نهائياً؟" else "Cancel Premium permanently?",
+            confirmLabel = if (ar) "تحقق وإلغاء نهائي" else "Verify & Cancel Forever",
+            dismissLabel = if (ar) "الاحتفاظ به" else "Keep Premium",
             destructive = true,
             onConfirm = { verify() }
         ) {
-            Text(
-                if (ar) "لا يمكن الرجوع، ولن يعمل كود التفعيل نفسه مرة أخرى." else "This can’t be undone, and the same activation code won’t work again.",
-                color = VeloDS.colors.textPrimary
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = if (ar) {
+                        "لا يمكن التراجع عن هذا الإجراء. سيتم إبطال التفعيل نهائياً على هذا الجهاز، ولن يعمل كود التفعيل نفسه مرة أخرى."
+                    } else {
+                        "This is permanent and cannot be undone. Premium access will be revoked on this device and this activation code can never be reused."
+                    },
+                    style = VeloDS.type.body.copy(lineHeight = 1.45.em),
+                    color = VeloDS.colors.textPrimary
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(VeloDS.colors.dangerSoft)
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = VeloIcons.Privacy,
+                        contentDescription = null,
+                        tint = VeloDS.colors.danger,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        text = if (ar) {
+                            "يتطلب التحقق بالبصمة أو رمز الجهاز لإتمام الإلغاء الدائم."
+                        } else {
+                            "Requires passkey, biometrics, or device lock confirmation."
+                        },
+                        style = VeloDS.type.caption.copy(fontWeight = FontWeight.SemiBold, lineHeight = 1.4.em),
+                        color = VeloDS.colors.danger
+                    )
+                }
+            }
         }
     }
 }

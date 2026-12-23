@@ -5,6 +5,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -33,7 +35,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.runtime.remember
 import com.mediaarchiver.R
 import com.mediaarchiver.engine.formatBytes
@@ -119,11 +120,11 @@ internal fun BrowserCapturedMediaSheet(
         }
 
         if (dedupedItems.isNotEmpty()) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs)
+            @OptIn(ExperimentalLayoutApi::class)
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs),
+                verticalArrangement = Arrangement.spacedBy(VeloSpacing.xs)
             ) {
                 VeloChip(
                     label = str(R.string.filter_all),
@@ -189,7 +190,8 @@ internal fun BrowserCapturedMediaSheet(
                     text = str(R.string.browser_download_selected, filteredItems.size),
                     leadingIcon = VeloIcons.Capture,
                     variant = VeloButtonVariant.Primary,
-                    accentColor = VeloDS.sections.browser.primary,
+                    accentColor = BrowserMarkerGreen,
+                    compact = true,
                     onClick = { onDownloadSelected(filteredItems) },
                     modifier = Modifier
                         .weight(1.3f)
@@ -208,66 +210,58 @@ private fun CapturedMediaRow(
 ) {
     val colors = VeloDS.colors
     val ar = isArabicUi()
-    val badgeLabel = simpleName(entry, ar).substringBefore(" ·")
     val badgeColor = when (entry.kind) {
-        SniffMediaKind.HLS_MANIFEST, SniffMediaKind.DASH_MANIFEST -> colors.accent
-        SniffMediaKind.VIDEO -> colors.success
+        SniffMediaKind.HLS_MANIFEST, SniffMediaKind.DASH_MANIFEST -> VeloDS.sections.browser.primary
+        SniffMediaKind.VIDEO -> BrowserMarkerGreen
         SniffMediaKind.AUDIO -> colors.warning
-        SniffMediaKind.ARCHIVE_OR_DOC -> colors.textSecondary
+        SniffMediaKind.ARCHIVE_OR_DOC -> BrowserMarkerGreen
     }
     val isAdaptive = entry.kind == SniffMediaKind.HLS_MANIFEST || entry.kind == SniffMediaKind.DASH_MANIFEST
 
     VeloBentoCard(
         tone = VeloCardTone.Elevated,
         neonBorder = false,
-        contentPadding = PaddingValues(VeloSpacing.sm),
+        contentPadding = PaddingValues(horizontal = VeloSpacing.sm, vertical = 10.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(VeloRadii.pill))
+                    .size(34.dp)
+                    .clip(RoundedCornerShape(10.dp))
                     .background(badgeColor.copy(alpha = 0.16f))
-                    .border(0.75.dp, badgeColor.copy(alpha = 0.45f), RoundedCornerShape(VeloRadii.pill))
-                    .padding(horizontal = 8.dp, vertical = 3.dp)
+                    .border(1.dp, badgeColor.copy(alpha = 0.45f), RoundedCornerShape(10.dp)),
+                contentAlignment = Alignment.Center
             ) {
-                Text(
-                    text = badgeLabel,
-                    style = VeloDS.type.caption.copy(fontWeight = FontWeight.Bold),
-                    color = badgeColor
+                Icon(
+                    imageVector = simpleMediaIcon(entry),
+                    contentDescription = null,
+                    tint = if (badgeColor == BrowserMarkerGreen) BrowserMarkerGreenLip else badgeColor,
+                    modifier = Modifier.size(18.dp)
                 )
             }
             Text(
                 text = simpleName(entry, ar),
                 style = VeloDS.type.body.copy(fontWeight = FontWeight.SemiBold),
                 color = colors.textPrimary,
-                maxLines = 3,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
         }
 
-        Spacer(modifier = Modifier.height(4.dp))
-        Text(
-            text = VeloBrowserEngine.redactUrlForDiagnostics(entry.item.url),
-            style = VeloDS.type.monoTabular,
-            color = colors.textMuted,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis
-        )
-
-        Spacer(modifier = Modifier.height(VeloSpacing.xs))
+        Spacer(modifier = Modifier.height(8.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs),
             verticalAlignment = Alignment.CenterVertically
         ) {
             val sizeLabel = when {
-                isAdaptive -> if (com.mediaarchiver.BuildConfig.ENABLE_YTDLP) str(R.string.browser_routed_ytdlp) else str(R.string.browser_routed_ytdlp)
+                isAdaptive -> if (com.mediaarchiver.BuildConfig.ENABLE_YTDLP) str(R.string.browser_routed_ytdlp) else str(R.string.browser_size_unknown)
                 entry.probedSizeBytes != null && entry.probedSizeBytes > 0L -> formatBytes(entry.probedSizeBytes)
                 entry.probedSizeBytes != null && entry.probedSizeBytes <= 0L -> str(R.string.browser_size_unknown)
                 else -> str(R.string.browser_check_size)
@@ -275,6 +269,7 @@ private fun CapturedMediaRow(
             VeloButton(
                 text = sizeLabel,
                 variant = VeloButtonVariant.Ghost,
+                compact = true,
                 loading = entry.isProbingSize,
                 enabled = !isAdaptive && !entry.isProbingSize,
                 onClick = onProbeSize,
@@ -284,7 +279,8 @@ private fun CapturedMediaRow(
                 text = str(R.string.action_download),
                 leadingIcon = VeloIcons.Capture,
                 variant = VeloButtonVariant.Primary,
-                accentColor = VeloDS.sections.browser.primary,
+                accentColor = BrowserMarkerGreen,
+                compact = true,
                 onClick = onDownload,
                 modifier = Modifier.weight(1f)
             )

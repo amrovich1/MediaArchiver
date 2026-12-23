@@ -491,10 +491,15 @@ internal class SnifferCandidateBuffer {
 internal class VeloSnifferJsBridge(
     private val onCandidate: (RawSniffCandidate) -> Unit,
     private val onBlobSeen: () -> Unit,
-    private val onMark: (BrowserMark) -> Unit = {}
+    private val onMark: (BrowserMark) -> Unit = {},
+    private val onToggleBars: () -> Unit = {}
 ) {
     @JavascriptInterface
     fun report(payload: String) {
+        if (BrowserMarkers.isToggleBars(payload)) {
+            onToggleBars()
+            return
+        }
         BrowserMarkers.parse(payload)?.let {
             onMark(it)
             return

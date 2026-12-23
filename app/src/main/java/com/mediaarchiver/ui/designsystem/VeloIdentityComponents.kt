@@ -33,10 +33,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.DarkMode
-import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -359,7 +355,7 @@ fun VeloThemeToggleButton(
                 label = "sun_moon_toggle"
             ) { dark ->
                 Icon(
-                    imageVector = if (dark) Icons.Rounded.DarkMode else Icons.Rounded.LightMode,
+                    imageVector = if (dark) VeloIcons.DarkMode else VeloIcons.LightMode,
                     contentDescription = null,
                     tint = if (dark) Color(0xFFFDE68A) else Color(0xFFD97706),
                     modifier = Modifier.size(23.dp)

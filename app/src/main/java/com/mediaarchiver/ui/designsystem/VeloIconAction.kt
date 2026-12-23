@@ -33,6 +33,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -150,5 +151,99 @@ fun VeloIconAction(
             maxLines = 2,
             textAlign = TextAlign.Center
         )
+    }
+}
+
+/**
+ * Compact 3D Mimo/Duolingo circular/squircle icon button with 48.dp touch target and tactile press lip.
+ */
+@Composable
+fun VeloIconButton(
+    icon: ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    accentColor: Color? = null,
+    tintedFilled: Boolean = false,
+    enabled: Boolean = true,
+    visualSize: Dp = 38.dp,
+    iconSize: Dp = 20.dp
+) {
+    val colors = VeloDS.colors
+    val reduceMotion = VeloDS.reduceMotion
+    val haptics = rememberVeloHaptics()
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    val lipHeight = if (enabled) 2.5.dp else 0.dp
+    val offsetY by animateDpAsState(
+        targetValue = if (pressed && enabled && !reduceMotion) lipHeight else 0.dp,
+        animationSpec = VeloMotion.bouncySpring(reduceMotion),
+        label = "velo_icon_btn_y"
+    )
+    val baseAccent = accentColor ?: colors.textSecondary
+    val faceColor = when {
+        !enabled -> colors.surfaceLow
+        tintedFilled -> baseAccent
+        else -> colors.surfaceHigh
+    }
+    val lipColor = when {
+        !enabled -> Color.Transparent
+        tintedFilled -> veloLipColor(baseAccent, isDark = false)
+        colors.isDark -> lerp(colors.hairline, Color.Black, 0.38f)
+        else -> lerp(colors.hairline, Color(0xFF94A3B8), 0.35f)
+    }
+    val borderColor = when {
+        !enabled -> colors.hairline.copy(alpha = 0.5f)
+        tintedFilled -> veloLipColor(baseAccent, isDark = false).copy(alpha = 0.25f)
+        accentColor != null -> accentColor.copy(alpha = if (colors.isDark) 0.52f else 0.38f)
+        else -> colors.hairline
+    }
+    val iconTint = when {
+        !enabled -> colors.textMuted
+        tintedFilled -> Color.White
+        accentColor != null -> accentColor
+        else -> colors.textPrimary
+    }
+    val shape = RoundedCornerShape(12.dp)
+
+    Box(
+        modifier = modifier
+            .minimumInteractiveComponentSize()
+            .clickable(
+                enabled = enabled,
+                interactionSource = source,
+                indication = null,
+                role = Role.Button
+            ) {
+                haptics.tap()
+                onClick()
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        Box(
+            modifier = Modifier
+                .size(width = visualSize, height = visualSize + lipHeight)
+                .clip(shape)
+                .background(lipColor)
+                .padding(bottom = lipHeight),
+            contentAlignment = Alignment.Center
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .offset(y = offsetY)
+                    .clip(shape)
+                    .background(faceColor)
+                    .border(1.3.dp, borderColor, shape),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = contentDescription,
+                    tint = iconTint,
+                    modifier = Modifier.size(iconSize)
+                )
+            }
+        }
     }
 }

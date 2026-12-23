@@ -30,12 +30,19 @@ data class AutomationRule(
     val targetSubfolder: String,
     val wifiOnly: Boolean = false,
     val enabled: Boolean = true,
-    val mediaType: String = TYPE_ANY
+    val mediaType: String = TYPE_ANY,
+    val keywordContains: String = ""
 )
 
 const val TYPE_ANY = "ANY"
 const val TYPE_VIDEO = "VIDEO"
 const val TYPE_AUDIO = "AUDIO"
+
+data class AutomationPreset(
+    val id: String,
+    val title: String,
+    val rule: AutomationRule
+)
 
 @Serializable
 data class WebDavSyncConfig(
@@ -53,7 +60,7 @@ data class AutomationMatch(
 )
 
 /**
- * Rule-based download automation engine (domain/category -> auto subfolder & Wi-Fi rules).
+ * Rule-based download automation engine (domain/keyword/category -> auto subfolder & Wi-Fi rules).
  */
 object AutomationRecipesEngine {
     private val json = Json { ignoreUnknownKeys = true }
@@ -83,12 +90,16 @@ object AutomationRecipesEngine {
             TYPE_AUDIO -> isAudio == true
             else -> true
         }
+        val kw = rule.keywordContains.trim().lowercase(Locale.US)
+        val kwOk = kw.isBlank() || kw.split(',', ' ').map { it.trim() }.filter { it.isNotEmpty() }.any { link.contains(it) }
         val site = rule.domainContains.trim().lowercase(Locale.US)
-        if (site.isBlank()) return typeOk && rule.mediaType != TYPE_ANY
-        if ('.' !in site) return typeOk && link.contains(site)
+        if (site.isBlank()) {
+            return typeOk && kwOk && (rule.mediaType != TYPE_ANY || kw.isNotBlank())
+        }
+        if ('.' !in site) return typeOk && kwOk && link.contains(site)
         // A full domain matches the host only, not text elsewhere in the link.
         val host = link.substringAfter("://").substringBefore('/').substringBefore('?').substringBefore(':')
-        return typeOk && (host == site || host.endsWith(".$site"))
+        return typeOk && kwOk && (host == site || host.endsWith(".$site"))
     }
 
     fun cleanSite(input: String): String = input.trim().lowercase(Locale.US)
@@ -104,12 +115,98 @@ object AutomationRecipesEngine {
             else -> if (ar) "أي ملف" else "anything"
         }
         val from = rule.domainContains.ifBlank { if (ar) "أي موقع" else "any site" }
+        val kwPart = rule.keywordContains.trim().takeIf { it.isNotBlank() }?.let {
+            if (ar) " (كلمة: $it)" else " (matching '$it')"
+        }.orEmpty()
         val actions = listOfNotNull(
             rule.targetSubfolder.takeIf { it.isNotBlank() }?.let { if (ar) "احفظه في Velo/$it" else "save it to Velo/$it" },
             if (rule.wifiOnly) { if (ar) "حمّله على الواي فاي فقط" else "download on Wi-Fi only" } else null
         ).joinToString(if (ar) " و" else " and ")
-        return if (ar) "عند تحميل $what من $from: $actions" else "When you download $what from $from, $actions."
+        return if (ar) "عند تحميل $what من $from$kwPart: $actions" else "When you download $what from $from$kwPart, $actions."
     }
+
+    fun presetTemplates(ar: Boolean): List<AutomationPreset> = listOf(
+        AutomationPreset(
+            id = "preset_audio",
+            title = if (ar) "الصوتيات والموسيقى (MP3)" else "Audio & Music (Music)",
+            rule = AutomationRule(
+                id = "",
+                name = "Music",
+                domainContains = "",
+                targetSubfolder = "Music",
+                wifiOnly = false,
+                enabled = true,
+                mediaType = TYPE_AUDIO
+            )
+        ),
+        AutomationPreset(
+            id = "preset_hd_wifi",
+            title = if (ar) "فيديو HD على Wi-Fi" else "HD Videos on Wi-Fi",
+            rule = AutomationRule(
+                id = "",
+                name = "Videos_HD",
+                domainContains = "",
+                targetSubfolder = "Videos_HD",
+                wifiOnly = true,
+                enabled = true,
+                mediaType = TYPE_VIDEO
+            )
+        ),
+        AutomationPreset(
+            id = "preset_reels",
+            title = if (ar) "ريلز ومقاطع Instagram" else "Instagram Reels",
+            rule = AutomationRule(
+                id = "",
+                name = "Reels",
+                domainContains = "instagram.com",
+                targetSubfolder = "Reels",
+                wifiOnly = false,
+                enabled = true,
+                mediaType = TYPE_VIDEO,
+                keywordContains = "reel"
+            )
+        ),
+        AutomationPreset(
+            id = "preset_shorts",
+            title = if (ar) "مقاطع TikTok" else "TikTok Clips",
+            rule = AutomationRule(
+                id = "",
+                name = "TikTok",
+                domainContains = "tiktok.com",
+                targetSubfolder = "TikTok",
+                wifiOnly = false,
+                enabled = true,
+                mediaType = TYPE_VIDEO
+            )
+        ),
+        AutomationPreset(
+            id = "preset_study",
+            title = if (ar) "محاضرات وشروحات" else "Courses & Lectures",
+            rule = AutomationRule(
+                id = "",
+                name = "Lectures",
+                domainContains = "",
+                targetSubfolder = "Lectures",
+                wifiOnly = true,
+                enabled = true,
+                mediaType = TYPE_VIDEO,
+                keywordContains = "lecture,course,playlist"
+            )
+        ),
+        AutomationPreset(
+            id = "preset_archives",
+            title = if (ar) "ملفات مضغوطة ومستندات" else "Archives & Releases",
+            rule = AutomationRule(
+                id = "",
+                name = "Releases",
+                domainContains = "github.com",
+                targetSubfolder = "Releases",
+                wifiOnly = true,
+                enabled = true,
+                mediaType = TYPE_ANY
+            )
+        )
+    )
 }
 
 /**

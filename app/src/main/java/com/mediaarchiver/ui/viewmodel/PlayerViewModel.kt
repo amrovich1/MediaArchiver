@@ -3,7 +3,9 @@ package com.mediaarchiver.ui.viewmodel
 import android.app.Application
 import android.content.ComponentName
 import android.graphics.drawable.BitmapDrawable
+import android.media.MediaMetadataRetriever
 import android.net.Uri
+import android.provider.OpenableColumns
 import androidx.compose.ui.graphics.Color
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
@@ -23,6 +25,9 @@ import coil.request.ImageRequest
 import coil.request.SuccessResult
 import com.google.common.util.concurrent.ListenableFuture
 import com.mediaarchiver.data.db.DownloadTaskEntity
+import com.mediaarchiver.data.db.EngineKind
+import com.mediaarchiver.data.db.MediaType
+import com.mediaarchiver.data.db.TaskStatus
 import com.mediaarchiver.di.VeloAppContainer
 import com.mediaarchiver.playback.VeloPlaybackService
 import kotlinx.coroutines.Dispatchers
@@ -114,7 +119,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                     if (ctrl.isPlaying && pos > 0L) {
                         rememberedPositions[state.currentTask.id] = pos
                         val now = System.currentTimeMillis()
-                        if (now - lastSavedTickMs >= 3_000L) {
+                        if (state.currentTask.id > 0L && now - lastSavedTickMs >= 3_000L) {
                             lastSavedTickMs = now
                             viewModelScope.launch {
                                 archiveRepository.recordWatchPosition(state.currentTask.id, pos, dur)
@@ -216,13 +221,69 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 .build()
             ctrl.prepare()
 
-            val persistedPos = archiveRepository.getSavedWatchPosition(task.id)
+            val persistedPos = if (task.id > 0L) archiveRepository.getSavedWatchPosition(task.id) else 0L
             val resumeAt = rememberedPositions[task.id] ?: persistedPos
             if (resumeAt > 2_000L) {
                 ctrl.seekTo(resumeAt)
             }
             ctrl.playWhenReady = true
             ctrl.play()
+        }
+    }
+
+    /** Plays any video or audio document URI picked from the user's device. */
+    fun playLocalUri(uri: Uri, expand: Boolean = true) {
+        viewModelScope.launch {
+            val task = withContext(Dispatchers.IO) {
+                val cr = appContext.contentResolver
+                val displayName = runCatching {
+                    cr.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                        val idx = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                        if (idx >= 0 && c.moveToFirst()) c.getString(idx) else null
+                    }
+                }.getOrNull()?.takeIf { it.isNotBlank() }
+                    ?: uri.lastPathSegment?.substringAfterLast('/')?.ifBlank { null }
+                    ?: "Device Media"
+
+                val mime = runCatching { cr.getType(uri) }.getOrNull().orEmpty()
+                val ext = displayName.substringAfterLast('.', "").lowercase()
+                val retriever = MediaMetadataRetriever()
+                var durationSec = 0
+                var hasVideoTrack = false
+                var artist = ""
+                var embeddedTitle = ""
+                runCatching {
+                    retriever.setDataSource(appContext, uri)
+                    durationSec = ((retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L) / 1000L).toInt()
+                    hasVideoTrack = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_VIDEO)?.equals("yes", ignoreCase = true) == true
+                    artist = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST).orEmpty()
+                    embeddedTitle = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE).orEmpty()
+                }
+                runCatching { retriever.release() }
+
+                val audioExts = setOf("mp3", "m4a", "opus", "ogg", "flac", "wav", "aac", "wma", "amr", "aiff", "alac", "ape")
+                val isAudio = when {
+                    mime.startsWith("audio/") && !hasVideoTrack -> true
+                    mime.startsWith("video/") || hasVideoTrack -> false
+                    else -> ext in audioExts
+                }
+
+                DownloadTaskEntity(
+                    id = -System.currentTimeMillis().coerceAtLeast(1L),
+                    url = uri.toString(),
+                    title = embeddedTitle.ifBlank { displayName.substringBeforeLast('.').ifBlank { displayName } },
+                    channelName = artist,
+                    platform = "Device",
+                    engineKind = EngineKind.DIRECT,
+                    status = TaskStatus.COMPLETED,
+                    mediaType = if (isAudio) MediaType.AUDIO else MediaType.VIDEO,
+                    targetFormat = ext.ifBlank { if (isAudio) "mp3" else "mp4" },
+                    mimeType = mime,
+                    durationSec = durationSec,
+                    outputUri = uri.toString()
+                )
+            }
+            playTask(task = task, expand = expand && !task.isAudioOnly, forceAudioOnly = task.isAudioOnly)
         }
     }
 

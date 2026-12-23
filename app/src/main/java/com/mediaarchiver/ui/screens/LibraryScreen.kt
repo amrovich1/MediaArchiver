@@ -7,6 +7,8 @@ import android.content.ContextWrapper
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.fragment.app.FragmentActivity
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -21,7 +23,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -69,8 +70,10 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mediaarchiver.R
 import com.mediaarchiver.data.db.DownloadTaskEntity
@@ -105,6 +108,7 @@ import com.mediaarchiver.ui.viewmodel.LibraryViewModel
 fun LibraryScreen(
     viewModel: LibraryViewModel,
     onPlayTask: (DownloadTaskEntity, Boolean) -> Unit,
+    onPlayLocalUri: (Uri) -> Unit = {},
     onShowMessage: (String) -> Unit,
     onOpenSettings: () -> Unit = {},
     onOpenVault: () -> Unit = {},
@@ -181,6 +185,19 @@ fun LibraryScreen(
     val biometricSubtitle = str(R.string.private_vault_unlock_subtitle)
     val biometricCancel = str(R.string.action_cancel)
     val selectionMode = selectedIds.isNotEmpty()
+    val localMediaLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { pickedUri ->
+        if (pickedUri != null) {
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(
+                    pickedUri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            }
+            onPlayLocalUri(pickedUri)
+        }
+    }
 
     fun selectStatusFilter(target: LibraryFilter) {
         if (target == LibraryFilter.PRIVATE_VAULT && !privateVaultUnlocked) {
@@ -239,10 +256,15 @@ fun LibraryScreen(
             return
         }
         val mimeLower = task.mimeType.lowercase()
+        val extLower = task.targetFormat.lowercase()
         val isNonAvDirect = task.engineKind == EngineKind.DIRECT &&
             !mimeLower.startsWith("video/") &&
             !mimeLower.startsWith("audio/") &&
-            task.targetFormat.lowercase() !in setOf("mp4", "mkv", "webm", "mov", "m4v", "mp3", "m4a", "opus", "flac", "ogg", "wav")
+            extLower !in setOf(
+                "mp4", "mkv", "webm", "mov", "m4v", "avi", "flv", "ts", "mts", "m2ts",
+                "wmv", "3gp", "3g2", "ogv", "mpeg", "mpg",
+                "mp3", "m4a", "opus", "flac", "ogg", "wav", "aac", "wma", "amr", "aiff", "alac", "ape"
+            )
         if (isNonAvDirect) {
             val viewIntent = Intent(Intent.ACTION_VIEW).apply {
                 setDataAndType(Uri.parse(uriStr), task.mimeType.ifBlank { "*/*" })
@@ -515,7 +537,7 @@ fun LibraryScreen(
                                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                             Text(
                                                 text = str(R.string.nav_library),
-                                                style = VeloDS.type.display,
+                                                style = VeloDS.type.display.copy(lineHeight = 1.4.em),
                                                 color = colors.textPrimary,
                                                 maxLines = 1
                                             )
@@ -526,6 +548,15 @@ fun LibraryScreen(
                                                 maxLines = 2
                                             )
                                         }
+                                        VeloButton(
+                                            text = str(R.string.library_open_device_media),
+                                            leadingIcon = VeloIcons.Play,
+                                            variant = VeloButtonVariant.Secondary,
+                                            compact = true,
+                                            accentColor = libraryAccent,
+                                            onClick = { localMediaLauncher.launch(arrayOf("video/*", "audio/*")) },
+                                            modifier = Modifier.testTag("library_open_device_media_button")
+                                        )
                                         if (allPublicTasks.isNotEmpty()) {
                                             Box(
                                                 modifier = Modifier
@@ -606,44 +637,46 @@ fun LibraryScreen(
                                     modifier = Modifier.fillMaxWidth().testTag("library_search_field")
                                 )
                                 Row(
-                                    modifier = Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min),
+                                    modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Box(modifier = Modifier.weight(1f).height(56.dp), contentAlignment = Alignment.Center) {
-                                        com.mediaarchiver.ui.designsystem.VeloDropdownField(
-                                            label = "",
-                                            leadingIcon = VeloIcons.ListView,
-                                            selected = filterState.sort,
-                                            options = listOf(
-                                                com.mediaarchiver.ui.designsystem.VeloDropdownOption(
-                                                    com.mediaarchiver.ui.viewmodel.LibrarySort.NEWEST,
-                                                    if (isArLib) "الأحدث" else "Newest"
-                                                ),
-                                                com.mediaarchiver.ui.designsystem.VeloDropdownOption(
-                                                    com.mediaarchiver.ui.viewmodel.LibrarySort.OLDEST,
-                                                    if (isArLib) "الأقدم" else "Oldest"
-                                                ),
-                                                com.mediaarchiver.ui.designsystem.VeloDropdownOption(
-                                                    com.mediaarchiver.ui.viewmodel.LibrarySort.LARGEST,
-                                                    if (isArLib) "الأكبر" else "Largest"
-                                                ),
-                                                com.mediaarchiver.ui.designsystem.VeloDropdownOption(
-                                                    com.mediaarchiver.ui.viewmodel.LibrarySort.TITLE,
-                                                    if (isArLib) "الاسم" else "Title"
-                                                )
+                                    com.mediaarchiver.ui.designsystem.VeloDropdownField(
+                                        label = "",
+                                        leadingIcon = VeloIcons.ListView,
+                                        selected = filterState.sort,
+                                        options = listOf(
+                                            com.mediaarchiver.ui.designsystem.VeloDropdownOption(
+                                                com.mediaarchiver.ui.viewmodel.LibrarySort.NEWEST,
+                                                if (isArLib) "الأحدث" else "Newest"
                                             ),
-                                            onSelect = viewModel::onSortChange,
-                                            accentColor = libraryAccent
-                                        )
-                                    }
+                                            com.mediaarchiver.ui.designsystem.VeloDropdownOption(
+                                                com.mediaarchiver.ui.viewmodel.LibrarySort.OLDEST,
+                                                if (isArLib) "الأقدم" else "Oldest"
+                                            ),
+                                            com.mediaarchiver.ui.designsystem.VeloDropdownOption(
+                                                com.mediaarchiver.ui.viewmodel.LibrarySort.LARGEST,
+                                                if (isArLib) "الأكبر" else "Largest"
+                                            ),
+                                            com.mediaarchiver.ui.designsystem.VeloDropdownOption(
+                                                com.mediaarchiver.ui.viewmodel.LibrarySort.TITLE,
+                                                if (isArLib) "الاسم" else "Title"
+                                            )
+                                        ),
+                                        onSelect = viewModel::onSortChange,
+                                        accentColor = libraryAccent,
+                                        modifier = Modifier.weight(1f)
+                                    )
                                     VeloButton(
                                         text = str(R.string.library_filters_button),
                                         leadingIcon = VeloIcons.Tune,
                                         variant = if (hasActiveFilters) VeloButtonVariant.Primary else VeloButtonVariant.Secondary,
                                         accentColor = libraryAccent,
                                         onClick = { showFiltersSheet = true },
-                                        modifier = Modifier.weight(1f).height(56.dp).testTag("library_open_filters_button")
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(54.dp)
+                                            .testTag("library_open_filters_button")
                                     )
                                 }
                             }
@@ -849,12 +882,11 @@ fun LibraryScreen(
 
                             // Compact active summary bar only when filters/search are active and drawer is closed
                             if (!showQuickFilters && (query.isNotBlank() || hasActiveFilters)) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .horizontalScroll(rememberScrollState()),
+                                @OptIn(ExperimentalLayoutApi::class)
+                                FlowRow(
+                                    modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs),
-                                    verticalAlignment = Alignment.CenterVertically
+                                    verticalArrangement = Arrangement.spacedBy(VeloSpacing.xs)
                                 ) {
                                     if (filterState.activeFilterCount > 0) {
                                         VeloChip(
@@ -1230,18 +1262,24 @@ fun LibraryScreen(
         }
 
         val isArabicVault = LocalLocalizedContext.current.resources.configuration.locales[0]?.language == "ar"
+        var vaultPinErr by remember(showVaultPinPrompt) { mutableStateOf<String?>(null) }
         VeloDialog(
             visible = showVaultPinPrompt,
             onDismiss = {
                 showVaultPinPrompt = false
                 vaultPinEntry = ""
+                vaultPinErr = null
             },
             title = if (isArabicVault) "رمز فتح الخزنة السرية" else "Secret Vault PIN",
             confirmLabel = if (isArabicVault) "فتح" else "Unlock",
             dismissLabel = str(R.string.action_cancel),
             onConfirm = {
-                if (VeloSecurePrefs.vaultLockRemainingMs(context) > 0L) {
-                    onShowMessage(if (isArabicVault) "محاولات كثيرة. انتظر قليلاً" else "Too many tries. Wait a moment")
+                val remMs = VeloSecurePrefs.vaultLockRemainingMs(context)
+                if (remMs > 0L) {
+                    val secs = ((remMs + 999L) / 1000L).toInt()
+                    val msg = if (isArabicVault) "محاولات خاطئة كثيرة. انتظر $secs ثانية" else "Too many wrong PINs. Wait ${secs}s"
+                    vaultPinErr = msg
+                    onShowMessage(msg)
                     return@VeloDialog
                 }
                 val outcome = VeloSecurePrefs.verifyVaultPin(context, vaultPinEntry)
@@ -1254,6 +1292,7 @@ fun LibraryScreen(
                         viewModel.onFilterChange(LibraryFilter.PRIVATE_VAULT)
                         showVaultPinPrompt = false
                         vaultPinEntry = ""
+                        vaultPinErr = null
                     }
                     VaultPinUnlockOutcome.DECOY_EMPTY_VAULT -> {
                         viewModel.setDecoyVaultMode(true)
@@ -1261,29 +1300,53 @@ fun LibraryScreen(
                         viewModel.onFilterChange(LibraryFilter.PRIVATE_VAULT)
                         showVaultPinPrompt = false
                         vaultPinEntry = ""
+                        vaultPinErr = null
                     }
                     VaultPinUnlockOutcome.INVALID_PIN -> {
-                        onShowMessage(if (isArabicVault) "الرمز غير صحيح" else "Incorrect PIN")
+                        val afterLock = VeloSecurePrefs.vaultLockRemainingMs(context)
+                        val msg = if (afterLock > 0L) {
+                            val secs = ((afterLock + 999L) / 1000L).toInt()
+                            if (isArabicVault) "محاولات خاطئة كثيرة. انتظر $secs ثانية" else "Too many wrong PINs. Wait ${secs}s"
+                        } else {
+                            val left = VeloSecurePrefs.vaultAttemptsLeftBeforeLock(context)
+                            if (isArabicVault) "الرمز غير صحيح • متبقي $left محاولات" else "Incorrect PIN • $left tries left"
+                        }
+                        vaultPinErr = msg
+                        vaultPinEntry = ""
+                        onShowMessage(msg)
                     }
                     VaultPinUnlockOutcome.NOT_CONFIGURED -> {
-                        onShowMessage(if (isArabicVault) "أنشئ رمز PIN من صفحة الخزنة أولاً" else "Create a PIN on the Vault page first")
+                        onShowMessage(if (isArabicVault) "أنشئ رمز PIN من الخزنة السرية أولاً" else "Create a PIN in Secret Vault first")
                         showVaultPinPrompt = false
                         vaultPinEntry = ""
+                        vaultPinErr = null
                     }
                 }
             }
         ) {
-            VeloTextField(
-                value = vaultPinEntry,
-                onValueChange = { vaultPinEntry = it.filter(Char::isDigit).take(8) },
-                placeholder = if (isArabicVault) "أدخل رمز PIN" else "Enter PIN",
-                numeric = true,
-                visualTransformation = PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("vault_unlock_pin_input")
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                VeloTextField(
+                    value = vaultPinEntry,
+                    onValueChange = {
+                        vaultPinEntry = it.filter(Char::isDigit).take(8)
+                        vaultPinErr = null
+                    },
+                    placeholder = if (isArabicVault) "أدخل رمز PIN" else "Enter PIN",
+                    numeric = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("vault_unlock_pin_input")
+                )
+                if (!vaultPinErr.isNullOrBlank()) {
+                    Text(
+                        text = vaultPinErr!!,
+                        style = VeloDS.type.caption.copy(fontWeight = FontWeight.SemiBold),
+                        color = colors.danger
+                    )
+                }
+            }
         }
 
         val currentDeleteTarget = deleteTarget
@@ -1511,7 +1574,7 @@ private fun LibraryQuickIconTile(
     val lip = colors.hairline.copy(alpha = if (colors.isDark) 0.9f else 0.95f)
     Box(
         modifier = modifier
-            .height(74.dp)
+            .height(80.dp)
             .clip(shape)
             .background(lip)
             .clickable(
@@ -1522,7 +1585,7 @@ private fun LibraryQuickIconTile(
                 haptics.tap()
                 onClick()
             }
-            .padding(bottom = 2.5.dp)
+            .padding(bottom = 3.dp)
             .testTag(testTag)
     ) {
         Box(
@@ -1539,26 +1602,21 @@ private fun LibraryQuickIconTile(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically)
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(34.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(accentColor.copy(alpha = if (colors.isDark) 0.22f else 0.14f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = label,
-                        tint = accentColor,
-                        modifier = Modifier.size(19.dp)
-                    )
-                }
+                StudioIconBadge(
+                    icon = icon,
+                    color = accentColor,
+                    size = 32.dp,
+                    iconSize = 17.dp,
+                    cornerRadius = 10.dp,
+                    idlePhaseSeed = testTag
+                )
                 Text(
                     text = label,
-                    style = VeloDS.type.caption.copy(fontWeight = FontWeight.Bold),
+                    style = VeloDS.type.caption.copy(fontWeight = FontWeight.Bold, lineHeight = 1.25.em),
                     color = colors.textPrimary,
-                    maxLines = 1,
-                    softWrap = false,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    softWrap = true,
                     overflow = TextOverflow.Ellipsis
                 )
             }

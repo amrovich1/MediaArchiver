@@ -1,23 +1,20 @@
 package com.mediaarchiver.ui.screens
 
-import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.material.icons.automirrored.rounded.Backspace
-import androidx.compose.material.icons.Icons
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.animateColorAsState
-import com.mediaarchiver.ui.designsystem.VeloDialog
-import androidx.compose.runtime.LaunchedEffect
+import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -38,40 +35,61 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Backspace
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
 import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mediaarchiver.R
 import com.mediaarchiver.data.db.DownloadTaskEntity
 import com.mediaarchiver.engine.formatBytes
 import com.mediaarchiver.security.BiometricAuthHelper
 import com.mediaarchiver.security.VaultPinUnlockOutcome
+import com.mediaarchiver.security.VaultStore
 import com.mediaarchiver.security.VeloSecurePrefs
 import com.mediaarchiver.ui.designsystem.VeloBentoCard
 import com.mediaarchiver.ui.designsystem.VeloButton
 import com.mediaarchiver.ui.designsystem.VeloButtonVariant
 import com.mediaarchiver.ui.designsystem.VeloCardTone
 import com.mediaarchiver.ui.designsystem.VeloDS
+import com.mediaarchiver.ui.designsystem.VeloDialog
 import com.mediaarchiver.ui.designsystem.VeloEmptyState
 import com.mediaarchiver.ui.designsystem.VeloIcons
 import com.mediaarchiver.ui.designsystem.VeloMotion
@@ -82,23 +100,33 @@ import com.mediaarchiver.ui.designsystem.veloLipColor
 import com.mediaarchiver.ui.theme.LocalLocalizedContext
 import com.mediaarchiver.ui.theme.str
 import com.mediaarchiver.ui.viewmodel.LibraryViewModel
+import kotlinx.coroutines.delay
+import kotlin.math.roundToInt
 
 @Composable
 fun VaultScreen(
     libraryViewModel: LibraryViewModel,
     onPlayTask: (DownloadTaskEntity, Boolean) -> Unit,
     onShowMessage: (String) -> Unit,
+    onStopVaultMedia: () -> Unit = {},
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    BackHandler {
+    val context = LocalContext.current
+
+    fun lockAndStopVaultMedia() {
         libraryViewModel.setPrivateVaultUnlocked(false)
+        onStopVaultMedia()
+        VaultStore.wipePlayCache(context)
+    }
+
+    BackHandler {
+        lockAndStopVaultMedia()
         onBack()
     }
 
     val colors = VeloDS.colors
     val vaultPalette = VeloDS.sections.accounts
-    val context = LocalContext.current
     val isArabic = LocalLocalizedContext.current.resources.configuration.locales[0]?.language == "ar"
 
     val isUnlocked by libraryViewModel.privateVaultUnlocked.collectAsStateWithLifecycle()
@@ -109,17 +137,46 @@ fun VaultScreen(
     var pendingFirstPin by remember { mutableStateOf("") }
     var pinBuffer by remember { mutableStateOf("") }
     var errorMsg by remember { mutableStateOf<String?>(null) }
-
-    val biometricAvailable = remember(context) {
-        context.findVaultFragmentActivity()?.let { BiometricAuthHelper.isAvailable(it) } == true
-    }
-    // With a decoy PIN set, biometrics would reveal the real vault under pressure.
-    val biometricAllowed = biometricAvailable && !VeloSecurePrefs.hasVaultDecoy(context)
+    var failPulse by remember { mutableIntStateOf(0) }
+    var lastDigitTick by remember { mutableIntStateOf(0) }
+    var revealLastDigit by remember { mutableStateOf(false) }
+    var lockCheckTick by remember { mutableIntStateOf(0) }
+    var lockRemainingMs by remember { mutableLongStateOf(VeloSecurePrefs.vaultLockRemainingMs(context)) }
 
     var dialog by remember { mutableStateOf<VaultDialog?>(null) }
     var viewing by remember { mutableStateOf<DownloadTaskEntity?>(null) }
     var deleting by remember { mutableStateOf<DownloadTaskEntity?>(null) }
     val isDecoy by libraryViewModel.decoyVaultMode.collectAsStateWithLifecycle()
+
+    val hasDecoy = remember(dialog, isUnlocked) { VeloSecurePrefs.hasVaultDecoy(context) }
+    val biometricAvailable = remember(context) {
+        context.findVaultFragmentActivity()?.let { BiometricAuthHelper.isAvailable(it) } == true
+    }
+    // Strict no-bypass rule: whenever a decoy PIN is configured, biometrics stay completely disabled.
+    val biometricAllowed = biometricAvailable && !hasDecoy
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val lifecycle = lifecycleOwner.lifecycle
+    DisposableEffect(lifecycleOwner, context) {
+        val observer = LifecycleEventObserver { _, event ->
+            val rotating = (context as? Activity)?.isChangingConfigurations == true
+            if (event == Lifecycle.Event.ON_STOP && !rotating) {
+                viewing = null
+                deleting = null
+                lockAndStopVaultMedia()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            val rotating = (context as? Activity)?.isChangingConfigurations == true
+            if (!rotating) {
+                viewing = null
+                deleting = null
+                lockAndStopVaultMedia()
+            }
+        }
+    }
 
     LaunchedEffect(isUnlocked, isDecoy, hasPinConfigured) {
         if (!isUnlocked) {
@@ -131,20 +188,67 @@ fun VaultScreen(
         }
     }
 
+    LaunchedEffect(lockCheckTick, isUnlocked) {
+        if (!isUnlocked) {
+            while (true) {
+                val rem = VeloSecurePrefs.vaultLockRemainingMs(context)
+                lockRemainingMs = rem
+                if (rem <= 0L) break
+                val secs = ((rem + 999L) / 1000L).toInt()
+                errorMsg = if (isArabic) "محاولات خاطئة كثيرة. انتظر $secs ثانية" else "Too many wrong PINs. Wait ${secs}s"
+                delay(500L)
+            }
+            if (VeloSecurePrefs.vaultLockRemainingMs(context) <= 0L &&
+                (errorMsg?.contains("Wait") == true || errorMsg?.contains("انتظر") == true)
+            ) {
+                errorMsg = null
+            }
+        }
+    }
+
     var success by remember { mutableStateOf<Boolean?>(null) } // value = decoy
-    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     val reduce = VeloDS.reduceMotion
+    val shakeOffset = remember { Animatable(0f) }
+    val haptics = rememberVeloHaptics()
     val dotColor by animateColorAsState(
-        if (success != null) Color(0xFF58CC02) else vaultPalette.primary, label = "vault_dot"
+        targetValue = when {
+            success != null -> Color(0xFF58CC02)
+            errorMsg != null -> colors.danger
+            else -> vaultPalette.primary
+        },
+        label = "vault_dot"
     )
     val dotScale by animateFloatAsState(
-        if (success != null && !reduce) 1.25f else 1f,
+        if (success != null && !reduce) 1.24f else 1f,
         animationSpec = VeloMotion.bouncySpring(reduce), label = "vault_pop"
     )
+
+    LaunchedEffect(lastDigitTick) {
+        if (lastDigitTick > 0 && pinBuffer.isNotEmpty() && !reduce) {
+            revealLastDigit = true
+            delay(360L)
+            revealLastDigit = false
+        } else {
+            revealLastDigit = false
+        }
+    }
+
+    LaunchedEffect(failPulse) {
+        if (failPulse > 0) {
+            haptics.confirm()
+            if (!reduce) {
+                listOf(-18f, 18f, -14f, 12f, -6f, 0f).forEach { target ->
+                    shakeOffset.animateTo(target, tween(45))
+                }
+            }
+        }
+    }
+
     LaunchedEffect(success) {
         val decoy = success ?: return@LaunchedEffect
-        if (!reduce) kotlinx.coroutines.delay(550)
-        if (lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) {
+        haptics.confirm()
+        if (!reduce) delay(520L)
+        if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
             libraryViewModel.setDecoyVaultMode(decoy)
             libraryViewModel.setPrivateVaultUnlocked(true)
         }
@@ -161,6 +265,7 @@ fun VaultScreen(
             subtitle = if (isArabic) "استخدم البصمة أو قفل الجهاز" else "Use biometric or device lock",
             negativeText = if (isArabic) "استخدام الرمز" else "Use PIN",
             onSuccess = {
+                VeloSecurePrefs.clearVaultFails(context)
                 libraryViewModel.setDecoyVaultMode(false)
                 libraryViewModel.setPrivateVaultUnlocked(true)
             },
@@ -170,13 +275,20 @@ fun VaultScreen(
 
     fun onDigit(digit: String) {
         if (success != null || pinBuffer.length >= 6) return
+        if (VeloSecurePrefs.vaultLockRemainingMs(context) > 0L) {
+            lockCheckTick++
+            failPulse++
+            return
+        }
         errorMsg = null
         pinBuffer += digit
+        lastDigitTick++
     }
 
     fun onBackspace() {
         if (pinBuffer.isNotEmpty()) {
             pinBuffer = pinBuffer.dropLast(1)
+            revealLastDigit = false
             errorMsg = null
         }
     }
@@ -184,12 +296,14 @@ fun VaultScreen(
     fun submitPin(final: Boolean = true) {
         if (pinBuffer.length < 4) {
             errorMsg = if (isArabic) "أدخل 4 أرقام على الأقل" else "Enter at least 4 digits"
+            failPulse++
             return
         }
         if (!hasPinConfigured) {
             if (!setupStepConfirm) {
                 pendingFirstPin = pinBuffer
                 pinBuffer = ""
+                revealLastDigit = false
                 setupStepConfirm = true
                 errorMsg = null
             } else {
@@ -203,20 +317,24 @@ fun VaultScreen(
                     errorMsg = null
                     libraryViewModel.setDecoyVaultMode(false)
                     libraryViewModel.setPrivateVaultUnlocked(true)
-                    onShowMessage(if (isArabic) "تم حفظ رمز الخزنة وفتحها" else "Vault PIN saved & unlocked")
+                    onShowMessage(if (isArabic) "تم حفظ رمز الخزنة السرية وفتحها" else "Secret Vault PIN saved & unlocked")
                 } else {
                     errorMsg = if (isArabic) "الرمزان غير متطابقين، حاول مجدداً" else "PINs do not match, try again"
                     pinBuffer = ""
                     setupStepConfirm = false
                     pendingFirstPin = ""
+                    failPulse++
                 }
             }
         } else {
             val waitMs = VeloSecurePrefs.vaultLockRemainingMs(context)
             if (waitMs > 0L) {
+                lockRemainingMs = waitMs
+                lockCheckTick++
                 val secs = (waitMs + 999L) / 1000L
-                errorMsg = if (isArabic) "محاولات كثيرة. انتظر $secs ثانية" else "Too many tries. Wait $secs s"
+                errorMsg = if (isArabic) "محاولات خاطئة كثيرة. انتظر $secs ثانية" else "Too many wrong PINs. Wait ${secs}s"
                 pinBuffer = ""
+                failPulse++
                 return
             }
             val legacyLength = VeloSecurePrefs.vaultPinLength(context) == 0
@@ -237,8 +355,18 @@ fun VaultScreen(
                     success = true
                 }
                 VaultPinUnlockOutcome.INVALID_PIN -> if (final) {
-                    errorMsg = if (isArabic) "رمز PIN غير صحيح" else "Incorrect PIN"
+                    val newWaitMs = VeloSecurePrefs.vaultLockRemainingMs(context)
+                    if (newWaitMs > 0L) {
+                        lockRemainingMs = newWaitMs
+                        lockCheckTick++
+                        val secs = (newWaitMs + 999L) / 1000L
+                        errorMsg = if (isArabic) "محاولات خاطئة كثيرة. انتظر $secs ثانية" else "Too many wrong PINs. Wait ${secs}s"
+                    } else {
+                        val left = VeloSecurePrefs.vaultAttemptsLeftBeforeLock(context)
+                        errorMsg = if (isArabic) "رمز PIN غير صحيح • متبقي $left محاولات" else "Incorrect PIN • $left tries left"
+                    }
                     pinBuffer = ""
+                    failPulse++
                 }
                 VaultPinUnlockOutcome.NOT_CONFIGURED -> {
                     hasPinConfigured = false
@@ -277,71 +405,68 @@ fun VaultScreen(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier.weight(1f)
                 ) {
-                    IconButton(
+                    StudioIconButton(
+                        icon = VeloIcons.Back,
+                        contentDescription = str(R.string.onboarding_back),
+                        accentColor = colors.textPrimary,
                         onClick = {
-                            libraryViewModel.setPrivateVaultUnlocked(false)
+                            lockAndStopVaultMedia()
                             onBack()
                         },
                         modifier = Modifier.testTag("vault_back_button")
+                    )
+                    StudioIconBadge(
+                        icon = VeloIcons.Vault,
+                        color = vaultPalette.primary,
+                        size = 42.dp,
+                        iconSize = 22.dp,
+                        idlePhaseSeed = "vault_header_badge"
+                    )
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
-                        Icon(
-                            imageVector = VeloIcons.Back,
-                            contentDescription = str(R.string.onboarding_back),
-                            tint = colors.textPrimary
-                        )
-                    }
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(CircleShape)
-                            .background(vaultPalette.gradient()),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = VeloIcons.Vault,
-                            contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(
                             text = if (isArabic) "الخزنة السرية" else "Secret Vault",
-                            style = VeloDS.type.headline.copy(fontWeight = FontWeight.Bold),
+                            style = VeloDS.type.headline.copy(
+                                fontWeight = FontWeight.Bold,
+                                lineHeight = 1.5.em
+                            ),
                             color = colors.textPrimary,
-                            maxLines = 1
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = if (isUnlocked) {
-                                if (isArabic) "${vaultTasks.size} ملف محمي" else "${vaultTasks.size} protected files"
-                            } else {
-                                if (isArabic) "مقفلة برمز PIN والبصمة" else "Locked with PIN & Passkey"
+                            text = when {
+                                isUnlocked -> if (isArabic) "${vaultTasks.size} ملف محمي" else "${vaultTasks.size} protected files"
+                                biometricAllowed -> if (isArabic) "مقفلة برمز PIN والبصمة" else "Locked with PIN & Passkey"
+                                else -> if (isArabic) "مقفلة برمز PIN فقط" else "Locked with PIN"
                             },
-                            style = VeloDS.type.caption,
+                            style = VeloDS.type.caption.copy(lineHeight = 1.4.em),
                             color = colors.textSecondary,
-                            maxLines = 1
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
                 if (isUnlocked) {
-                    IconButton(
-                        onClick = { libraryViewModel.setPrivateVaultUnlocked(false) },
+                    StudioIconButton(
+                        icon = VeloIcons.Vault,
+                        contentDescription = if (isArabic) "قفل الآن" else "Lock now",
+                        accentColor = vaultPalette.primary,
+                        tintedFilled = true,
+                        onClick = { lockAndStopVaultMedia() },
                         modifier = Modifier.testTag("vault_lock_now_button")
-                    ) {
-                        Icon(
-                            imageVector = VeloIcons.Vault,
-                            contentDescription = if (isArabic) "قفل الآن" else "Lock now",
-                            tint = vaultPalette.primary
-                        )
-                    }
+                    )
                 }
             }
 
             if (!isUnlocked) {
                 // PIN Setup / Unlock Screen
+                val lockedOut = lockRemainingMs > 0L
                 Column(
                     modifier = Modifier
                         .weight(1f)
@@ -352,44 +477,97 @@ fun VaultScreen(
                 ) {
                     Text(
                         text = when {
-                            !hasPinConfigured && !setupStepConfirm -> if (isArabic) "أنشئ رمز PIN للخزنة" else "Create a Vault PIN"
-                            !hasPinConfigured && setupStepConfirm -> if (isArabic) "أكد رمز PIN مجدداً" else "Confirm your Vault PIN"
-                            else -> if (isArabic) "أدخل رمز فتح الخزنة" else "Enter Vault PIN"
+                            !hasPinConfigured && !setupStepConfirm -> if (isArabic) "أنشئ رمز PIN للخزنة السرية" else "Create a Secret Vault PIN"
+                            !hasPinConfigured && setupStepConfirm -> if (isArabic) "أكد رمز PIN مجدداً" else "Confirm your Secret Vault PIN"
+                            else -> if (isArabic) "أدخل رمز فتح الخزنة السرية" else "Enter Secret Vault PIN"
                         },
-                        style = VeloDS.type.title.copy(fontWeight = FontWeight.Bold),
+                        style = VeloDS.type.title.copy(fontWeight = FontWeight.Bold, lineHeight = 1.45.em),
                         color = colors.textPrimary,
                         textAlign = TextAlign.Center
                     )
 
-                    // PIN Dots Indicator
+                    // Animated 3D PIN Digit Orbs (pop-in digit preview + dot morph + wrong-PIN shake)
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.offset { IntOffset(shakeOffset.value.roundToInt(), 0) },
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         repeat(6) { idx ->
                             val filled = idx < pinBuffer.length
-                            val dotSize by androidx.compose.animation.core.animateDpAsState(
-                                if (filled) 16.dp else 13.dp,
-                                animationSpec = VeloMotion.bouncySpring(reduce), label = "vault_digit"
+                            val isLatestVisible = revealLastDigit && idx == pinBuffer.length - 1
+                            val orbSize by animateDpAsState(
+                                targetValue = when {
+                                    isLatestVisible -> 32.dp
+                                    filled -> 24.dp
+                                    else -> 20.dp
+                                },
+                                animationSpec = VeloMotion.bouncySpring(reduce),
+                                label = "vault_orb_size"
+                            )
+                            val orbBg by animateColorAsState(
+                                targetValue = if (filled) dotColor else colors.surfaceHigh,
+                                animationSpec = VeloMotion.shortTween(reduce),
+                                label = "vault_orb_bg"
+                            )
+                            val orbBorder by animateColorAsState(
+                                targetValue = if (filled) veloLipColor(dotColor, colors.isDark) else colors.hairline,
+                                animationSpec = VeloMotion.shortTween(reduce),
+                                label = "vault_orb_border"
                             )
                             Box(
                                 modifier = Modifier
-                                    .size(dotSize)
-                                    .graphicsLayer { scaleX = dotScale; scaleY = dotScale }
-                                    .clip(CircleShape)
-                                    .background(if (filled) dotColor else colors.surfaceHigh)
-                                    .border(1.5.dp, if (filled) dotColor else colors.hairline, CircleShape)
-                            )
+                                    .size(34.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(orbSize)
+                                        .graphicsLayer { scaleX = dotScale; scaleY = dotScale }
+                                        .clip(CircleShape)
+                                        .background(orbBg)
+                                        .border(2.dp, orbBorder, CircleShape),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    AnimatedContent(
+                                        targetState = if (isLatestVisible) pinBuffer.last().toString() else if (filled) "•" else "",
+                                        transitionSpec = {
+                                            (fadeIn(tween(110)) + scaleIn(VeloMotion.popSpring(reduce), initialScale = 0.5f)) togetherWith
+                                                (fadeOut(tween(90)) + scaleOut(tween(90), targetScale = 0.6f))
+                                        },
+                                        label = "vault_digit_orb"
+                                    ) { glyph ->
+                                        if (glyph.isNotEmpty()) {
+                                            Text(
+                                                text = glyph,
+                                                style = VeloDS.type.title.copy(
+                                                    fontWeight = FontWeight.ExtraBold,
+                                                    fontSize = if (isLatestVisible) 15.sp else 16.sp
+                                                ),
+                                                color = Color.White,
+                                                textAlign = TextAlign.Center
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
 
                     if (errorMsg != null) {
-                        Text(
-                            text = errorMsg!!,
-                            style = VeloDS.type.caption.copy(fontWeight = FontWeight.Bold),
-                            color = colors.danger,
-                            textAlign = TextAlign.Center
-                        )
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(VeloRadii.pill))
+                                .background(colors.dangerSoft)
+                                .border(1.dp, colors.danger.copy(alpha = 0.45f), RoundedCornerShape(VeloRadii.pill))
+                                .padding(horizontal = 14.dp, vertical = 6.dp)
+                        ) {
+                            Text(
+                                text = errorMsg!!,
+                                style = VeloDS.type.caption.copy(fontWeight = FontWeight.Bold),
+                                color = colors.danger,
+                                textAlign = TextAlign.Center
+                            )
+                        }
                     }
 
                     // Tactile 3D Numeric Keypad
@@ -411,7 +589,7 @@ fun VaultScreen(
                             ) {
                                 row.forEach { key ->
                                     when (key) {
-                                        "BIO" -> if (biometricAllowed && hasPinConfigured) {
+                                        "BIO" -> if (biometricAllowed && hasPinConfigured && !lockedOut) {
                                             VaultKeyButton(
                                                 label = null,
                                                 icon = VeloIcons.Privacy,
@@ -426,6 +604,7 @@ fun VaultScreen(
                                             label = null,
                                             icon = Icons.AutoMirrored.Rounded.Backspace,
                                             accentColor = colors.textSecondary,
+                                            enabled = !lockedOut,
                                             modifier = Modifier.weight(1f).testTag("vault_del_key"),
                                             onClick = ::onBackspace
                                         )
@@ -433,6 +612,7 @@ fun VaultScreen(
                                             label = key,
                                             icon = null,
                                             accentColor = colors.textPrimary,
+                                            enabled = !lockedOut,
                                             modifier = Modifier.weight(1f).testTag("vault_key_$key"),
                                             onClick = { onDigit(key); autoSubmit() }
                                         )
@@ -497,18 +677,21 @@ fun VaultScreen(
                         modifier = Modifier.weight(1f).testTag("vault_change_pin_button")
                     )
                     VeloButton(
-                        text = if (isArabic) "قفل الخزنة" else "Lock Vault",
+                        text = if (isArabic) "قفل الخزنة السرية" else "Lock Vault",
                         leadingIcon = VeloIcons.Privacy,
                         variant = VeloButtonVariant.Primary,
                         accentColor = vaultPalette.primary,
-                        onClick = { libraryViewModel.setPrivateVaultUnlocked(false) },
+                        onClick = { lockAndStopVaultMedia() },
                         modifier = Modifier.weight(1f).testTag("vault_lock_button")
                     )
                 }
 
                 VeloButton(
                     text = if (isArabic) "الرمز المموّه" else "Decoy PIN",
-                    variant = VeloButtonVariant.Ghost,
+                    variant = VeloButtonVariant.Secondary,
+                    accentColor = vaultPalette.primary,
+                    fillWidth = true,
+                    compact = true,
                     onClick = {
                         if (VeloSecurePrefs.loadProEntitlement(context).isProActive) dialog = VaultDialog.DECOY
                         else onShowMessage(if (isArabic) "الرمز المموّه ميزة Premium" else "Decoy PIN is a Premium feature")
@@ -522,7 +705,7 @@ fun VaultScreen(
                     ) {
                         VeloEmptyState(
                             icon = VeloIcons.Vault,
-                            title = if (isArabic) "الخزنة فارغة حالياً" else "Your Vault is empty",
+                            title = if (isArabic) "الخزنة السرية فارغة حالياً" else "Your Secret Vault is empty",
                             subtitle = if (isArabic) "انقل أي ملف من صفحة تفاصيله في المكتبة لحمايته هنا." else "Move any file from its detail page in Library to protect it here."
                         )
                     }
@@ -547,19 +730,13 @@ fun VaultScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(44.dp)
-                                            .clip(RoundedCornerShape(12.dp))
-                                            .background(vaultPalette.soft(colors.isDark)),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            imageVector = if (task.isAudioOnly) VeloIcons.Audio else VeloIcons.Video,
-                                            contentDescription = null,
-                                            tint = vaultPalette.primary
-                                        )
-                                    }
+                                    StudioIconBadge(
+                                        icon = if (task.isAudioOnly) VeloIcons.Audio else VeloIcons.Video,
+                                        color = vaultPalette.primary,
+                                        size = 44.dp,
+                                        iconSize = 22.dp,
+                                        idlePhaseSeed = "vault_item_${task.id}"
+                                    )
                                     Column(
                                         modifier = Modifier.weight(1f),
                                         verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -582,7 +759,7 @@ fun VaultScreen(
                                             style = VeloDS.type.monoTabular,
                                             color = colors.textSecondary
                                         )
-                                        if (!com.mediaarchiver.security.VaultStore.isEncrypted(task)) {
+                                        if (!VaultStore.isEncrypted(task)) {
                                             Text(
                                                 text = if (isArabic) "غير مشفّر بعد" else "Not encrypted yet",
                                                 style = VeloDS.type.caption,
@@ -590,28 +767,24 @@ fun VaultScreen(
                                             )
                                         }
                                     }
-                                    IconButton(onClick = { deleting = task }) {
-                                        Icon(
-                                            imageVector = VeloIcons.Delete,
-                                            contentDescription = if (isArabic) "حذف نهائي" else "Delete forever",
-                                            tint = colors.danger
-                                        )
-                                    }
-                                    IconButton(
+                                    StudioIconButton(
+                                        icon = VeloIcons.Delete,
+                                        contentDescription = if (isArabic) "حذف نهائي" else "Delete forever",
+                                        accentColor = colors.danger,
+                                        onClick = { deleting = task }
+                                    )
+                                    StudioIconButton(
+                                        icon = VeloIcons.Restore,
+                                        contentDescription = if (isArabic) "إخراج من الخزنة السرية" else "Remove from Secret Vault",
+                                        accentColor = vaultPalette.primary,
                                         onClick = {
                                             libraryViewModel.togglePrivateVault(task, onFail = {
                                                 onShowMessage(if (isArabic) "تعذّر إخراج الملف. تأكد من المساحة المتاحة" else "Couldn’t restore the file. Check free space")
                                             }) {
-                                                onShowMessage(if (isArabic) "تم إخراج الملف من الخزنة" else "Removed from Vault")
+                                                onShowMessage(if (isArabic) "تم إخراج الملف من الخزنة السرية" else "Removed from Secret Vault")
                                             }
                                         }
-                                    ) {
-                                        Icon(
-                                            imageVector = VeloIcons.Restore,
-                                            contentDescription = if (isArabic) "إخراج من الخزنة" else "Remove from Vault",
-                                            tint = colors.textSecondary
-                                        )
-                                    }
+                                    )
                                 }
                             }
                         }
@@ -648,6 +821,7 @@ private fun VaultKeyButton(
     label: String?,
     icon: androidx.compose.ui.graphics.vector.ImageVector?,
     accentColor: Color,
+    enabled: Boolean = true,
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
@@ -657,22 +831,29 @@ private fun VaultKeyButton(
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val keyColor by animateColorAsState(
-        targetValue = if (pressed) lerp(colors.surface, VeloDS.sections.accounts.primary, 0.28f) else colors.surface,
-        animationSpec = tween(if (pressed) 40 else 320),
+        targetValue = when {
+            !enabled -> colors.surfaceLow
+            pressed -> lerp(colors.surface, VeloDS.sections.accounts.primary, 0.28f)
+            else -> colors.surface
+        },
+        animationSpec = tween(if (pressed) 40 else 280),
         label = "vault_key_color"
     )
+    val lipHeight = if (enabled) 3.5.dp else 1.5.dp
     val pressOffset by animateDpAsState(
-        targetValue = if (pressed && !reduceMotion) 3.dp else 0.dp,
+        targetValue = if (pressed && enabled && !reduceMotion) lipHeight else 0.dp,
         animationSpec = VeloMotion.bouncySpring(reduceMotion),
         label = "vault_key_y"
     )
+    val lipColor = if (colors.isDark) lerp(colors.hairline, Color.Black, 0.42f) else lerp(colors.hairline, Color(0xFF94A3B8), 0.38f)
     val shape = RoundedCornerShape(18.dp)
     Box(
         modifier = modifier
             .height(60.dp)
             .clip(shape)
-            .background(colors.hairline.copy(alpha = if (colors.isDark) 0.9f else 0.95f))
+            .background(lipColor)
             .clickable(
+                enabled = enabled,
                 interactionSource = interaction,
                 indication = null,
                 role = Role.Button
@@ -680,14 +861,17 @@ private fun VaultKeyButton(
                 haptics.tap()
                 onClick()
             }
-            .padding(bottom = 3.dp)
+            .padding(bottom = lipHeight)
     ) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .offset(y = pressOffset)
                 .clip(shape)
-                .background(keyColor)
+                .background(
+                    if (enabled) Brush.verticalGradient(listOf(lerp(keyColor, Color.White, if (colors.isDark) 0.04f else 0.14f), keyColor))
+                    else Brush.verticalGradient(listOf(keyColor, keyColor))
+                )
                 .border(1.5.dp, colors.hairline, shape),
             contentAlignment = Alignment.Center
         ) {
@@ -695,14 +879,14 @@ private fun VaultKeyButton(
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    tint = accentColor,
+                    tint = if (enabled) accentColor else colors.textMuted,
                     modifier = Modifier.size(24.dp)
                 )
             } else if (label != null) {
                 Text(
                     text = label,
                     style = VeloDS.type.headline.copy(fontWeight = FontWeight.Bold),
-                    color = accentColor
+                    color = if (enabled) accentColor else colors.textMuted
                 )
             }
         }

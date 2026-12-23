@@ -1,9 +1,11 @@
 package com.mediaarchiver.ui.screens
 
-import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.ContextWrapper
@@ -42,10 +44,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -80,6 +79,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
+import com.mediaarchiver.BuildConfig
 import com.mediaarchiver.R
 import com.mediaarchiver.engine.DirectDownloader
 import com.mediaarchiver.engine.SniffedMediaItem
@@ -90,13 +90,12 @@ import com.mediaarchiver.ui.designsystem.VeloBentoCard
 import com.mediaarchiver.ui.designsystem.VeloButton
 import com.mediaarchiver.ui.designsystem.VeloButtonVariant
 import com.mediaarchiver.ui.designsystem.VeloCardTone
-import com.mediaarchiver.ui.designsystem.VeloChip
 import com.mediaarchiver.ui.designsystem.VeloDS
 import com.mediaarchiver.ui.designsystem.VeloIcons
 import com.mediaarchiver.ui.designsystem.VeloLinearProgress
 import com.mediaarchiver.ui.designsystem.VeloRadii
 import com.mediaarchiver.ui.designsystem.VeloSpacing
-import com.mediaarchiver.ui.designsystem.VeloTextField
+import com.mediaarchiver.ui.designsystem.rememberVeloHaptics
 import com.mediaarchiver.ui.theme.LocalLocalizedContext
 import com.mediaarchiver.ui.theme.str
 import kotlinx.coroutines.Dispatchers
@@ -129,10 +128,18 @@ fun VeloBrowserScreen(
     val clipboard = LocalClipboardManager.current
     val focusManager = LocalFocusManager.current
     val colors = VeloDS.colors
+    val haptics = rememberVeloHaptics()
     val scope = rememberCoroutineScope()
     var barsHidden by remember { mutableStateOf(false) }
     var confirmEntries by remember { mutableStateOf<List<CapturedBrowserMedia>>(emptyList()) }
     val arabicUi = isArabicUi()
+
+    fun toggleBars() {
+        val nextHidden = !barsHidden
+        barsHidden = nextHidden
+        if (nextHidden) focusManager.clearFocus()
+        haptics.tap()
+    }
 
     val startUrl = remember(initialUrl) {
         cleanUrl(initialUrl) ?: "https://google.com"
@@ -419,6 +426,7 @@ fun VeloBrowserScreen(
 
     fun onMark(mark: BrowserMark) {
         val viaPage = mark.type == "page"
+        if (viaPage && !BuildConfig.ENABLE_YTDLP) return
         val page = currentPageUrlRef.get()
         if (!viaPage && BrowserSitePolicy.ignoresCapture(mark.url, page)) return
         confirmEntries = listOf(mark.toCaptured(page, pageTitleRef.get()))
@@ -473,8 +481,8 @@ fun VeloBrowserScreen(
             topBar = {
                 AnimatedVisibility(
                     visible = !barsHidden,
-                    enter = if (VeloDS.reduceMotion) EnterTransition.None else expandVertically(),
-                    exit = if (VeloDS.reduceMotion) ExitTransition.None else shrinkVertically()
+                    enter = if (VeloDS.reduceMotion) EnterTransition.None else expandVertically() + fadeIn(),
+                    exit = if (VeloDS.reduceMotion) ExitTransition.None else shrinkVertically() + fadeOut()
                 ) {
                 Column(
                     modifier = Modifier
@@ -482,81 +490,73 @@ fun VeloBrowserScreen(
                         .background(colors.surface)
                         .statusBarsPadding()
                 ) {
+                    // Slim single address row
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = VeloSpacing.xs, vertical = 4.dp),
+                            .padding(horizontal = 4.dp, vertical = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
-                        IconButton(
+                        BrowserIconAction(
+                            icon = VeloIcons.Close,
+                            contentDescription = str(R.string.action_close),
                             onClick = {
-                                if (popupWebView != null) {
-                                    closePopupWindow()
-                                } else {
-                                    onBack()
-                                }
+                                if (popupWebView != null) closePopupWindow() else onBack()
                             },
-                            modifier = Modifier
-                                .size(48.dp)
-                                .testTag("browser_close_button")
-                        ) {
-                            Icon(
-                                imageVector = VeloIcons.Close,
-                                contentDescription = str(R.string.action_close),
-                                tint = colors.textPrimary
-                            )
-                        }
-
-                        Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(VeloRadii.sm))
-                                .combinedClickable(
-                                    onClick = {
-                                        refreshDiagnosticsData()
-                                        showDiagnosticsSheet = true
-                                    },
-                                    onLongClick = {
-                                        refreshDiagnosticsData()
-                                        showDiagnosticsSheet = true
-                                    }
-                                )
-                                .padding(horizontal = 6.dp, vertical = 4.dp)
-                                .testTag("browser_header_title")
-                        ) {
-                            Text(
-                                text = pageTitle.ifBlank { effectiveAccountTarget.ifBlank { "Velo Browser" } },
-                                style = VeloDS.type.body.copy(fontWeight = FontWeight.SemiBold),
-                                color = colors.textPrimary,
-                                maxLines = 3,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = currentUrl,
-                                style = VeloDS.type.caption,
-                                color = colors.textSecondary,
-                                maxLines = 3,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-
-                        VeloChip(
-                            label = if (localizedContext.resources.configuration.locales[0]?.language == "ar") {
-                                if (adBlockEnabled) "حجب الإعلانات ($blockedAdsCount)" else "الإعلانات مفعّلة"
-                            } else {
-                                if (adBlockEnabled) "Ad blocking ($blockedAdsCount)" else "Ads on"
-                            },
-                            selected = adBlockEnabled,
-                            accentColor = VeloDS.sections.browser.primary,
-                            numeric = true,
-                            onClick = { adBlockEnabled = !adBlockEnabled },
-                            modifier = Modifier.testTag("browser_adblock_toggle")
+                            visualSize = 36.dp,
+                            modifier = Modifier.testTag("browser_close_button")
                         )
 
-                        VeloChip(
+                        UrlField(
+                            value = urlFieldText,
+                            onValueChange = { urlFieldText = it },
+                            onGo = { navigateUrl(urlFieldText) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("browser_url_input")
+                        )
+
+                        BrowserIconAction(
+                            icon = VeloIcons.Refresh,
+                            contentDescription = str(R.string.browser_retry),
+                            onClick = {
+                                mainFrameError = null
+                                primaryWebView?.reload()
+                            },
+                            visualSize = 36.dp,
+                            modifier = Modifier.testTag("browser_reload_button")
+                        )
+                    }
+
+                    // Ultra-slim 3D utility strip (no scrolling, full 48.dp touch targets)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        BrowserPillAction(
+                            label = if (arabicUi) {
+                                if (adBlockEnabled) "حجب ($blockedAdsCount)" else "إعلانات"
+                            } else {
+                                if (adBlockEnabled) "Ads ($blockedAdsCount)" else "Ads off"
+                            },
+                            icon = VeloIcons.Privacy,
+                            active = adBlockEnabled,
+                            accentColor = BrowserMarkerGreen,
+                            idleBreath = adBlockEnabled,
+                            onClick = { adBlockEnabled = !adBlockEnabled },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("browser_adblock_toggle")
+                        )
+
+                        BrowserPillAction(
                             label = if (desktopMode) str(R.string.browser_mode_desktop) else str(R.string.browser_mode_mobile),
-                            selected = desktopMode,
+                            icon = if (desktopMode) VeloIcons.Desktop else VeloIcons.Smartphone,
+                            active = desktopMode,
                             accentColor = VeloDS.sections.browser.primary,
                             onClick = {
                                 desktopMode = !desktopMode
@@ -569,38 +569,21 @@ fun VeloBrowserScreen(
                                     wv.reload()
                                 }
                             },
-                            modifier = Modifier.testTag("browser_desktop_toggle")
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("browser_desktop_toggle")
                         )
 
-                        IconButton(
+                        BrowserIconAction(
+                            icon = VeloIcons.Info,
+                            contentDescription = str(R.string.browser_diag_title),
+                            accentColor = VeloDS.sections.browser.primary,
                             onClick = {
-                                mainFrameError = null
-                                primaryWebView?.reload()
+                                refreshDiagnosticsData()
+                                showDiagnosticsSheet = true
                             },
-                            modifier = Modifier
-                                .size(48.dp)
-                                .testTag("browser_reload_button")
-                        ) {
-                            Icon(
-                                imageVector = VeloIcons.Refresh,
-                                contentDescription = str(R.string.browser_retry),
-                                tint = colors.textPrimary
-                            )
-                        }
-                    }
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = VeloSpacing.sm, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs)
-                    ) {
-                        UrlField(
-                            value = urlFieldText,
-                            onValueChange = { urlFieldText = it },
-                            onGo = { navigateUrl(urlFieldText) },
-                            modifier = Modifier.weight(1f).testTag("browser_url_input")
+                            visualSize = 34.dp,
+                            modifier = Modifier.testTag("browser_header_title")
                         )
                     }
 
@@ -608,7 +591,7 @@ fun VeloBrowserScreen(
                         VeloBentoCard(
                             tone = VeloCardTone.Elevated,
                             neonColor = colors.warning,
-                            contentPadding = PaddingValues(VeloSpacing.xs),
+                            contentPadding = PaddingValues(horizontal = VeloSpacing.xs, vertical = 6.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = VeloSpacing.sm, vertical = 4.dp)
@@ -616,7 +599,9 @@ fun VeloBrowserScreen(
                             Text(
                                 text = str(R.string.browser_google_warning),
                                 style = VeloDS.type.caption,
-                                color = colors.warning
+                                color = colors.warning,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
                             )
                             Spacer(modifier = Modifier.height(6.dp))
                             Row(
@@ -627,6 +612,7 @@ fun VeloBrowserScreen(
                                     text = str(R.string.account_import_cookies),
                                     leadingIcon = VeloIcons.Cookie,
                                     variant = VeloButtonVariant.Secondary,
+                                    compact = true,
                                     onClick = { cookieFilePicker.launch(arrayOf("*/*")) },
                                     modifier = Modifier
                                         .weight(1f)
@@ -636,6 +622,7 @@ fun VeloBrowserScreen(
                                     text = str(R.string.browser_paste_cookies_action),
                                     leadingIcon = VeloIcons.Paste,
                                     variant = VeloButtonVariant.Secondary,
+                                    compact = true,
                                     onClick = { showPasteCookiesDialog = true },
                                     modifier = Modifier
                                         .weight(1f)
@@ -652,15 +639,15 @@ fun VeloBrowserScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .background(colors.success.copy(alpha = 0.14f))
-                                .padding(horizontal = VeloSpacing.sm, vertical = 6.dp),
+                                .background(BrowserMarkerGreen.copy(alpha = 0.14f))
+                                .padding(horizontal = VeloSpacing.sm, vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs)
                         ) {
                             Icon(
                                 imageVector = VeloIcons.Check,
                                 contentDescription = null,
-                                tint = colors.success,
+                                tint = BrowserMarkerGreenLip,
                                 modifier = Modifier.size(18.dp)
                             )
                             Text(
@@ -670,12 +657,15 @@ fun VeloBrowserScreen(
                                 ),
                                 style = VeloDS.type.caption.copy(fontWeight = FontWeight.SemiBold),
                                 color = colors.textPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f)
                             )
                             VeloButton(
                                 text = str(R.string.browser_save_now),
                                 variant = VeloButtonVariant.Primary,
-                                accentColor = VeloDS.sections.browser.primary,
+                                accentColor = BrowserMarkerGreen,
+                                compact = true,
                                 onClick = { saveSessionCookies(explicitTrigger = true) },
                                 modifier = Modifier.testTag("browser_auto_save_session_button")
                             )
@@ -686,13 +676,13 @@ fun VeloBrowserScreen(
                         VeloLinearProgress(
                             progress = loadProgress / 100f,
                             height = 3.dp,
-                            color = colors.accent
+                            color = BrowserMarkerGreen
                         )
                     } else if (isLoading) {
                         VeloLinearProgress(
                             progress = null,
                             height = 3.dp,
-                            color = colors.accent
+                            color = BrowserMarkerGreen
                         )
                     } else {
                         Box(
@@ -708,8 +698,8 @@ fun VeloBrowserScreen(
             bottomBar = {
                 AnimatedVisibility(
                     visible = !barsHidden,
-                    enter = if (VeloDS.reduceMotion) EnterTransition.None else expandVertically(),
-                    exit = if (VeloDS.reduceMotion) ExitTransition.None else shrinkVertically()
+                    enter = if (VeloDS.reduceMotion) EnterTransition.None else expandVertically() + fadeIn(),
+                    exit = if (VeloDS.reduceMotion) ExitTransition.None else shrinkVertically() + fadeOut()
                 ) {
                 Column(
                     modifier = Modifier
@@ -718,93 +708,90 @@ fun VeloBrowserScreen(
                         .border(0.75.dp, colors.hairline.copy(alpha = 0.55f))
                         .navigationBarsPadding()
                         .imePadding()
-                        .padding(horizontal = VeloSpacing.sm, vertical = VeloSpacing.xs),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                        .padding(horizontal = 4.dp, vertical = 2.dp)
                 ) {
-                    Text(
-                        text = if (sawBlobStream) {
-                            str(R.string.browser_blob_hint)
-                        } else {
-                            str(R.string.browser_play_video_hint)
-                        },
-                        style = VeloDS.type.caption,
-                        color = if (sawBlobStream) colors.warning else colors.textSecondary,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    if (sawBlobStream) {
+                        Text(
+                            text = str(R.string.browser_blob_hint),
+                            style = VeloDS.type.caption,
+                            color = colors.warning,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                        )
+                    }
 
+                    // Single slim 3D action row
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        IconButton(
-                            onClick = { primaryWebView?.goBack() },
+                        BrowserIconAction(
+                            icon = VeloIcons.Back,
+                            contentDescription = str(R.string.browser_nav_back_cd),
                             enabled = canGoBack,
-                            modifier = Modifier
-                                .size(48.dp)
-                                .testTag("browser_nav_back")
-                        ) {
-                            Icon(
-                                imageVector = VeloIcons.Back,
-                                contentDescription = str(R.string.browser_nav_back_cd),
-                                tint = if (canGoBack) colors.textPrimary else colors.textMuted
-                            )
-                        }
-                        IconButton(
-                            onClick = { primaryWebView?.goForward() },
+                            onClick = { primaryWebView?.goBack() },
+                            visualSize = 36.dp,
+                            modifier = Modifier.testTag("browser_nav_back")
+                        )
+                        BrowserIconAction(
+                            icon = VeloIcons.ArrowForward,
+                            contentDescription = str(R.string.browser_nav_forward_cd),
                             enabled = canGoForward,
-                            modifier = Modifier
-                                .size(48.dp)
-                                .testTag("browser_nav_forward")
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
-                                contentDescription = str(R.string.browser_nav_forward_cd),
-                                tint = if (canGoForward) colors.textPrimary else colors.textMuted
-                            )
-                        }
-
-                        VeloButton(
-                            text = str(R.string.browser_done_login),
-                            leadingIcon = VeloIcons.Check,
-                            variant = VeloButtonVariant.Primary,
-                            accentColor = VeloDS.sections.browser.primary,
-                            onClick = { saveSessionCookies(explicitTrigger = true) },
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("browser_done_login_button")
+                            onClick = { primaryWebView?.goForward() },
+                            visualSize = 36.dp,
+                            modifier = Modifier.testTag("browser_nav_forward")
                         )
 
-                        VeloButton(
-                            text = str(R.string.browser_captured_button, capturedMedia.size),
-                            leadingIcon = VeloIcons.Capture,
-                            variant = if (capturedMedia.isNotEmpty()) VeloButtonVariant.Secondary else VeloButtonVariant.Ghost,
+                        BrowserPillAction(
+                            label = if (arabicUi) "ملفات (${capturedMedia.size})" else "Files (${capturedMedia.size})",
+                            icon = VeloIcons.Capture,
+                            active = capturedMedia.isNotEmpty(),
+                            accentColor = BrowserMarkerGreen,
+                            idleBreath = capturedMedia.isNotEmpty(),
                             onClick = { showCapturedSheet = true },
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag("browser_captured_button")
                         )
-                    }
 
-                    VeloButton(
-                        text = str(R.string.browser_download_page_ytdlp),
-                        leadingIcon = VeloIcons.Bolt,
-                        variant = VeloButtonVariant.Secondary,
-                        fillWidth = true,
-                        onClick = {
-                            if (detectedSession?.hasSessionCookie == true) {
-                                saveSessionCookies(explicitTrigger = false, silentAuto = true)
-                            }
-                            val pageUrl = currentUrl
-                            val title = pageTitle.ifBlank { pageUrl }
-                            val cm = CookieManager.getInstance()
-                            cm.flush()
-                            val cookieHeader = cm.getCookie(pageUrl).orEmpty()
-                            onDownloadPageYtDlp(pageUrl, title, activeUserAgent, cookieHeader)
-                        },
-                        modifier = Modifier.testTag("browser_ytdlp_page_button")
-                    )
+                        Spacer(modifier = Modifier.size(2.dp))
+
+                        BrowserPillAction(
+                            label = if (arabicUi) "حفظ" else "Save",
+                            icon = VeloIcons.Check,
+                            active = true,
+                            accentColor = VeloDS.sections.browser.primary,
+                            onClick = { saveSessionCookies(explicitTrigger = true) },
+                            modifier = Modifier
+                                .weight(0.78f)
+                                .testTag("browser_done_login_button")
+                        )
+
+                        if (BuildConfig.ENABLE_YTDLP) {
+                            BrowserIconAction(
+                                icon = VeloIcons.Bolt,
+                                contentDescription = str(R.string.browser_download_page_ytdlp),
+                                accentColor = Color(0xFFF59E0B),
+                                filled = true,
+                                idleFloat = true,
+                                visualSize = 36.dp,
+                                onClick = {
+                                    if (detectedSession?.hasSessionCookie == true) {
+                                        saveSessionCookies(explicitTrigger = false, silentAuto = true)
+                                    }
+                                    val pageUrl = currentUrl
+                                    val title = pageTitle.ifBlank { pageUrl }
+                                    val cm = CookieManager.getInstance()
+                                    cm.flush()
+                                    val cookieHeader = cm.getCookie(pageUrl).orEmpty()
+                                    onDownloadPageYtDlp(pageUrl, title, activeUserAgent, cookieHeader)
+                                },
+                                modifier = Modifier.testTag("browser_ytdlp_page_button")
+                            )
+                        }
+                    }
                 }
                 }
             }
@@ -843,10 +830,6 @@ fun VeloBrowserScreen(
                                     ViewGroup.LayoutParams.MATCH_PARENT
                                 )
                                 setBackgroundColor(AndroidColor.WHITE)
-                                setOnScrollChangeListener { _, _, y, _, oldY ->
-                                    if (y - oldY > 12 && y > 80) barsHidden = true
-                                    else if (oldY - y > 12 || y == 0) barsHidden = false
-                                }
                             }
                             VeloBrowserEngine.configureWebViewSettings(
                                 webView = wv,
@@ -872,6 +855,10 @@ fun VeloBrowserScreen(
                                         setOf("*")
                                     ) { _, message, _, _, _ ->
                                         val data = message.data.orEmpty()
+                                        if (BrowserMarkers.isToggleBars(data)) {
+                                            wv.post { toggleBars() }
+                                            return@addWebMessageListener
+                                        }
                                         val mark = BrowserMarkers.parse(data)
                                         if (mark != null) {
                                             onMark(mark)
@@ -887,7 +874,8 @@ fun VeloBrowserScreen(
                                 VeloSnifferJsBridge(
                                     onCandidate = { cand -> candidateBuffer.offer(cand) },
                                     onBlobSeen = { sawBlobStream = true },
-                                    onMark = { mark -> wv.post { onMark(mark) } }
+                                    onMark = { mark -> wv.post { onMark(mark) } },
+                                    onToggleBars = { wv.post { toggleBars() } }
                                 ),
                                 "__veloCompat"
                             )
@@ -1113,18 +1101,13 @@ fun VeloBrowserScreen(
                                 style = VeloDS.type.body.copy(fontWeight = FontWeight.SemiBold),
                                 color = colors.textPrimary
                             )
-                            IconButton(
+                            BrowserIconAction(
+                                icon = VeloIcons.Close,
+                                contentDescription = str(R.string.action_close),
                                 onClick = { closePopupWindow() },
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .testTag("browser_close_popup_button")
-                            ) {
-                                Icon(
-                                    imageVector = VeloIcons.Close,
-                                    contentDescription = str(R.string.action_close),
-                                    tint = colors.textPrimary
-                                )
-                            }
+                                visualSize = 36.dp,
+                                modifier = Modifier.testTag("browser_close_popup_button")
+                            )
                         }
                         key(activePopup) {
                             AndroidView(
@@ -1189,17 +1172,6 @@ fun VeloBrowserScreen(
                 }
             }
         }
-        if (barsHidden) {
-            VeloButton(
-                text = if (arabicUi) "إظهار الأشرطة" else "Show bars",
-                variant = VeloButtonVariant.Secondary,
-                compact = true,
-                onClick = { barsHidden = false },
-                modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding()
-            )
-        }
-
-
         if (confirmEntries.isNotEmpty()) {
             ConfirmCaptureDialog(
                 entries = confirmEntries,
@@ -1211,6 +1183,13 @@ fun VeloBrowserScreen(
                     val pageTitle = (popupWebView ?: primaryWebView)?.title.orEmpty()
                     val paged = chosen.firstOrNull { it.viaPage }
                     if (paged != null) {
+                        if (!BuildConfig.ENABLE_YTDLP) {
+                            onShowMessage(
+                                if (arabicUi) "هذا الرابط غير مدعوم في هذه النسخة" else "This page link isn’t supported in this edition",
+                                true
+                            )
+                            return@ConfirmCaptureDialog
+                        }
                         if (detectedSession?.hasSessionCookie == true) {
                             saveSessionCookies(explicitTrigger = false, silentAuto = true)
                         }

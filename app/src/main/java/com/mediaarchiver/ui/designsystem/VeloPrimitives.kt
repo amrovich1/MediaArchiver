@@ -74,6 +74,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.input.pointer.pointerInput
@@ -301,9 +302,11 @@ fun VeloCollapsibleCard(
 ) {
     val colors = VeloDS.colors
     val reduceMotion = VeloDS.reduceMotion
+    val haptics = rememberVeloHaptics()
     var internalExpanded by rememberSaveable { mutableStateOf(defaultExpanded) }
     val isExpanded = expandedState ?: internalExpanded
     val toggle: () -> Unit = {
+        haptics.tap()
         val next = !isExpanded
         if (onExpandedChange != null) onExpandedChange(next)
         else internalExpanded = next
@@ -457,8 +460,16 @@ fun VeloButton(
         VeloButtonVariant.Ghost -> Color.Transparent
         VeloButtonVariant.Destructive -> colors.danger.copy(alpha = 0.55f)
     }
+    val resolvedPrimaryAccent = accentColor ?: colors.accent
+    val primaryContentColor = if (resolvedPrimaryAccent.luminance() > 0.36f && resolvedPrimaryAccent.red > 0.7f && resolvedPrimaryAccent.green > 0.48f) {
+        VeloDS.sections.premium.onPrimary
+    } else if (resolvedPrimaryAccent.luminance() > 0.6f) {
+        Color(0xFF0F172A)
+    } else {
+        colors.onAccent
+    }
     val contentColor = when (variant) {
-        VeloButtonVariant.Primary -> if (enabled) colors.onAccent else colors.textMuted
+        VeloButtonVariant.Primary -> if (enabled) primaryContentColor else colors.textMuted
         VeloButtonVariant.Secondary -> if (enabled) colors.textPrimary else colors.textMuted
         VeloButtonVariant.Ghost -> if (enabled) (accentColor ?: colors.accent) else colors.textMuted
         VeloButtonVariant.Destructive -> if (enabled) colors.danger else colors.textMuted
@@ -476,6 +487,11 @@ fun VeloButton(
         modifier = modifier
             .then(if (fillWidth) Modifier.fillMaxWidth() else Modifier)
             .minimumInteractiveComponentSize()
+            .veloIdleBreath(
+                enabled = variant == VeloButtonVariant.Primary && enabled && !loading && !pressed,
+                amplitude = 0.012f,
+                periodMs = 3000
+            )
             .clip(btnShape)
             .background(if (lipHeight > 0.dp) lipColor else Color.Transparent)
             .clickable(
@@ -577,7 +593,14 @@ fun VeloChip(
         animationSpec = VeloMotion.shortTween(reduceMotion),
         label = "chip_lip"
     )
-    val textColor = if (selected) Color.White else colors.textSecondary
+    val selectedTextColor = if (chipAccent.luminance() > 0.36f && chipAccent.red > 0.7f && chipAccent.green > 0.48f) {
+        VeloDS.sections.premium.onPrimary
+    } else if (chipAccent.luminance() > 0.6f) {
+        Color(0xFF0F172A)
+    } else {
+        Color.White
+    }
+    val textColor = if (selected) selectedTextColor else colors.textSecondary
     val chipInteraction = remember { MutableInteractionSource() }
     val pressed by chipInteraction.collectIsPressedAsState()
     val lipHeight = 2.5.dp
@@ -671,14 +694,19 @@ fun VeloToggle(
     )
     val thumbOffset by animateDpAsState(
         // CenterStart + offset are both RTL-aware; bouncy spring for tactile Duolingo snap
-        targetValue = if (checked) 24.dp else 3.dp,
+        targetValue = if (checked) 23.dp else 3.dp,
         animationSpec = VeloMotion.bouncySpring(reduceMotion),
         label = "toggle_thumb"
     )
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
+    val thumbWidth by animateDpAsState(
+        targetValue = if (pressed && !reduceMotion) 27.dp else 24.dp,
+        animationSpec = VeloMotion.bouncySpring(reduceMotion),
+        label = "toggle_thumb_stretch"
+    )
     val thumbScale by animateFloatAsState(
-        targetValue = if (pressed && !reduceMotion) 0.90f else 1f,
+        targetValue = if (pressed && !reduceMotion) 0.94f else 1f,
         animationSpec = VeloMotion.popSpring(reduceMotion),
         label = "toggle_thumb_scale"
     )
@@ -695,14 +723,14 @@ fun VeloToggle(
                 interactionSource = interaction,
                 indication = null
             ) {
-                haptics.tap()
+                if (!checked) haptics.confirm() else haptics.tap()
                 onCheckedChange(!checked)
             },
         contentAlignment = Alignment.Center
     ) {
         Box(
             modifier = Modifier
-                .size(width = 52.dp, height = 32.dp)
+                .size(width = 54.dp, height = 32.dp)
                 .clip(RoundedCornerShape(VeloRadii.pill))
                 .background(trackLip)
                 .padding(bottom = 2.5.dp),
@@ -715,25 +743,47 @@ fun VeloToggle(
                     .background(trackColor),
                 contentAlignment = Alignment.CenterStart
             ) {
+                // Glossy top track highlight
                 Box(
                     modifier = Modifier
-                        .offset(x = thumbOffset)
+                        .align(Alignment.TopCenter)
+                        .padding(top = 2.dp, start = 8.dp, end = 8.dp)
+                        .fillMaxWidth()
+                        .height(3.dp)
+                        .clip(RoundedCornerShape(VeloRadii.pill))
+                        .background(Color.White.copy(alpha = if (checked) 0.22f else 0.14f))
+                )
+                Box(
+                    modifier = Modifier
+                        .offset(x = if (pressed && checked && !reduceMotion) thumbOffset - 3.dp else thumbOffset)
                         .graphicsLayer {
                             scaleX = thumbScale
                             scaleY = thumbScale
                         }
-                        .size(24.dp)
-                        .clip(CircleShape)
-                        .background(if (checked) Color(0xFFCCFBF1) else Color(0xFFE2E8F0))
+                        .size(width = thumbWidth, height = 24.dp)
+                        .clip(RoundedCornerShape(VeloRadii.pill))
+                        .background(if (checked) Color(0xFF99F6E4) else Color(0xFFCBD5E1))
                         .padding(bottom = 2.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .clip(CircleShape)
-                            .background(Color.White)
-                    )
+                            .clip(RoundedCornerShape(VeloRadii.pill))
+                            .background(Color.White),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(width = if (checked) 8.dp else 6.dp, height = 6.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (!enabled) colors.hairline
+                                    else if (checked) Color(0xFF0F766E)
+                                    else Color(0xFF94A3B8).copy(alpha = 0.55f)
+                                )
+                        )
+                    }
                 }
             }
         }
@@ -750,9 +800,11 @@ fun VeloSlider(
     enabled: Boolean = true
 ) {
     val colors = VeloDS.colors
+    val haptics = rememberVeloHaptics()
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val span = (valueRange.endInclusive - valueRange.start).coerceAtLeast(0.0001f)
     val fraction = ((value - valueRange.start) / span).coerceIn(0f, 1f)
+    var lastHapticBucket by remember { mutableStateOf(-1) }
 
     fun mapOffsetToValue(xPx: Float, widthPx: Float): Float {
         if (widthPx <= 0f) return value
@@ -775,6 +827,7 @@ fun VeloSlider(
             .pointerInput(enabled, valueRange, steps, isRtl) {
                 if (!enabled) return@pointerInput
                 detectTapGestures { pos ->
+                    haptics.tap()
                     onValueChange(mapOffsetToValue(pos.x, size.width.toFloat()))
                 }
             }
@@ -782,7 +835,14 @@ fun VeloSlider(
                 if (!enabled) return@pointerInput
                 detectHorizontalDragGestures { change, _ ->
                     change.consume()
-                    onValueChange(mapOffsetToValue(change.position.x, size.width.toFloat()))
+                    val mapped = mapOffsetToValue(change.position.x, size.width.toFloat())
+                    val buckets = if (steps > 0) steps + 1 else 20
+                    val bucket = (((mapped - valueRange.start) / span) * buckets).roundToInt()
+                    if (bucket != lastHapticBucket) {
+                        lastHapticBucket = bucket
+                        haptics.tap()
+                    }
+                    onValueChange(mapped)
                 }
             },
         contentAlignment = Alignment.Center
@@ -1469,7 +1529,7 @@ fun <T> VeloDropdownField(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .defaultMinSize(minHeight = 50.dp)
+                        .defaultMinSize(minHeight = 51.dp)
                         .offset(y = pressOffsetY)
                         .clip(fieldShape)
                         .background(colors.surfaceLow)
@@ -1544,12 +1604,20 @@ fun <T> VeloDropdownField(
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 if (option.icon != null) {
-                                    Icon(
-                                        imageVector = option.icon,
-                                        contentDescription = null,
-                                        tint = if (isSelected) accent else colors.textSecondary,
-                                        modifier = Modifier.size(18.dp)
-                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .size(30.dp)
+                                            .clip(RoundedCornerShape(9.dp))
+                                            .background(if (isSelected) accent.copy(alpha = 0.16f) else colors.surface),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = option.icon,
+                                            contentDescription = null,
+                                            tint = if (isSelected) accent else colors.textSecondary,
+                                            modifier = Modifier.size(17.dp)
+                                        )
+                                    }
                                 }
                                 Column(
                                     modifier = Modifier.weight(1f),

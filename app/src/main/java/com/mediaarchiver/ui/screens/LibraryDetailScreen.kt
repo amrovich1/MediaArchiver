@@ -48,6 +48,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import coil.compose.AsyncImage
 import com.mediaarchiver.R
 import com.mediaarchiver.data.db.CollectionEntity
@@ -135,80 +136,64 @@ internal fun SharedTransitionScope.LibraryDetailScreen(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs)
+                    horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs),
+                    modifier = Modifier.weight(1f)
                 ) {
-                    IconButton(
+                    StudioIconButton(
+                        icon = VeloIcons.Back,
+                        contentDescription = str(R.string.onboarding_back),
+                        accentColor = VeloDS.sections.library.primary,
                         onClick = onBack,
                         modifier = Modifier.testTag("detail_back_button")
-                    ) {
-                        Icon(
-                            imageVector = VeloIcons.Back,
-                            contentDescription = str(R.string.onboarding_back),
-                            tint = colors.textPrimary
-                        )
-                    }
+                    )
                     Text(
                         text = str(R.string.library_detail_title),
-                        style = VeloDS.type.headline,
-                        color = colors.textPrimary
+                        style = VeloDS.type.headline.copy(lineHeight = 1.45.em),
+                        color = colors.textPrimary,
+                        maxLines = 2
                     )
                 }
 
-                Row {
-                    IconButton(
+                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    StudioIconButton(
+                        icon = if (task.isFavorite) VeloIcons.Favorite else VeloIcons.FavoriteBorder,
+                        contentDescription = str(R.string.filter_favorites),
+                        accentColor = VeloDS.sections.library.primary,
+                        tintedFilled = task.isFavorite,
                         onClick = onToggleFavorite,
                         modifier = Modifier.testTag("detail_favorite_button")
-                    ) {
-                        Icon(
-                            imageVector = if (task.isFavorite) VeloIcons.Favorite else VeloIcons.FavoriteBorder,
-                            contentDescription = str(R.string.filter_favorites),
-                            tint = if (task.isFavorite) VeloDS.sections.library.primary else colors.textSecondary
-                        )
-                    }
-                    IconButton(
+                    )
+                    StudioIconButton(
+                        icon = VeloIcons.Privacy,
+                        contentDescription = str(R.string.private_vault_toggle),
+                        accentColor = VeloDS.sections.accounts.primary,
+                        tintedFilled = task.isPrivateVault,
                         onClick = onTogglePrivateVault,
                         modifier = Modifier.testTag("detail_private_vault_button")
-                    ) {
-                        Icon(
-                            imageVector = VeloIcons.Privacy,
-                            contentDescription = str(R.string.private_vault_toggle),
-                            tint = if (task.isPrivateVault) VeloDS.sections.library.primary else colors.textSecondary
-                        )
-                    }
+                    )
                     if (!isFailed && !task.outputUri.isNullOrBlank()) {
-                        IconButton(
+                        StudioIconButton(
+                            icon = VeloIcons.Rename,
+                            contentDescription = str(R.string.rename_file_title),
                             onClick = onRenameRequest,
                             modifier = Modifier.testTag("detail_rename_button")
-                        ) {
-                            Icon(
-                                imageVector = VeloIcons.Rename,
-                                contentDescription = str(R.string.rename_file_title),
-                                tint = colors.textSecondary
-                            )
-                        }
-                    }
-                    if (!isFailed) {
-                        IconButton(
-                            onClick = onShare,
-                            modifier = Modifier.testTag("detail_share_button")
-                        ) {
-                            Icon(
-                                imageVector = VeloIcons.Share,
-                                contentDescription = str(R.string.action_share),
-                                tint = colors.textSecondary
-                            )
-                        }
-                    }
-                    IconButton(
-                        onClick = onDeleteRequest,
-                        modifier = Modifier.testTag("detail_delete_button")
-                    ) {
-                        Icon(
-                            imageVector = VeloIcons.Delete,
-                            contentDescription = str(R.string.action_remove),
-                            tint = colors.danger
                         )
                     }
+                    if (!isFailed) {
+                        StudioIconButton(
+                            icon = VeloIcons.Share,
+                            contentDescription = str(R.string.action_share),
+                            onClick = onShare,
+                            modifier = Modifier.testTag("detail_share_button")
+                        )
+                    }
+                    StudioIconButton(
+                        icon = VeloIcons.Delete,
+                        contentDescription = str(R.string.action_remove),
+                        accentColor = colors.danger,
+                        onClick = onDeleteRequest,
+                        modifier = Modifier.testTag("detail_delete_button")
+                    )
                 }
             }
 

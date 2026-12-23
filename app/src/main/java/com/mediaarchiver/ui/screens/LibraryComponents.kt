@@ -9,7 +9,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -89,6 +88,7 @@ internal data class LibrarySharedKey(
     val part: String
 )
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun LibraryGroupingRow(
     selected: LibraryGrouping,
@@ -100,12 +100,10 @@ internal fun LibraryGroupingRow(
         LibraryGrouping.PLATFORM to str(R.string.library_group_platform),
         LibraryGrouping.CHANNEL to str(R.string.library_group_channel)
     )
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState()),
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs),
-        verticalAlignment = Alignment.CenterVertically
+        verticalArrangement = Arrangement.spacedBy(VeloSpacing.xs)
     ) {
         items.forEach { (mode, label) ->
             VeloChip(

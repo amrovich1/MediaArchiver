@@ -35,6 +35,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import com.mediaarchiver.R
 import com.mediaarchiver.data.db.SubscriptionEntity
 import com.mediaarchiver.ui.designsystem.VeloBentoCard
@@ -81,17 +82,19 @@ internal fun SubscriptionsSheet(
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.weight(1f)
             ) {
-                Icon(
-                    imageVector = VeloIcons.Subscriptions,
-                    contentDescription = null,
-                    tint = colors.accent,
-                    modifier = Modifier.size(22.dp)
+                StudioIconBadge(
+                    icon = VeloIcons.Subscriptions,
+                    color = VeloDS.sections.library.primary,
+                    size = 40.dp,
+                    iconSize = 20.dp,
+                    idlePhaseSeed = "subs_hdr"
                 )
                 Text(
                     text = str(R.string.sub_sheet_title),
-                    style = VeloDS.type.headline,
+                    style = VeloDS.type.headline.copy(lineHeight = 1.45.em),
                     color = colors.textPrimary
                 )
             }
@@ -99,6 +102,7 @@ internal fun SubscriptionsSheet(
                 label = if (showAddForm) str(R.string.action_cancel) else str(R.string.sub_add_chip),
                 selected = showAddForm,
                 leadingIcon = if (showAddForm) VeloIcons.Close else VeloIcons.Add,
+                accentColor = VeloDS.sections.library.primary,
                 onClick = { showAddForm = !showAddForm },
                 modifier = Modifier.testTag("sub_toggle_add_form")
             )
@@ -249,40 +253,12 @@ internal fun SubscriptionsSheet(
                                     onCheckedChange = { onToggleEnabled(sub.id, it) },
                                     contentDesc = sub.title
                                 )
-                                Box(
-                                    modifier = Modifier
-                                        .size(48.dp)
-                                        .clip(CircleShape)
-                                        .clickable(
-                                            interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
-                                            indication = null,
-                                            role = androidx.compose.ui.semantics.Role.Button
-                                        ) { onDelete(sub.id) },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(width = 36.dp, height = 38.dp)
-                                            .clip(CircleShape)
-                                            .background(com.mediaarchiver.ui.designsystem.veloLipColor(colors.danger, colors.isDark).copy(alpha = 0.45f))
-                                            .padding(bottom = 2.dp)
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .fillMaxSize()
-                                                .clip(CircleShape)
-                                                .background(colors.dangerSoft),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Icon(
-                                                imageVector = VeloIcons.Delete,
-                                                contentDescription = str(R.string.action_remove),
-                                                tint = colors.danger,
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                        }
-                                    }
-                                }
+                                StudioIconButton(
+                                    icon = VeloIcons.Delete,
+                                    contentDescription = str(R.string.action_remove),
+                                    accentColor = colors.danger,
+                                    onClick = { onDelete(sub.id) }
+                                )
                             }
                         }
 

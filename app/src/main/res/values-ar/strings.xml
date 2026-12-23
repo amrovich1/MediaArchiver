@@ -209,6 +209,10 @@
     <string name="player_ab_clear">إلغاء A-B</string>
     <string name="player_brightness_hud">السطوع %d%%</string>
     <string name="player_volume_hud">الصوت %d%%</string>
+    <string name="player_screenshot_action">لقطة شاشة</string>
+    <string name="player_screenshot_saved">تم حفظ اللقطة في Pictures/Velo</string>
+    <string name="player_screenshot_failed">تعذر التقاط إطار الفيديو</string>
+    <string name="library_open_device_media">ملف من الجهاز</string>
 
     <!-- Settings Screen -->
     <string name="settings_search_hint">ابحث في الإعدادات، المظهر، Wi-Fi، الكوكيز…</string>

@@ -706,12 +706,23 @@ internal fun PrivacySettingsSubPage(
     val colors = VeloDS.colors
     val localizedContext = LocalLocalizedContext.current
 
+    val isArPrivacy = localizedContext.resources.configuration.locales[0]?.language == "ar"
+    val decoyConfigured = com.mediaarchiver.security.VeloSecurePrefs.hasVaultDecoy(androidx.compose.ui.platform.LocalContext.current)
+
     SettingsItemCard {
         SettingsSwitchRow(
             title = str(R.string.privacy_vault_biometric_title),
-            subtitle = str(R.string.privacy_vault_biometric_sub),
-            checked = prefs.privateVaultBiometricLock,
-            onCheckedChange = viewModel::setPrivateVaultBiometricLock,
+            subtitle = if (decoyConfigured) {
+                if (isArPrivacy) "معطّل أثناء تفعيل الرمز المموّه لمنع تجاوز الخزنة المموّهة بالبصمة."
+                else "Disabled while Decoy PIN is active so biometrics cannot bypass it."
+            } else {
+                str(R.string.privacy_vault_biometric_sub)
+            },
+            checked = prefs.privateVaultBiometricLock && !decoyConfigured,
+            enabled = !decoyConfigured,
+            onCheckedChange = { want ->
+                if (!decoyConfigured) viewModel.setPrivateVaultBiometricLock(want)
+            },
             testTag = "switch_vault_biometric"
         )
         Spacer(modifier = Modifier.height(VeloSpacing.xs))

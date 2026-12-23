@@ -31,6 +31,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mediaarchiver.R
 import com.mediaarchiver.data.db.DownloadTaskEntity
@@ -114,12 +115,15 @@ fun QueueScreen(
             verticalArrangement = Arrangement.spacedBy(VeloSpacing.sm)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Box(
-                    modifier = Modifier.size(42.dp).clip(androidx.compose.foundation.shape.CircleShape).background(downloadsPalette.gradient()),
-                    contentAlignment = Alignment.Center
-                ) { Icon(imageVector = VeloIcons.Queue, contentDescription = null, tint = androidx.compose.ui.graphics.Color.White, modifier = Modifier.size(22.dp)) }
+                StudioIconBadge(
+                    icon = VeloIcons.Queue,
+                    color = downloadsPalette.primary,
+                    size = 42.dp,
+                    iconSize = 22.dp,
+                    idlePhaseSeed = "queue_hdr"
+                )
                 Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text(text = str(R.string.nav_queue), style = VeloDS.type.display, color = colors.textPrimary, maxLines = 1)
+                    Text(text = str(R.string.nav_queue), style = VeloDS.type.display.copy(lineHeight = 1.4.em), color = colors.textPrimary, maxLines = 1)
                     Text(text = if (isArabic) "تابع كل تحميل خطوة بخطوة" else "Follow every download step by step", style = VeloDS.type.caption, color = colors.textSecondary, maxLines = 2)
                 }
             }

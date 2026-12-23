@@ -1,7 +1,19 @@
 package com.mediaarchiver.ui.components
 
+import android.content.ContentValues
 import android.content.Context
+import android.graphics.Bitmap
 import android.media.AudioManager
+import android.media.MediaMetadataRetriever
+import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.os.Handler
+import android.os.Looper
+import android.provider.MediaStore
+import android.view.PixelCopy
+import android.view.SurfaceView
+import android.view.TextureView
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -14,7 +26,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,14 +40,9 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -46,6 +52,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,18 +63,22 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import coil.compose.AsyncImage
 import com.mediaarchiver.R
 import com.mediaarchiver.engine.formatTime
-import com.mediaarchiver.ui.designsystem.VeloChip
 import com.mediaarchiver.ui.designsystem.VeloDS
+import com.mediaarchiver.ui.designsystem.VeloIconButton
 import com.mediaarchiver.ui.designsystem.VeloIcons
 import com.mediaarchiver.ui.designsystem.VeloLinearProgress
 import com.mediaarchiver.ui.designsystem.VeloMotion
@@ -77,7 +88,13 @@ import com.mediaarchiver.ui.designsystem.rememberVeloHaptics
 import com.mediaarchiver.ui.designsystem.veloLipColor
 import com.mediaarchiver.ui.theme.str
 import com.mediaarchiver.ui.viewmodel.PlayerUiState
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.FileOutputStream
 import kotlin.math.roundToInt
 
 @Composable
@@ -174,38 +191,34 @@ fun MiniPlayerBar(
                     )
                 }
 
-                IconButton(
+                VeloIconButton(
+                    icon = if (state.isPlaying) VeloIcons.Pause else VeloIcons.Play,
+                    contentDescription = if (state.isPlaying) str(R.string.action_pause) else str(R.string.action_play),
+                    accentColor = accentColor,
+                    tintedFilled = true,
+                    visualSize = 36.dp,
+                    iconSize = 19.dp,
                     onClick = onTogglePlay,
                     modifier = Modifier.testTag("mini_player_play_pause")
-                ) {
-                    Icon(
-                        imageVector = if (state.isPlaying) VeloIcons.Pause else VeloIcons.Play,
-                        contentDescription = if (state.isPlaying) str(R.string.action_pause) else str(R.string.action_play),
-                        tint = colors.accent
-                    )
-                }
+                )
 
-                IconButton(
+                VeloIconButton(
+                    icon = VeloIcons.ExpandLess,
+                    contentDescription = str(R.string.player_expand),
+                    visualSize = 34.dp,
+                    iconSize = 18.dp,
                     onClick = onExpand,
                     modifier = Modifier.testTag("mini_player_expand")
-                ) {
-                    Icon(
-                        imageVector = VeloIcons.ExpandLess,
-                        contentDescription = str(R.string.player_expand),
-                        tint = colors.textSecondary
-                    )
-                }
+                )
 
-                IconButton(
+                VeloIconButton(
+                    icon = VeloIcons.Close,
+                    contentDescription = str(R.string.player_close),
+                    visualSize = 34.dp,
+                    iconSize = 18.dp,
                     onClick = onClose,
                     modifier = Modifier.testTag("mini_player_close")
-                ) {
-                    Icon(
-                        imageVector = VeloIcons.Close,
-                        contentDescription = str(R.string.player_close),
-                        tint = colors.textSecondary
-                    )
-                }
+                )
             }
 
             VeloLinearProgress(
@@ -239,7 +252,11 @@ fun FullPlayerOverlay(
     val colors = VeloDS.colors
     val reduceMotion = VeloDS.reduceMotion
     val context = LocalContext.current
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val isArabicLocale = context.resources.configuration.locales[0]?.language == "ar"
+    val scope = rememberCoroutineScope()
+    val playerHaptics = rememberVeloHaptics()
+    var activePlayerView by remember { mutableStateOf<PlayerView?>(null) }
 
     var showSpeedSheet by remember { mutableStateOf(false) }
     var showSleepSheet by remember { mutableStateOf(false) }
@@ -247,6 +264,8 @@ fun FullPlayerOverlay(
     var showCastSheet by remember { mutableStateOf(false) }
     var gestureHudLabel by remember { mutableStateOf<String?>(null) }
     var hudSeq by remember { mutableStateOf(0) }
+    val screenshotSavedMsg = str(R.string.player_screenshot_saved)
+    val screenshotFailedMsg = str(R.string.player_screenshot_failed)
 
     LaunchedEffect(hudSeq) {
         if (gestureHudLabel != null) {
@@ -343,16 +362,12 @@ fun FullPlayerOverlay(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        IconButton(
+                        VeloIconButton(
+                            icon = VeloIcons.ExpandMore,
+                            contentDescription = str(R.string.player_collapse),
                             onClick = onCollapse,
                             modifier = Modifier.testTag("full_player_collapse")
-                        ) {
-                            Icon(
-                                imageVector = VeloIcons.ExpandMore,
-                                contentDescription = str(R.string.player_collapse),
-                                tint = colors.textPrimary
-                            )
-                        }
+                        )
 
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(
@@ -369,21 +384,24 @@ fun FullPlayerOverlay(
                             }
                         }
 
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
                             if (!task.outputUri.isNullOrBlank()) {
-                                IconButton(
+                                VeloIconButton(
+                                    icon = VeloIcons.Public,
+                                    contentDescription = if (isArabicLocale) "بث إلى التلفزيون" else "Cast to TV",
+                                    accentColor = if (showCastSheet) colors.accent else null,
+                                    tintedFilled = showCastSheet,
                                     onClick = { showCastSheet = true },
                                     modifier = Modifier.testTag("player_chip_cast")
-                                ) {
-                                    Icon(
-                                        imageVector = VeloIcons.Public,
-                                        contentDescription = if (isArabicLocale) "بث إلى التلفزيون" else "Cast to TV",
-                                        tint = if (showCastSheet) colors.accent else colors.textPrimary
-                                    )
-                                }
+                                )
                             }
                             if (!task.isAudioOnly && !state.audioOnlyPlayback) {
-                                IconButton(
+                                VeloIconButton(
+                                    icon = VeloIcons.PiP,
+                                    contentDescription = str(R.string.player_pip),
                                     onClick = {
                                         val act = context.findComponentActivity()
                                         if (act != null) {
@@ -395,24 +413,14 @@ fun FullPlayerOverlay(
                                         }
                                     },
                                     modifier = Modifier.testTag("full_player_pip")
-                                ) {
-                                    Icon(
-                                        imageVector = VeloIcons.PiP,
-                                        contentDescription = str(R.string.player_pip),
-                                        tint = colors.textPrimary
-                                    )
-                                }
-                            }
-                            IconButton(
-                                onClick = onClose,
-                                modifier = Modifier.testTag("full_player_close")
-                            ) {
-                                Icon(
-                                    imageVector = VeloIcons.Close,
-                                    contentDescription = str(R.string.player_close),
-                                    tint = colors.textPrimary
                                 )
                             }
+                            VeloIconButton(
+                                icon = VeloIcons.Close,
+                                contentDescription = str(R.string.player_close),
+                                onClick = onClose,
+                                modifier = Modifier.testTag("full_player_close")
+                            )
                         }
                     }
 
@@ -433,16 +441,20 @@ fun FullPlayerOverlay(
                                         }
                                     }
                                 }
-                                .pointerInput(task.id) {
+                                .pointerInput(task.id, isRtl) {
                                     detectTapGestures(
                                         onDoubleTap = { offset ->
-                                            if (offset.x < size.width / 2f) {
-                                                onSeekBy(-10_000L)
-                                                gestureHudLabel = "-10s"
+                                            val tappedLeft = offset.x < size.width / 2f
+                                            // In RTL, forward is on the left and rewind is on the right (matching mirrored buttons)
+                                            val isForward = if (isRtl) tappedLeft else !tappedLeft
+                                            playerHaptics.tap()
+                                            if (isForward) {
+                                                onSeekBy(10_000L)
+                                                gestureHudLabel = if (isArabicLocale) "+10 ث" else "+10s"
                                                 hudSeq++
                                             } else {
-                                                onSeekBy(10_000L)
-                                                gestureHudLabel = "+10s"
+                                                onSeekBy(-10_000L)
+                                                gestureHudLabel = if (isArabicLocale) "-10 ث" else "-10s"
                                                 hudSeq++
                                             }
                                         },
@@ -485,21 +497,24 @@ fun FullPlayerOverlay(
                                         }
                                     )
                                 }
-                                .pointerInput(task.id) {
+                                .pointerInput(task.id, isRtl) {
                                     var accumX = 0f
                                     detectHorizontalDragGestures(
                                         onDragStart = { accumX = 0f },
                                         onHorizontalDrag = { change, dragAmount ->
                                             change.consume()
                                             accumX += dragAmount
-                                            val deltaSec = (accumX / 24f).roundToInt()
+                                            val directedX = if (isRtl) -accumX else accumX
+                                            val deltaSec = (directedX / 24f).roundToInt()
                                             if (deltaSec != 0) {
-                                                gestureHudLabel = if (deltaSec > 0) "+${deltaSec}s" else "${deltaSec}s"
+                                                val unit = if (isArabicLocale) "ث" else "s"
+                                                gestureHudLabel = if (deltaSec > 0) "+${deltaSec}$unit" else "${deltaSec}$unit"
                                                 hudSeq++
                                             }
                                         },
                                         onDragEnd = {
-                                            val deltaMs = ((accumX / 24f).roundToInt()) * 1000L
+                                            val directedX = if (isRtl) -accumX else accumX
+                                            val deltaMs = ((directedX / 24f).roundToInt()) * 1000L
                                             if (deltaMs != 0L) onSeekBy(deltaMs)
                                             accumX = 0f
                                         }
@@ -511,10 +526,11 @@ fun FullPlayerOverlay(
                                     PlayerView(ctx).apply {
                                         player = exoPlayer
                                         useController = false
-                                    }
+                                    }.also { activePlayerView = it }
                                 },
                                 update = { view ->
                                     if (view.player !== exoPlayer) view.player = exoPlayer
+                                    activePlayerView = view
                                 },
                                 modifier = Modifier.fillMaxSize()
                             )
@@ -623,7 +639,6 @@ fun FullPlayerOverlay(
                         }
 
                         // Transport Buttons (-10s, Play/Pause, +10s) — Tactile 3D circles
-                        val playerHaptics = rememberVeloHaptics()
                         val playInteraction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
                         val playPressed by playInteraction.collectIsPressedAsState()
                         val playPressY by androidx.compose.animation.core.animateDpAsState(
@@ -755,11 +770,13 @@ fun FullPlayerOverlay(
                             }
                         }
 
-                        // Compact Non-Scrolling 2-Row 3D Icon Action Grid (Zero clipped chips!)
+                        // Compact Non-Scrolling 2-Row 3D Icon Action Grid (Full English & Arabic labels + Video Frame Screenshot)
                         val playerActions = buildList {
                             add(
                                 PlayerGridAction(
-                                    label = "${state.playbackSpeed}x",
+                                    label = if (state.playbackSpeed == 1.0f) {
+                                        if (isArabicLocale) "السرعة" else "Speed"
+                                    } else "${state.playbackSpeed}x",
                                     icon = VeloIcons.Speed,
                                     active = state.playbackSpeed != 1.0f,
                                     tag = "player_chip_speed",
@@ -769,9 +786,9 @@ fun FullPlayerOverlay(
                             add(
                                 PlayerGridAction(
                                     label = when {
-                                        state.loopPointAMs == null -> if (isArabicLocale) "تكرار A-B" else "A-B"
+                                        state.loopPointAMs == null -> if (isArabicLocale) "تكرار A-B" else "A-B Loop"
                                         state.loopPointBMs == null -> if (isArabicLocale) "حدد B" else "Set B"
-                                        else -> if (isArabicLocale) "إيقاف" else "Clear"
+                                        else -> if (isArabicLocale) "مسح A-B" else "Clear A-B"
                                     },
                                     icon = VeloIcons.RepeatLoop,
                                     active = state.loopPointAMs != null,
@@ -782,7 +799,7 @@ fun FullPlayerOverlay(
                             val sleepLabel = state.sleepRemainingMs?.let { rem ->
                                 val mins = ((rem / 1000L) / 60L).toInt() + 1
                                 "${mins}m"
-                            } ?: if (isArabicLocale) "النوم" else "Sleep"
+                            } ?: if (isArabicLocale) "مؤقت النوم" else "Sleep"
                             add(
                                 PlayerGridAction(
                                     label = sleepLabel,
@@ -794,7 +811,7 @@ fun FullPlayerOverlay(
                             )
                             add(
                                 PlayerGridAction(
-                                    label = if (isArabicLocale) "المعادل" else "EQ",
+                                    label = if (isArabicLocale) "المعادل" else "Equalizer",
                                     icon = VeloIcons.Tune,
                                     active = showEqualizerSheet,
                                     tag = "player_chip_eq",
@@ -802,9 +819,33 @@ fun FullPlayerOverlay(
                                 )
                             )
                             if (!task.isAudioOnly) {
+                                if (!state.audioOnlyPlayback) {
+                                    add(
+                                        PlayerGridAction(
+                                            label = if (isArabicLocale) "لقطة" else "Screenshot",
+                                            icon = VeloIcons.Screenshot,
+                                            active = false,
+                                            tag = "player_chip_screenshot",
+                                            onClick = {
+                                                scope.launch {
+                                                    val ok = captureAndSaveVideoFrameOnly(
+                                                        context = context,
+                                                        playerView = activePlayerView,
+                                                        mediaUri = task.outputUri,
+                                                        positionMs = state.positionMs,
+                                                        title = task.title
+                                                    )
+                                                    if (ok) playerHaptics.confirm()
+                                                    gestureHudLabel = if (ok) screenshotSavedMsg else screenshotFailedMsg
+                                                    hudSeq++
+                                                }
+                                            }
+                                        )
+                                    )
+                                }
                                 add(
                                     PlayerGridAction(
-                                        label = if (isArabicLocale) "صوت فقط" else "Audio",
+                                        label = if (isArabicLocale) "صوت فقط" else "Audio Only",
                                         icon = VeloIcons.Headphones,
                                         active = state.audioOnlyPlayback,
                                         tag = "player_chip_audio_mode",
@@ -813,7 +854,7 @@ fun FullPlayerOverlay(
                                 )
                                 add(
                                     PlayerGridAction(
-                                        label = if (isArabicLocale) "الترجمة" else "Subs",
+                                        label = if (isArabicLocale) "الترجمة" else "Subtitles",
                                         icon = VeloIcons.Subtitles,
                                         active = state.subtitlesEnabled && state.hasTextTracks,
                                         tag = "player_chip_subtitles",
@@ -821,10 +862,10 @@ fun FullPlayerOverlay(
                                     )
                                 )
                             }
-                            if (onRefreshLink != null) {
+                            if (onRefreshLink != null && task.id > 0L) {
                                 add(
                                     PlayerGridAction(
-                                        label = if (isArabicLocale) "تحديث" else "Refresh",
+                                        label = if (isArabicLocale) "تحديث الرابط" else "Refresh",
                                         icon = VeloIcons.Link,
                                         active = false,
                                         tag = "player_chip_refresh",
@@ -832,10 +873,10 @@ fun FullPlayerOverlay(
                                     )
                                 )
                             }
-                            if (onRedownload != null) {
+                            if (onRedownload != null && task.id > 0L) {
                                 add(
                                     PlayerGridAction(
-                                        label = if (isArabicLocale) "إعادة" else "Re-DL",
+                                        label = if (isArabicLocale) "إعادة التحميل" else "Retry",
                                         icon = VeloIcons.Refresh,
                                         active = false,
                                         tag = "player_chip_redownload",
@@ -942,7 +983,7 @@ private fun PlayerGridActionTile(
 
     Box(
         modifier = modifier
-            .height(58.dp)
+            .height(66.dp)
             .clip(shape)
             .background(lipColor)
             .clickable(
@@ -979,12 +1020,99 @@ private fun PlayerGridActionTile(
             )
             Text(
                 text = action.label,
-                style = VeloDS.type.caption.copy(fontWeight = FontWeight.Bold),
+                style = VeloDS.type.caption.copy(fontWeight = FontWeight.Bold, lineHeight = 1.22.em),
                 color = fgColor,
-                maxLines = 1,
-                softWrap = false,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+                softWrap = true,
                 overflow = TextOverflow.Ellipsis
             )
+        }
+    }
+}
+
+/** Captures only the current video frame (excluding all overlay UI chrome) and writes a PNG to Pictures/Velo. */
+private suspend fun captureAndSaveVideoFrameOnly(
+    context: Context,
+    playerView: PlayerView?,
+    mediaUri: String?,
+    positionMs: Long,
+    title: String
+): Boolean {
+    var bitmap: Bitmap? = null
+    val videoSurface = playerView?.videoSurfaceView
+    when (videoSurface) {
+        is TextureView -> {
+            bitmap = runCatching { videoSurface.bitmap }.getOrNull()
+        }
+        is SurfaceView -> {
+            val w = videoSurface.width
+            val h = videoSurface.height
+            if (w > 0 && h > 0 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+                val done = CompletableDeferred<Boolean>()
+                runCatching {
+                    PixelCopy.request(
+                        videoSurface,
+                        bmp,
+                        { res -> done.complete(res == PixelCopy.SUCCESS) },
+                        Handler(Looper.getMainLooper())
+                    )
+                }.onFailure { done.complete(false) }
+                if (done.await()) bitmap = bmp else bmp.recycle()
+            }
+        }
+    }
+
+    if (bitmap == null && !mediaUri.isNullOrBlank()) {
+        bitmap = withContext(Dispatchers.IO) {
+            val retriever = MediaMetadataRetriever()
+            runCatching {
+                val parsed = Uri.parse(mediaUri)
+                if (parsed.scheme == "content" || parsed.scheme == "file") {
+                    retriever.setDataSource(context, parsed)
+                } else {
+                    retriever.setDataSource(mediaUri, emptyMap())
+                }
+                retriever.getFrameAtTime((positionMs * 1000L).coerceAtLeast(0L), MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+            }.getOrNull().also { runCatching { retriever.release() } }
+        }
+    }
+
+    val captured = bitmap ?: return false
+    return withContext(Dispatchers.IO) {
+        try {
+            val cleanBase = title.replace(Regex("[^\\p{L}\\p{N}_-]+"), "_").trim('_').take(40).ifBlank { "velo_frame" }
+            val filename = "${cleanBase}_${System.currentTimeMillis()}.png"
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val values = ContentValues().apply {
+                    put(MediaStore.Images.Media.DISPLAY_NAME, filename)
+                    put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+                    put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/Velo")
+                    put(MediaStore.Images.Media.IS_PENDING, 1)
+                }
+                val resolver = context.contentResolver
+                val dest = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return@withContext false
+                val wrote = runCatching {
+                    resolver.openOutputStream(dest)?.use { out ->
+                        captured.compress(Bitmap.CompressFormat.PNG, 100, out)
+                    } ?: false
+                }.getOrDefault(false)
+                values.clear()
+                values.put(MediaStore.Images.Media.IS_PENDING, 0)
+                resolver.update(dest, values, null, null)
+                if (!wrote) resolver.delete(dest, null, null)
+                wrote
+            } else {
+                val dir = context.getExternalFilesDir(Environment.DIRECTORY_PICTURES)?.let { File(it, "Velo") }
+                    ?: File(context.cacheDir, "frames")
+                dir.mkdirs()
+                FileOutputStream(File(dir, filename)).use { out ->
+                    captured.compress(Bitmap.CompressFormat.PNG, 100, out)
+                }
+            }
+        } finally {
+            captured.recycle()
         }
     }
 }

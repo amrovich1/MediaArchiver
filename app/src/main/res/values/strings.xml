@@ -182,11 +182,11 @@
     <string name="smart_search_save_chip">+ Save Filter</string>
     <string name="smart_search_saved_toast">Smart search saved</string>
     <string name="smart_search_deleted_toast">Smart search removed</string>
-    <string name="stats_title">Storage &amp; Vault Analytics</string>
-    <string name="stats_total_vault">Total Vault Size</string>
+    <string name="stats_title">Storage &amp; Analytics</string>
+    <string name="stats_total_vault">Total Library Size</string>
     <string name="stats_items_count">%d archived items</string>
     <string name="stats_by_platform">Storage by Platform</string>
-    <string name="stats_health_title">Vault Health &amp; Cleanup</string>
+    <string name="stats_health_title">Library Health &amp; Cleanup</string>
     <string name="stats_missing_files">Missing external files: %d</string>
     <string name="stats_duplicates">Duplicate links: %d</string>
     <string name="stats_clean_action">Clean Up</string>
@@ -209,6 +209,10 @@
     <string name="player_ab_clear">Clear A-B</string>
     <string name="player_brightness_hud">Brightness %d%%</string>
     <string name="player_volume_hud">Volume %d%%</string>
+    <string name="player_screenshot_action">Screenshot</string>
+    <string name="player_screenshot_saved">Frame saved to Pictures/Velo</string>
+    <string name="player_screenshot_failed">Could not capture video frame</string>
+    <string name="library_open_device_media">Device Media</string>
 
     <!-- Settings Screen -->
     <string name="settings_search_hint">Search settings, theme, Wi-Fi, cookies…</string>
@@ -248,7 +252,7 @@
     <string name="settings_confirm_size">Confirm size before download</string>
     <string name="settings_confirm_size_sub">Show summary dialog before starting each download</string>
 
-    <string name="settings_storage_section">Storage &amp; Vault</string>
+    <string name="settings_storage_section">Storage &amp; Folders</string>
     <string name="settings_vault_video_path">Videos folder</string>
     <string name="settings_vault_audio_path">Audio folder</string>
     <string name="settings_clear_cache">Clear Temporary Files</string>
@@ -298,7 +302,7 @@
     <string name="notif_preparing">Preparing…</string>
     <string name="notif_downloading">Downloading %1$d%% • %2$s</string>
     <string name="notif_paused">Paused • %d%%</string>
-    <string name="notif_completed_title">Saved to Vault</string>
+    <string name="notif_completed_title">Saved to Library</string>
     <string name="notif_failed_title">Download Failed</string>
 
     <!-- Onboarding -->
@@ -309,7 +313,7 @@
     <string name="onboarding_step_badge">Step %1$d of %2$d</string>
     <string name="onboarding_step1_title">Welcome to Velo</string>
     <string name="onboarding_step1_sub">Pick your language and calm visual theme.</string>
-    <string name="onboarding_step2_title">Vault &amp; Notifications</string>
+    <string name="onboarding_step2_title">Folders &amp; Notifications</string>
     <string name="onboarding_step2_sub">Media saves neatly into Movies/Velo and Music/Velo.</string>
     <string name="onboarding_notif_title">Background Alerts</string>
     <string name="onboarding_notif_sub">Track download progress &amp; completion even when minimized.</string>

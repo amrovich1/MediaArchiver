@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -431,6 +430,7 @@ internal fun HomeStatsSummaryStrip(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ProfileQuickSelectorRow(
     profiles: List<DownloadPresetProfile>,
@@ -440,12 +440,10 @@ internal fun ProfileQuickSelectorRow(
     modifier: Modifier = Modifier
 ) {
     if (profiles.isEmpty()) return
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState()),
+    FlowRow(
+        modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs),
-        verticalAlignment = Alignment.CenterVertically
+        verticalArrangement = Arrangement.spacedBy(VeloSpacing.xs)
     ) {
         profiles.forEach { profile ->
             val label = if (isArabic) profile.titleAr else profile.titleEn
@@ -1462,11 +1460,10 @@ internal fun CaptureAdvancedSheet(
                             style = VeloDS.type.caption.copy(fontWeight = FontWeight.SemiBold),
                             color = colors.textSecondary
                         )
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs)
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(VeloSpacing.xs),
+                            verticalArrangement = Arrangement.spacedBy(VeloSpacing.xs)
                         ) {
                             info.chapters.take(15).forEach { chapter ->
                                 VeloChip(
